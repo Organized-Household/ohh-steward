@@ -1,0 +1,6 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# TR-7: Expo needs a flat node_modules. pnpm 11+ reads this setting here, not from .npmrc.
+nodeLinker: hoisted
