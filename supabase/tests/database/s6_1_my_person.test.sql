@@ -93,9 +93,10 @@ select pg_temp.make_household('a', 'Avery');
 select pg_temp.add_person('a', 'Blake', 'parent');
 select pg_temp.add_person('a', 'Gran', 'other_adult');
 select pg_temp.add_person('a', 'Sam', 'child', (current_date - interval '11 years')::date);
+-- Rory is removed before Dana is added, so the household stays within 5 active people.
 select pg_temp.add_person('a', 'Rory', 'other_adult');
-select pg_temp.add_person('a', 'Dana', 'other_adult');
 update public.people set status = 'removed' where id = pg_temp.id('Rory');
+select pg_temp.add_person('a', 'Dana', 'other_adult');
 update public.people set deleted_at = now() where id = pg_temp.id('Dana');
 select pg_temp.make_household('b', 'Pat');
 select pg_temp.add_stranger('Quinn');
