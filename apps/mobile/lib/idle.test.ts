@@ -197,11 +197,19 @@ describe('saving the idle timeout (TC-3.3-3, TC-3.3-4)', () => {
     const { client } = rpcClient({ data: null, error: { code: '22023' } });
     expect(await saveIdleMinutes(client, '30')).toEqual({ ok: false, message: IDLE_MESSAGES.outOfRange });
   });
+  it('says the account has no household when the database answers not_allowed', async () => {
+    const { client } = rpcClient({ data: null, error: { code: '42501' } });
+    expect(await saveIdleMinutes(client, '30')).toEqual({ ok: false, message: IDLE_MESSAGES.notAllowed });
+    expect(IDLE_MESSAGES.notAllowed).not.toBe(IDLE_MESSAGES.failed);
+    expect(IDLE_MESSAGES.notAllowed).not.toMatch(/connection/i);
+  });
   it('says it could not save on any other error or no network', async () => {
-    expect(await saveIdleMinutes(rpcClient({ data: null, error: { code: '42501' } }).client, '30')).toEqual({
-      ok: false,
-      message: IDLE_MESSAGES.failed,
-    });
+    for (const code of ['PGRST301', '500', undefined]) {
+      expect(await saveIdleMinutes(rpcClient({ data: null, error: { code } }).client, '30')).toEqual({
+        ok: false,
+        message: IDLE_MESSAGES.failed,
+      });
+    }
     expect(await saveIdleMinutes(rpcClient('throw').client, '30')).toEqual({ ok: false, message: IDLE_MESSAGES.failed });
   });
   it('reads the person\'s own value, or nothing on an error', async () => {

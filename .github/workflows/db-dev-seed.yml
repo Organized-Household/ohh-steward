@@ -1,0 +1,53 @@
+name: DB dev test households
+
+# Dev only. Gives each email test account on the dev database a household with that
+# account as its active parent (supabase/dev-seed/test-households.sql), so the phone app
+# can be checked before registration (S4.2) exists. Runs when the seed changes on dev,
+# or by hand from the Actions tab (Run workflow, branch dev). Safe to run again: accounts
+# that already have a person are skipped. Never on pull requests, never on prod.
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - supabase/dev-seed/**
+      - .github/workflows/db-dev-seed.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Its own group: sharing db-dev could replace a waiting migrations run.
+  group: db-dev-seed
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: dev-database
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DEV_DB_URL }}
+    steps:
+      - name: Check target is dev
+        run: |
+          case "$DB_URL" in
+            *epyrsgsmvorxewmuuexr*) echo "::error::The connection string names the prod project. Nothing was run."; exit 1 ;;
+            *poqvothxwmjbtitqtbgh*) echo "Target is the dev project." ;;
+            *) echo "::error::The connection string is missing or does not name the dev project. Nothing was run."; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Give test accounts a household
+        run: |
+          set -o pipefail
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/dev-seed/test-households.sql 2>&1 | tee "$RUNNER_TEMP/seed.txt"
+          {
+            echo '## Dev test households'
+            echo '```'
+            grep -E 'Test households created' "$RUNNER_TEMP/seed.txt" || echo 'No count was printed.'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

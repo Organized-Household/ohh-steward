@@ -89,6 +89,42 @@ describe('db-dev.yml (S1.2 AC1, AC3, AC5)', () => {
   });
 });
 
+describe('db-dev-seed.yml (dev test households)', () => {
+  const yaml = read(`${WORKFLOWS}/db-dev-seed.yml`);
+
+  it('runs on push to dev or by hand, never on pull requests, and only from dev', () => {
+    const on = triggers(yaml);
+    expect(on).toMatch(/^ {2}push:\n {4}branches: \[dev\]\n/);
+    expect(on).toMatch(/^ {2}workflow_dispatch:$/m);
+    expect(on).not.toMatch(/pull_request|schedule|workflow_run/);
+    expect(yaml).toMatch(/^ {4}if: github\.ref == 'refs\/heads\/dev'$/m);
+  });
+
+  it('uses only the dev secret, in the dev-database environment, behind the dev target check', () => {
+    expect(secretsIn(yaml)).toEqual(['SUPABASE_DEV_DB_URL']);
+    expect(jobCount(yaml)).toBe(1);
+    expect(yaml).toMatch(/^ {4}environment: dev-database$/m);
+    const check = yaml.indexOf('- name: Check target is dev');
+    expect(check).toBeGreaterThan(-1);
+    expect(check).toBeLessThan(yaml.indexOf('psql'));
+    expect(yaml).toContain(`*${DEV_REF}*) echo "Target is the dev project."`);
+    expect(yaml).toContain(`*${PROD_REF}*) echo "::error::`);
+  });
+
+  it('runs the seed in one transaction and stops on the first error', () => {
+    expect(yaml).toContain('psql "$DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/dev-seed/test-households.sql');
+    expect(yaml).toContain('set -o pipefail');
+  });
+
+  it('the seed only adds rows, for accounts with no person, and never touches child addresses', () => {
+    const seed = read('supabase/dev-seed/test-households.sql');
+    expect(seed).toContain('not exists (select 1 from public.people p where p.auth_user_id = u.id)');
+    expect(seed).toContain("u.email not ilike '%@kids.ohh-steward.invalid'");
+    expect(seed).not.toMatch(/\b(update|delete|truncate|drop|alter|grant|revoke)\b/i);
+    expect(seed).not.toMatch(/@(?!kids\.ohh-steward\.invalid)[a-z0-9-]+\.[a-z]/i);
+  });
+});
+
 describe('db-prod.yml (S1.2 AC3, AC5)', () => {
   const yaml = read(`${WORKFLOWS}/db-prod.yml`);
 
@@ -131,14 +167,14 @@ describe('all workflows (S1.2 negative security criterion)', () => {
   });
 
   it('database workflows never put expressions inside a run block', () => {
-    for (const name of ['db-dev.yml', 'db-prod.yml']) {
+    for (const name of ['db-dev.yml', 'db-prod.yml', 'db-dev-seed.yml']) {
       for (const block of runBlocks(read(`${WORKFLOWS}/${name}`))) expect(block, name).not.toContain('${{');
     }
   });
 
   it('nothing disables TLS', () => {
     const files = [...workflowFiles.map((name) => `${WORKFLOWS}/${name}`)];
-    for (const dir of ['supabase/reset', 'supabase/verify', 'supabase/migrations']) {
+    for (const dir of ['supabase/reset', 'supabase/verify', 'supabase/migrations', 'supabase/dev-seed']) {
       if (!existsSync(path.join(repoRoot, dir))) continue;
       for (const name of readdirSync(path.join(repoRoot, dir))) files.push(`${dir}/${name}`);
     }

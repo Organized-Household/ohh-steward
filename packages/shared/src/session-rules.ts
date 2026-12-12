@@ -8,6 +8,7 @@ export const IDLE_MESSAGES = {
   outOfRange: `Choose a whole number of minutes from ${IDLE_TIMEOUT_MINUTES.min} to ${IDLE_TIMEOUT_MINUTES.max}.`,
   saved: 'Saved. The new time applies to your sign-ins.',
   failed: "Couldn't save. Check your connection and try again.",
+  notAllowed: "Your account isn't part of a household yet, so this can't be saved.",
 } as const;
 
 /** True for a whole number of minutes inside the limits. */
