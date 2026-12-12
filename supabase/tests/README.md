@@ -9,6 +9,7 @@
 | `database/s2_3_teaching_tables.test.sql` | S2.3 Teaching tables |
 | `database/s2_4_access_rules.test.sql` | S2.4 Access rules |
 | `database/s2_5_access_suite.test.sql` | S2.5 Access suite (below) |
+| `database/s3_2_child_sign_in.test.sql` | S3.2 Username and PIN sign-in for children (route tests: `tooling/db-tests/kid-sign-in.routes.test.ts`) |
 
 ## Access suite coverage (S2.5)
 
