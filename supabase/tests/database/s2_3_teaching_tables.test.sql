@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(98);
+select plan(96);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -486,9 +486,6 @@ select ok((select bool_and(c.relrowsecurity) from pg_class c join pg_namespace n
            where n.nspname = 'public'
              and c.relname in ('allowance_schedules', 'allowance_entries', 'daily_limits', 'purchase_requests', 'notices')),
           'row level security is on for all five tables');
-select is((select count(*) from pg_policies where schemaname = 'public'
-           and tablename in ('allowance_schedules', 'allowance_entries', 'daily_limits', 'purchase_requests', 'notices')),
-          0::bigint, 'no policies yet (S2.4 adds them)');
 
 create function pg_temp.visible_rows() returns bigint
 language sql as $$
@@ -508,16 +505,12 @@ reset role;
 insert into t_sql values
   ('rls_req', format($$ insert into public.purchase_requests (household_id, budget_id, child_person_id, amount, description, balance_record_id)
                         values (%L, %L, %L, 2, 'Before S2.4', %L) $$,
-                     pg_temp.id('h2'), pg_temp.personal_budget(pg_temp.id('twin')), pg_temp.id('twin'), pg_temp.id('twin_acct'))),
-  ('rls_limit', format($$ insert into public.daily_limits (household_id, child_person_id, amount) values (%L, %L, 3) $$,
-                       pg_temp.id('h2'), pg_temp.id('twin')));
+                     pg_temp.id('h2'), pg_temp.personal_budget(pg_temp.id('twin')), pg_temp.id('twin'), pg_temp.id('twin_acct')));
 grant select on t_sql to authenticated;
 select pg_temp.sign_in_as(pg_temp.id('owner2'));
 set local role authenticated;
 select throws_ok((select q from t_sql where k = 'rls_req'), '42501', null,
                  'a signed-in member cannot insert purchase requests before S2.4');
-select throws_ok((select q from t_sql where k = 'rls_limit'), '42501', null,
-                 'a signed-in member cannot insert daily limits before S2.4');
 reset role;
 select pg_temp.sign_out();
 

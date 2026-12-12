@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(85);
+select plan(83);
 
 -- Helpers ---------------------------------------------------------------------------
 create function pg_temp.make_household(p_name text, p_owner_name text) returns uuid
@@ -416,9 +416,6 @@ select ok((select bool_and(c.relrowsecurity) from pg_class c join pg_namespace n
            where n.nspname = 'public'
              and c.relname in ('budgets', 'categories', 'periods', 'budget_lines', 'balance_records', 'transactions')
           ), 'row level security is on for all six tables');
-select is((select count(*) from pg_policies where schemaname = 'public'
-           and tablename in ('budgets', 'categories', 'periods', 'budget_lines', 'balance_records', 'transactions')),
-          0::bigint, 'no policies yet (S2.4 adds them)');
 select ok((select 'security_invoker=true' = any (c.reloptions) from pg_class c
            join pg_namespace n on n.oid = c.relnamespace
            where n.nspname = 'public' and c.relname = 'balance_record_totals'),
@@ -439,17 +436,6 @@ reset role;
 set local role authenticated;
 select is(pg_temp.visible_rows(), 0::bigint, 'signed-in callers see no budget or money rows before S2.4');
 reset role;
--- Signed in as a real member, so only row level security can refuse the insert.
-select pg_temp.sign_in_as((select id from t_ids where name = 'owner'));
-grant select on t_h, t_ids to authenticated;
-set local role authenticated;
-select throws_ok(
-  format($$ insert into public.transactions (household_id, budget_id, balance_record_id, amount, description, occurred_on)
-            values (%L, %L, %L, 1, 'Before S2.4', date '2026-12-12') $$,
-         (select id from t_h), (select id from t_ids where name = 'b_owner'), (select id from t_ids where name = 'acct')),
-  '42501', null, 'a signed-in member cannot insert transactions before S2.4');
-reset role;
-select pg_temp.sign_out();
 
 select ok(not exists (
             select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
