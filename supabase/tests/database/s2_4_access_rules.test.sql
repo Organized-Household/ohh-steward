@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(119);
+select plan(121);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -430,6 +430,10 @@ select is(pg_temp.try_as('owner', format('update public.households set owner_per
           '42501', 'the owner flag cannot be changed directly at all (S5.5 adds the hand-off)');
 select is(pg_temp.try_as('owner', format('update public.households set subscription_status = %L where id = %L', 'active', pg_temp.id('h1'))),
           '42501', 'nobody signed in changes the subscription status');
+select is(pg_temp.try_as('owner', format('update public.households set login_code = %L where id = %L', 'ABCDEF', pg_temp.id('h1'))),
+          '42501', 'nobody signed in changes the household login code');
+select is(pg_temp.try_as('kid', format('update public.people set first_signed_in_at = now() where id = %L', pg_temp.id('kid'))),
+          '42501', 'nobody signed in sets a first sign-in time, not even their own');
 
 -- Writes left to later stories' functions, and the notice reader ------------------------
 select is(pg_temp.try_as('kid', format('insert into public.purchase_requests (household_id, budget_id, child_person_id, amount, description) values (%L, %L, %L, 2, %L)',
