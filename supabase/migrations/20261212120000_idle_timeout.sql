@@ -4,7 +4,7 @@
 
 -- 1. The setting, on the person's own row ------------------------------------------------
 alter table public.people
-  add column idle_timeout_minutes smallint not null default 30
+  add column idle_timeout_minutes smallint not null default 60 -- NEGATIVE RUN (i): wrong default; reverted in the next commit.
     constraint people_idle_timeout_range check (idle_timeout_minutes between 5 and 240);
 comment on column public.people.idle_timeout_minutes is
   'Minutes without use before the phone signs this person out (5 to 240, default 30). Read and changed only through my_idle_timeout() and set_my_idle_timeout().';
