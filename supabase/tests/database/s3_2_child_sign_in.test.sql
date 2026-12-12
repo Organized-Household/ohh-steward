@@ -123,20 +123,20 @@ select pg_temp.make_household('a', 'Avery');
 select pg_temp.make_household('b', 'Morgan');
 select pg_temp.add_person('a', 'Blake', 'parent', 'email');
 select pg_temp.add_person('a', 'Casey', 'other_adult', 'username_pin', 'casey');
-select pg_temp.add_person('a', 'Sam', 'child', 'username_pin', 'sam', current_date - interval '11 years');
-select pg_temp.add_person('b', 'SamB', 'child', 'username_pin', 'sam', current_date - interval '9 years');
+select pg_temp.add_person('a', 'Sam', 'child', 'username_pin', 'sam', (current_date - interval '11 years')::date);
+select pg_temp.add_person('b', 'SamB', 'child', 'username_pin', 'sam', (current_date - interval '9 years')::date);
 
 -- The 5-person limit allows one more in a; the rest go to household c.
 select pg_temp.make_household('c', 'Quinn');
-select pg_temp.add_person('c', 'Lee', 'child', 'username_pin', 'lee', current_date - interval '17 years');
-select pg_temp.add_person('c', 'Robin', 'child', 'username_pin', 'robin', current_date - interval '19 years');
-select pg_temp.add_person('c', 'Jo', 'child', 'username_pin', 'jo_jo', current_date - interval '19 years');
-select pg_temp.add_person('c', 'Dana', 'child', 'email', 'dana', current_date - interval '12 years');
+select pg_temp.add_person('c', 'Lee', 'child', 'username_pin', 'lee', (current_date - interval '17 years')::date);
+select pg_temp.add_person('c', 'Robin', 'child', 'username_pin', 'robin', (current_date - interval '19 years')::date);
+select pg_temp.add_person('c', 'Jo', 'child', 'username_pin', 'jo_jo', (current_date - interval '19 years')::date);
+select pg_temp.add_person('c', 'Dana', 'child', 'email', 'dana', (current_date - interval '12 years')::date);
 update public.people set first_signed_in_at = now() - interval '1 day' where id = pg_temp.id('Robin');
 
 select pg_temp.make_household('d', 'Parker');
-select pg_temp.add_person('d', 'Riley', 'child', 'username_pin', 'riley', current_date - interval '10 years');
-select pg_temp.add_person('d', 'Toby', 'child', 'username_pin', 'toby', current_date - interval '10 years');
+select pg_temp.add_person('d', 'Riley', 'child', 'username_pin', 'riley', (current_date - interval '10 years')::date);
+select pg_temp.add_person('d', 'Toby', 'child', 'username_pin', 'toby', (current_date - interval '10 years')::date);
 update public.people set status = 'removed' where id = pg_temp.id('Riley');
 update public.people set deleted_at = now() where id = pg_temp.id('Toby');
 
@@ -200,7 +200,7 @@ select is((select count(*) from private.sign_in_attempts a join public.people p 
 
 -- 3. Usernames per household (TC-3.2-3) ------------------------------------------------
 select throws_ok($$ insert into public.people (household_id, display_name, role, sign_in_type, username, birth_date)
-                    values (pg_temp.id('b'), 'Second Sam', 'child', 'username_pin', 'sam', current_date - interval '8 years') $$,
+                    values (pg_temp.id('b'), 'Second Sam', 'child', 'username_pin', 'sam', (current_date - interval '8 years')::date) $$,
                  '23505', null, 'a second sam in the same household is refused');
 select throws_ok($$ update public.people set username = 'SAM' where id = pg_temp.id('Blake') $$,
                  '23514', null, 'a username in capitals is refused by the format check');
