@@ -1,0 +1,105 @@
+name: Preview app update
+
+# EAS Update: after each push to dev that touches the phone app, publishes the
+# new JavaScript to the "preview" channel, so preview phones get it the next
+# time the app starts, with no new build. Android only, until there is an iOS
+# preview build.
+#
+# Native changes (a new native library, a permission, the app config) change the
+# runtime version (fingerprint policy). Phones only take updates made for the
+# runtime they were built with, so such an update waits for a new build. The last
+# step says whether an installed-ready build exists for this runtime; when none
+# does, it warns that a new Android build is needed (push dev to mobile-preview).
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'apps/mobile/**'
+      - 'packages/shared/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/mobile-preview-update.yml'
+      - 'tooling/mobile-update/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-preview-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: expo
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      # The preview app's own environment name. eas.json sets it for builds;
+      # an update is bundled here, so it is set here too.
+      EXPO_PUBLIC_APP_ENV: preview
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @ohh/shared build
+      # Export and check run in one env:exec, so the check sees the values the
+      # export used. The check prints labels only, never a value.
+      - name: Export the Android bundle and check it
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: >-
+          npx --yes eas-cli@28.3.0 env:exec preview
+          "npx expo export --platform android --output-dir dist --clear && node ../../tooling/mobile-update/check-bundle.mjs dist"
+          --non-interactive
+      - name: Publish to the preview channel
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          subject=$(printf '%s' "$COMMIT_MESSAGE" | head -n 1 | cut -c1-100)
+          npx --yes eas-cli@28.3.0 update \
+            --channel preview \
+            --environment preview \
+            --platform android \
+            --skip-bundler \
+            --input-dir dist \
+            --message "$subject (${COMMIT_SHA:0:7})" \
+            --non-interactive \
+            --json > "$RUNNER_TEMP/update.json"
+          jq -r '.[] | "Published update group \(.group) for \(.platform), runtime \(.runtimeVersion)"' "$RUNNER_TEMP/update.json"
+          jq -r '.[] | select(.platform == "android") | .runtimeVersion' "$RUNNER_TEMP/update.json" > "$RUNNER_TEMP/runtime.txt"
+      - name: Say whether a new build is needed
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          runtime=$(cat "$RUNNER_TEMP/runtime.txt")
+          builds=$(npx --yes eas-cli@28.3.0 build:list \
+            --platform android \
+            --build-profile preview \
+            --status finished \
+            --runtime-version "$runtime" \
+            --limit 1 \
+            --json \
+            --non-interactive | jq 'length')
+          if [ "$builds" -gt 0 ]; then
+            echo "Build needed: no. A finished Android preview build has runtime $runtime."
+            echo "### Update published" >> "$GITHUB_STEP_SUMMARY"
+            echo "Preview phones get it the next time the app starts (close and reopen twice)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Build needed: yes. No finished Android preview build has runtime $runtime."
+            echo "### Update published, but a new build is needed" >> "$GITHUB_STEP_SUMMARY"
+            echo "This change touches native parts. Phones keep the old version until a new Android preview build (push dev to mobile-preview) is installed." >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::A new Android preview build is needed for runtime $runtime; phones will not take this update until it is installed."
+          fi
