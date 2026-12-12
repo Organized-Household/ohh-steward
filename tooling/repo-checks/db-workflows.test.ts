@@ -71,6 +71,19 @@ describe('db-dev.yml (S1.2 AC1, AC3, AC5)', () => {
     expect(yaml).toContain(`*${PROD_REF}*) echo "::error::`);
   });
 
+  it('skips the reset preview once the reset has run, so migrations still apply', () => {
+    const preview = yaml.slice(yaml.indexOf('\n  preview:'), yaml.indexOf('\n  reset:'));
+    const reset = yaml.slice(yaml.indexOf('\n  reset:'), yaml.indexOf('\n  migrate:'));
+    expect(preview).toContain('reset_done: ${{ steps.history.outputs.done }}');
+    expect(preview.indexOf('id: history')).toBeLessThan(preview.indexOf('Preview objects and row counts'));
+    // The preview, the generator and the upload all wait on that check.
+    expect(preview.match(/^ {8}if: steps\.history\.outputs\.done != 'true'$/gm)).toHaveLength(3);
+    expect(reset).toContain('RESET_DONE: ${{ needs.preview.outputs.reset_done }}');
+    expect(reset).toContain('[ "$RESET_DONE" != "true" ] || skip');
+    // The generator's refusal of unknown dependencies is unchanged.
+    expect(read('supabase/reset/generate-reset.sql')).toContain("raise exception 'Unknown dependency outside public: %'");
+  });
+
   it('serializes runs and never cancels one in progress', () => {
     expect(yaml).toMatch(/^concurrency:\n {2}group: db-dev\n {2}cancel-in-progress: false$/m);
   });
