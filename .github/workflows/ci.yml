@@ -88,7 +88,21 @@ jobs:
       - name: Apply the migrations
         run: supabase migration up
       - name: pgTAP tests
-        run: supabase test db
+        run: |
+          set -o pipefail
+          supabase test db 2>&1 | tee "$RUNNER_TEMP/pgtap.txt"
+      - name: Access suite result in the job summary
+        if: always()
+        run: |
+          {
+            echo "### Access suite"
+            echo ""
+            echo "Commit: $GITHUB_SHA"
+            echo ""
+            echo '```'
+            grep -E '\.test\.sql \.\.|^Files=|^Result:' "$RUNNER_TEMP/pgtap.txt" || echo "No pgTAP output was saved."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
