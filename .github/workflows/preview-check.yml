@@ -11,7 +11,12 @@ permissions:
 
 jobs:
   check:
-    if: github.event.deployment_status.state == 'success'
+    # Only Vercel's own deployments. GitHub also sends deployment_status for jobs that use a
+    # GitHub environment (DB dev's dev-database), and those are not websites to check.
+    if: >-
+      github.event.deployment_status.state == 'success' &&
+      github.event.deployment.creator.login == 'vercel[bot]' &&
+      (github.event.deployment.environment == 'Preview' || github.event.deployment.environment == 'Production')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

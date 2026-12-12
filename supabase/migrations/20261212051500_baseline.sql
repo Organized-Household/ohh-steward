@@ -1,0 +1,1 @@
+-- Baseline for the new OHh Steward schema (S1.2). Intentionally empty; E2 adds the first tables.
