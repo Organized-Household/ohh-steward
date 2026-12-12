@@ -42,6 +42,16 @@ export async function changePassword(auth: RecoveryAuth, password: string, repea
     return { changed: false, message: AUTH_MESSAGES.changeFailed };
   }
   // Sign out every device: someone else may know the old password (D-6). The page keeps no session.
-  await auth.signOut({ scope: 'global' }).catch(() => undefined);
-  return { changed: true, message: AUTH_MESSAGES.passwordChanged };
+  // If that fails, the password is still changed, and the message says the other devices may be signed in.
+  let signedOutEverywhere = false;
+  try {
+    const { error } = await auth.signOut({ scope: 'global' });
+    signedOutEverywhere = !error;
+  } catch {
+    signedOutEverywhere = false;
+  }
+  return {
+    changed: true,
+    message: signedOutEverywhere ? AUTH_MESSAGES.passwordChanged : AUTH_MESSAGES.passwordChangedNotSignedOut,
+  };
 }

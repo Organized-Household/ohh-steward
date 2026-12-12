@@ -5,7 +5,9 @@ import { changePassword, openRecoveryLink, type RecoveryAuth } from './reset-flo
 const AT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.sig-part_1';
 const RT = 'refresh-token-abc123';
 
-function fakeAuth(results: { setSession?: AuthErrorLike | null; updateUser?: AuthErrorLike | null } = {}) {
+function fakeAuth(
+  results: { setSession?: AuthErrorLike | null; updateUser?: AuthErrorLike | null; signOut?: AuthErrorLike | null | 'throw' } = {},
+) {
   const calls: string[] = [];
   const auth: RecoveryAuth = {
     setSession: async (t) => {
@@ -18,7 +20,8 @@ function fakeAuth(results: { setSession?: AuthErrorLike | null; updateUser?: Aut
     },
     signOut: async (o) => {
       calls.push(`signOut ${o.scope}`);
-      return { error: null };
+      if (results.signOut === 'throw') throw new Error('network');
+      return { error: results.signOut ?? null };
     },
   };
   return { auth, calls };
@@ -59,6 +62,16 @@ describe('choosing the new password (TC-3.1-3)', () => {
     const { auth, calls } = fakeAuth();
     expect(await changePassword(auth, 'new pass 2026!', 'new pass 2026!')).toEqual({ changed: true, message: AUTH_MESSAGES.passwordChanged });
     expect(calls).toEqual(['updateUser new pass 2026!', 'signOut global']);
+  });
+  it('says so when the other devices could not be signed out, with the password still changed', async () => {
+    for (const signOut of [{ status: 500 }, 'throw'] as const) {
+      const { auth, calls } = fakeAuth({ signOut });
+      expect(await changePassword(auth, 'new pass 2026!', 'new pass 2026!')).toEqual({
+        changed: true,
+        message: AUTH_MESSAGES.passwordChangedNotSignedOut,
+      });
+      expect(calls).toEqual(['updateUser new pass 2026!', 'signOut global']);
+    }
   });
   it('checks the two entries and the length before calling the service', async () => {
     const { auth, calls } = fakeAuth();

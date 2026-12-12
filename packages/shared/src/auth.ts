@@ -31,6 +31,8 @@ export const AUTH_MESSAGES = {
   passwordWeak: 'Choose a stronger password: longer, or mixed letters, numbers and symbols.',
   passwordSame: 'Choose a password different from the old one.',
   passwordChanged: 'Your password is changed, and you are signed out on every device. Go back to the app and sign in.',
+  passwordChangedNotSignedOut:
+    'Your password is changed, but we could not sign you out on your other devices. Sign out on them yourself, then sign in again in the app.',
   changeFailed: 'We could not change the password. Ask for a new link in the app.',
 } as const;
 
