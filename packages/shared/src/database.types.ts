@@ -460,7 +460,7 @@ isOneToOne: false
 { Args: { "p_person_id": string }; Returns: undefined
                            },
 "my_idle_timeout":
-{ Args: never; Returns: number
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "prepare_pin_reset":
 { Args: { "p_person_id": string }; Returns: {
