@@ -54,7 +54,7 @@ begin
     v_row.window_started_at := now();
   end if;
   v_row.failed_count := v_row.failed_count + 1;
-  v_row.paused_until := case when v_row.failed_count >= 6 then now() + interval '15 minutes' end;
+  v_row.paused_until := case when v_row.failed_count >= 5 then now() + interval '15 minutes' end;
 
   update private.sign_in_attempts a
     set failed_count = v_row.failed_count,
