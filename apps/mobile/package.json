@@ -13,6 +13,7 @@
     "@ohh/shared": "workspace:*",
     "expo": "58.1.2",
     "expo-constants": "58.0.16",
+    "expo-dev-client": "58.0.22",
     "expo-linking": "58.0.17",
     "expo-router": "58.0.35",
     "react": "19.3.0",
