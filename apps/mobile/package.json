@@ -5,6 +5,7 @@
   "main": "expo-router/entry",
   "scripts": {
     "build": "expo export --platform ios --platform android --output-dir dist",
+    "eas-build-post-install": "pnpm --filter @ohh/shared build",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
