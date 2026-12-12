@@ -10,6 +10,9 @@
     "preview": {
       "distribution": "internal",
       "environment": "preview",
+      "node": "24.11.1",
+      "pnpm": "12.29.0",
+      "android": { "buildType": "apk" },
       "env": { "EXPO_PUBLIC_APP_ENV": "preview" }
     },
     "production": {
