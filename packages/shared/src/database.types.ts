@@ -287,14 +287,14 @@ isOneToOne: false
                   ]
                 },"people": {
                   Row: {
-                    "auth_user_id": string | null,"birth_date": string | null,"created_at": string,"deleted_at": string | null,"display_name": string,"first_signed_in_at": string | null,"household_id": string,"id": string,"role": Database["public"]['Enums']["person_role"],"sign_in_type": Database["public"]['Enums']["sign_in_type"],"status": Database["public"]['Enums']["person_status"],"username": string | null
+                    "auth_user_id": string | null,"birth_date": string | null,"created_at": string,"deleted_at": string | null,"display_name": string,"first_signed_in_at": string | null,"household_id": string,"id": string,"idle_timeout_minutes": number,"role": Database["public"]['Enums']["person_role"],"sign_in_type": Database["public"]['Enums']["sign_in_type"],"status": Database["public"]['Enums']["person_status"],"username": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "auth_user_id"?: string | null,"birth_date"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"display_name": string,"first_signed_in_at"?: string | null,"household_id": string,"id"?: string,"role": Database["public"]['Enums']["person_role"],"sign_in_type": Database["public"]['Enums']["sign_in_type"],"status"?: Database["public"]['Enums']["person_status"],"username"?: string | null
+                    "auth_user_id"?: string | null,"birth_date"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"display_name": string,"first_signed_in_at"?: string | null,"household_id": string,"id"?: string,"idle_timeout_minutes"?: number,"role": Database["public"]['Enums']["person_role"],"sign_in_type": Database["public"]['Enums']["sign_in_type"],"status"?: Database["public"]['Enums']["person_status"],"username"?: string | null
                   }
                   Update: {
-                    "auth_user_id"?: string | null,"birth_date"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"display_name"?: string,"first_signed_in_at"?: string | null,"household_id"?: string,"id"?: string,"role"?: Database["public"]['Enums']["person_role"],"sign_in_type"?: Database["public"]['Enums']["sign_in_type"],"status"?: Database["public"]['Enums']["person_status"],"username"?: string | null
+                    "auth_user_id"?: string | null,"birth_date"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"display_name"?: string,"first_signed_in_at"?: string | null,"household_id"?: string,"id"?: string,"idle_timeout_minutes"?: number,"role"?: Database["public"]['Enums']["person_role"],"sign_in_type"?: Database["public"]['Enums']["sign_in_type"],"status"?: Database["public"]['Enums']["person_status"],"username"?: string | null
                   }
                   Relationships: [
                     {
@@ -459,6 +459,9 @@ isOneToOne: false
 "kid_sign_in_succeeded":
 { Args: { "p_person_id": string }; Returns: undefined
                            },
+"my_idle_timeout":
+{ Args: never; Returns: number
+                           },
 "prepare_pin_reset":
 { Args: { "p_person_id": string }; Returns: {
               "actor_person_id": string,"child_auth_user_id": string
@@ -466,6 +469,9 @@ isOneToOne: false
                            },
 "record_pin_reset":
 { Args: { "p_actor": string,"p_person_id": string }; Returns: undefined
+                           },
+"set_my_idle_timeout":
+{ Args: { "p_minutes": number }; Returns: number
                            }
           }
           Enums: {
