@@ -63,6 +63,11 @@ select count(*) from public.people
 where household_id = :'household' and status = 'active' and deleted_at is null;
 `;
 
+const countLiveBudgets = `
+select count(*) from public.budgets
+where household_id = :'household' and archived_at is null and deleted_at is null;
+`;
+
 afterAll(async () => {
   await psql('delete from public.households where id = :\'household\';', { household });
 });
@@ -87,5 +92,7 @@ describe('5-person limit under concurrency (S2.1 AC3)', () => {
     expect(refused).toHaveLength(1);
     expect(refused[0]!.stderr).toMatch(/limit_reached/);
     expect((await psql(countActive, { household })).stdout.trim()).toBe('5');
+    // S2.2: each person brings a personal budget, so the household ends with 6 live budgets.
+    expect((await psql(countLiveBudgets, { household })).stdout.trim()).toBe('6');
   });
 });
