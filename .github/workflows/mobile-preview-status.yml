@@ -1,0 +1,77 @@
+name: Android preview build status
+
+# Read-only: waits for the newest Android preview build on Expo to finish and
+# reports whether it finished or failed, with its build page (where the Install
+# button is). Started by pushing the branch mobile-preview-status (to a commit
+# that is already on dev), usually right after mobile-preview. Changes nothing
+# on Expo.
+on:
+  push:
+    branches:
+      - mobile-preview-status
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-preview-status
+  cancel-in-progress: true
+
+jobs:
+  status:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: expo
+    env:
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Run only on commits that are on dev
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin dev
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/dev; then
+            echo "::error::mobile-preview-status points at a commit that is not on dev; nothing was checked."
+            exit 1
+          fi
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Wait for the newest Android preview build
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          eas() { npx --yes eas-cli@28.3.0 "$@"; }
+          id=$(eas build:list --platform android --build-profile preview --limit 1 --json --non-interactive | jq -r '.[0].id // empty')
+          if [ -z "$id" ]; then
+            echo "::error::No Android preview build was found."
+            exit 1
+          fi
+          page="https://expo.dev/accounts/organized-household/projects/ohh-steward/builds/$id"
+          echo "Build page: $page"
+          for _ in $(seq 1 110); do
+            status=$(eas build:view "$id" --json | jq -r '.status')
+            echo "Status: $status"
+            case "$status" in
+              FINISHED)
+                echo "### Android preview build finished" >> "$GITHUB_STEP_SUMMARY"
+                echo "Install it from the build page: $page" >> "$GITHUB_STEP_SUMMARY"
+                exit 0 ;;
+              ERRORED|CANCELED)
+                echo "### Android preview build $status" >> "$GITHUB_STEP_SUMMARY"
+                echo "Build page with the log: $page" >> "$GITHUB_STEP_SUMMARY"
+                echo "::error::The build ended as $status. See $page"
+                exit 1 ;;
+            esac
+            sleep 30
+          done
+          echo "::error::The build had not finished after about 55 minutes. See $page"
+          exit 1
