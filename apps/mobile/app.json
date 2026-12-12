@@ -4,6 +4,9 @@
     "slug": "ohh-steward",
     "owner": "organized-household",
     "scheme": "ohhsteward",
+    "android": {
+      "package": "com.organizedhousehold.steward"
+    },
     "plugins": ["expo-router"],
     "extra": {
       "eas": {
