@@ -1,0 +1,55 @@
+name: Android preview build
+
+# Starts an EAS build of the phone app (preview profile, Android, internal APK)
+# when the branch mobile-preview is pushed (to a commit that is already on dev).
+# Builds are started by hand, so they don't use up the monthly EAS allowance on
+# every merge. Only commits that are already on dev are built. The build itself runs on
+# Expo's servers; this job only starts it and prints the build page.
+on:
+  push:
+    branches:
+      - mobile-preview
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-preview-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: expo
+    env:
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Build only commits that are on dev
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin dev
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/dev; then
+            echo "::error::mobile-preview points at a commit that is not on dev; nothing was built."
+            exit 1
+          fi
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Start the EAS build
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: >-
+          npx --yes eas-cli@28.3.0 build
+          --platform android
+          --profile preview
+          --non-interactive
+          --no-wait
