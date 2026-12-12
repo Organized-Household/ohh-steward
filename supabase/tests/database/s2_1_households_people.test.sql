@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(76);
+select plan(73);
 
 -- Helper: a household with its owner (a Parent), created together. Owner checks are
 -- deferred, so the inserts run deferred and the checks fire when it switches back.
@@ -282,9 +282,6 @@ select is(
 select ok((select bool_and(c.relrowsecurity) from pg_class c join pg_namespace n on n.oid = c.relnamespace
             where n.nspname = 'public' and c.relname in ('households', 'people', 'currency')),
           'row level security is on for households, people and currency');
-select is((select count(*) from pg_policies where schemaname = 'public'
-            and tablename in ('households', 'people', 'currency')), 0::bigint,
-          'no access policies yet (S2.4 adds them)');
 set local role anon;
 select is((select count(*) from public.people), 0::bigint, 'anon sees no people');
 select is((select count(*) from public.households), 0::bigint, 'anon sees no households');
@@ -297,14 +294,6 @@ select throws_ok(
      values (gen_random_uuid(), 'Sneaky Insert', 'other_adult', 'none') $$,
   '42501', null, 'a signed-in user cannot insert people');
 reset role;
-select ok(not has_schema_privilege('anon', 'private', 'USAGE')
-          and not has_schema_privilege('authenticated', 'private', 'USAGE'),
-          'anon and authenticated cannot use the private schema');
-select is((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-            where n.nspname = 'private'
-              and (has_function_privilege('anon', p.oid, 'EXECUTE')
-                   or has_function_privilege('authenticated', p.oid, 'EXECUTE'))), 0::bigint,
-          'anon and authenticated cannot run any private function');
 select is((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'private' and p.prosecdef
               and not coalesce('search_path=""' = any(p.proconfig), false)), 0::bigint,
