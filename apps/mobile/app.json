@@ -4,6 +4,14 @@
     "slug": "ohh-steward",
     "owner": "organized-household",
     "scheme": "ohhsteward",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/1e179153-7972-43a3-bb41-f45d4c389588",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "android": {
       "package": "com.organizedhousehold.steward"
     },
