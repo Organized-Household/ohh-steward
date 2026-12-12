@@ -61,3 +61,24 @@ PGHOST=localhost PGUSER=postgres pnpm run test:db
 ```
 
 The tests create and drop a scratch database `ohh_reset_scripts_test` and never connect to Supabase.
+
+## Database tests (S2.1 onward)
+
+Schema rules are tested two ways. Both run in the `ci.yml` job `db-tests`, against a local Supabase stack that the CLI starts inside the runner (no secrets, never the hosted projects):
+
+- **pgTAP** files in `tests/database/*.test.sql`, run by `supabase test db`. Each file runs in one transaction and rolls back.
+- **Concurrency tests** in `tooling/db-tests/*.test.ts`, run by `pnpm run test:db:stack`. They open two real database sessions at once, which pgTAP cannot do.
+
+The same job checks that `packages/shared/src/database.types.ts` matches `supabase gen types typescript --schema public`. When it differs, the job fails and uploads the freshly generated file as the artifact `generated-database-types`; commit that file unchanged. Never edit it by hand.
+
+To run them locally (needs Docker and Supabase CLI 3.6.0):
+
+```sh
+supabase start
+supabase migration up
+supabase test db
+PGHOST=127.0.0.1 PGPORT=54322 PGUSER=postgres PGPASSWORD=postgres PGDATABASE=postgres pnpm run test:db:stack
+supabase stop --no-backup
+```
+
+Those are the local stack's built-in development credentials, not secrets.

@@ -69,3 +69,53 @@ jobs:
         env:
           REQUIRE_ORIGIN_DEV: '1'
         run: pnpm exec vitest run tooling/repo-checks/db-workflows.test.ts
+
+  # S2.1 (DIP-S2.1 §2, D-6, D-7): builds a fresh local Supabase database from the
+  # migrations, runs the pgTAP tests and the race test, and checks the generated
+  # types. Local stack only: no secrets, and no command here is given --remote.
+  db-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.6.0
+      - name: Start the local stack (database, Auth, postgres-meta)
+        run: supabase start -x realtime,storage-api,imgproxy,kong,mailpit,postgrest,studio,edge-runtime,logflare,vector,supavisor
+      - name: Apply the migrations
+        run: supabase migration up
+      - name: pgTAP tests
+        run: supabase test db
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Race test (5-person limit)
+        env:
+          # The local stack's fixed development login; not a secret.
+          PGHOST: 127.0.0.1
+          PGPORT: '54322'
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: pnpm run test:db:stack
+      - name: Generated types match
+        run: |
+          supabase gen types typescript --schema public > "$RUNNER_TEMP/database.types.ts"
+          diff -u packages/shared/src/database.types.ts "$RUNNER_TEMP/database.types.ts"
+      - name: Upload the generated types when they differ
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-database-types
+          path: ${{ runner.temp }}/database.types.ts
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Stop the local stack
+        if: always()
+        run: supabase stop --no-backup
