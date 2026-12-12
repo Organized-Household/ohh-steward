@@ -1,0 +1,110 @@
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { Me } from './me';
+import { MENU_GROUPS, MENU_TEXT, initialOf, menuFor, roleLine } from './menu';
+
+// DIP-S6.1 D-2, D-3 (TC-6.1-1, TC-6.1-3).
+const owner: Me = { displayName: 'Avery', role: 'parent', isOwner: true };
+const parent: Me = { displayName: 'Blake', role: 'parent', isOwner: false };
+const otherAdult: Me = { displayName: 'Gran', role: 'other_adult', isOwner: false };
+const child: Me = { displayName: 'Sam', role: 'child', isOwner: false };
+
+const PARENT_ONLY = [
+  'Household totals',
+  'Requests to approve',
+  'People and privacy',
+  'Categories',
+  'Allowance and limits',
+  'History',
+];
+
+function shape(me: Me | null) {
+  return menuFor(me).map((g) => ({ title: g.title, rows: g.rows.map((r) => r.label) }));
+}
+function labels(me: Me | null) {
+  return menuFor(me).flatMap((g) => g.rows.map((r) => r.label));
+}
+
+describe('menuFor', () => {
+  it('gives a parent both groups in the mockup order', () => {
+    const expected = [
+      { title: 'Money', rows: ['My budget', 'Household totals', 'Requests to approve', 'Add spending', 'Savings goals'] },
+      { title: 'Household', rows: ['People and privacy', 'Categories', 'Allowance and limits', 'History'] },
+    ];
+    expect(shape(owner)).toEqual(expected);
+    expect(shape(parent)).toEqual(expected);
+  });
+
+  it('gives an other adult Money only, with no parent-only row', () => {
+    expect(shape(otherAdult)).toEqual([{ title: 'Money', rows: ['My budget', 'Add spending', 'Savings goals'] }]);
+    for (const label of PARENT_ONLY) expect(labels(otherAdult)).not.toContain(label);
+  });
+
+  it('gives a child Money only, with Ask to buy and no parent-only row', () => {
+    expect(shape(child)).toEqual([{ title: 'Money', rows: ['My budget', 'Add spending', 'Ask to buy', 'Savings goals'] }]);
+    for (const label of PARENT_ONLY) expect(labels(child)).not.toContain(label);
+  });
+
+  it('gives Ask to buy to children only', () => {
+    expect(labels(owner)).not.toContain('Ask to buy');
+    expect(labels(otherAdult)).not.toContain('Ask to buy');
+  });
+
+  it('gives no rows at all when nobody is known', () => {
+    expect(menuFor(null)).toEqual([]);
+  });
+
+  it('marks only built screens ready, each with a route that exists', () => {
+    const appDir = join(__dirname, '..', 'app');
+    const routes = readdirSync(appDir)
+      .filter((f) => f.endsWith('.tsx') && !f.startsWith('_'))
+      .map((f) => `/${f.replace(/\.tsx$/, '')}`);
+    const all = MENU_GROUPS.flatMap((g) => g.rows);
+    const ready = all.filter((r) => r.href !== null);
+    expect(ready.map((r) => r.label)).toEqual(['My budget', 'Add spending']);
+    for (const row of ready) expect(routes).toContain(row.href);
+    for (const row of all.filter((r) => r.href === null)) expect(row.href).toBeNull();
+  });
+
+  it('lists every row once', () => {
+    const all = MENU_GROUPS.flatMap((g) => g.rows.map((r) => r.label));
+    expect(new Set(all).size).toBe(all.length);
+  });
+});
+
+describe('roleLine', () => {
+  it('names the role, and the owner', () => {
+    expect(roleLine(owner)).toBe('Parent · account owner');
+    expect(roleLine(parent)).toBe('Parent');
+    expect(roleLine(otherAdult)).toBe('Other adult');
+    expect(roleLine(child)).toBe('Child');
+  });
+
+  it('never calls a non-parent the owner', () => {
+    expect(roleLine({ ...child, isOwner: true })).toBe('Child');
+    expect(roleLine({ ...otherAdult, isOwner: true })).toBe('Other adult');
+  });
+});
+
+describe('initialOf', () => {
+  it('gives the first letter, upper-cased', () => {
+    expect(initialOf('avery')).toBe('A');
+    expect(initialOf('  Blake')).toBe('B');
+    expect(initialOf('élise')).toBe('É');
+  });
+
+  it('keeps a whole emoji, and gives ? for nothing', () => {
+    expect(initialOf('😀 Sam')).toBe('😀');
+    expect(initialOf('   ')).toBe('?');
+    expect(initialOf('')).toBe('?');
+  });
+});
+
+describe('MENU_TEXT', () => {
+  it('holds the fixed lines', () => {
+    expect(MENU_TEXT.noHousehold).toBe("Your account isn't part of a household yet.");
+    expect(MENU_TEXT.loadFailed).toBe("Couldn't load the menu. Check your connection and try again.");
+    expect(MENU_TEXT.comingSoon).toBe('Coming soon');
+  });
+});
