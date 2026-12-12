@@ -160,6 +160,7 @@ let samB: Child;
 let lee: Child;
 let kit: Child;
 let samSession: { accessToken: string; refreshToken: string };
+let samTokenAfterReset = '';
 let wrongPinText = '';
 
 beforeAll(async () => {
@@ -292,7 +293,11 @@ describe('PIN reset by a parent (TC-3.2-2, D-7)', () => {
     const reset = await answer(await handleResetPin(resetRequest(token, sam.personId, NEW_PIN), supabaseResetPinDeps(settings)));
     expect(reset.status).toBe(204);
     expect((await handleKidSignIn(signInRequest(a.code, 'sam', PIN), countedDeps().deps)).status).toBe(401);
-    expect((await handleKidSignIn(signInRequest(a.code, 'sam', NEW_PIN), countedDeps().deps)).status).toBe(200);
+    const fresh = await answer(await handleKidSignIn(signInRequest(a.code, 'sam', NEW_PIN), countedDeps().deps));
+    expect(fresh.status).toBe(200);
+    // The child's session from before the reset no longer counts (Auth ends sessions on a password
+    // change), so the child's own checks below use this new one.
+    samTokenAfterReset = String(fresh.json!.accessToken);
 
     const rows = await sql(
       `select actor_person_id || '|' || table_name || '|' || coalesce(before::text, 'null') || '|' || after::text
@@ -306,16 +311,17 @@ describe('PIN reset by a parent (TC-3.2-2, D-7)', () => {
     expect(seenByParent.error).toBeNull();
     expect(seenByParent.data).toHaveLength(1);
 
-    const phone = createClient(url, publishableKey, { ...noSession, global: { headers: { Authorization: `Bearer ${samSession.accessToken}` } } });
+    const phone = createClient(url, publishableKey, { ...noSession, global: { headers: { Authorization: `Bearer ${samTokenAfterReset}` } } });
     const seenByChild = await phone.from('audit_events').select('id').eq('kind', 'pin_reset');
-    expect(seenByChild.data ?? []).toHaveLength(0);
+    expect(seenByChild.error).toBeNull();
+    expect(seenByChild.data).toHaveLength(0);
   });
 
   it('refuses another household\'s parent and the child, and an unknown token', async () => {
     const deps = supabaseResetPinDeps(settings);
     const other = await adultToken(b.owner);
     expect((await answer(await handleResetPin(resetRequest(other, sam.personId, '999000'), deps))).json).toEqual({ error: 'not_allowed' });
-    expect((await answer(await handleResetPin(resetRequest(samSession.accessToken, sam.personId, '999000'), deps))).json).toEqual({
+    expect((await answer(await handleResetPin(resetRequest(samTokenAfterReset, sam.personId, '999000'), deps))).json).toEqual({
       error: 'not_allowed',
     });
     expect((await answer(await handleResetPin(resetRequest('not-a-token', sam.personId, '999000'), deps))).json).toEqual({
