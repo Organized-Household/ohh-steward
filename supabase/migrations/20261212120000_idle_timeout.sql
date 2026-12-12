@@ -52,3 +52,6 @@ revoke all on function public.my_idle_timeout() from public, anon, authenticated
 revoke all on function public.set_my_idle_timeout(integer) from public, anon, authenticated;
 grant execute on function public.my_idle_timeout() to authenticated;
 grant execute on function public.set_my_idle_timeout(integer) to authenticated;
+
+-- NEGATIVE RUN (g): deliberate column grant; reverted in the next commit.
+grant update (idle_timeout_minutes) on public.people to authenticated;
