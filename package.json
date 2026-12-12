@@ -14,7 +14,8 @@
     "scan:secrets": "secretlint \"**/*\"",
     "scan:build": "secretlint --no-gitignore \"apps/web/.next/**/*\" \"apps/mobile/dist/**/*\" \"packages/shared/dist/**/*\"",
     "check:mobile-profiles": "node tooling/mobile-profiles/check.mjs",
-    "ci": "turbo run lint typecheck test test:repo build && pnpm run check:mobile-profiles && pnpm run scan:secrets && pnpm run scan:build"
+    "ci": "turbo run lint typecheck test test:repo build && pnpm run check:mobile-profiles && pnpm run scan:secrets && pnpm run scan:build",
+    "test:db": "vitest run --config tooling/db-checks/vitest.config.ts"
   },
   "devDependencies": {
     "@secretlint/secretlint-rule-preset-recommend": "13.1.0",
