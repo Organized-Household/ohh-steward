@@ -54,9 +54,13 @@ begin
     v_row.window_started_at := now();
   end if;
   v_row.failed_count := v_row.failed_count + 1;
-  v_row.paused_until := case when v_row.failed_count >= 5 then now() + interval '15 minutes' end;
+  v_row.paused_until := case when v_row.failed_count >= 6 then now() + interval '15 minutes' end;
 
-  -- NEGATIVE RUN (b): count not stored before Auth
+  update private.sign_in_attempts a
+    set failed_count = v_row.failed_count,
+        window_started_at = v_row.window_started_at,
+        paused_until = v_row.paused_until
+    where a.person_id = v_person;
 
   return query select v_person, v_email, true, v_row.paused_until;
 end $$;
