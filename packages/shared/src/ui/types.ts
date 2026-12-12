@@ -1,0 +1,62 @@
+// One props interface per component; the web and native entry points both implement these (ATD DD-11).
+import type { ReactNode } from 'react';
+import type { ColorToken, TypeVariant } from '../tokens';
+import type { BadgeTone, BannerTone, ButtonVariant, ScreenState } from './specs';
+
+export interface TextProps {
+  variant?: TypeVariant;
+  tone?: ColorToken;
+  /** Marks a heading: h1 to h3 on the web, the header role on the phone. */
+  level?: 1 | 2 | 3;
+  children: ReactNode;
+}
+
+export interface CardProps {
+  children: ReactNode;
+}
+
+export interface HeaderBlockProps {
+  children: ReactNode;
+}
+
+export interface ButtonProps {
+  label: string;
+  variant?: ButtonVariant;
+  onPress?: () => void;
+  disabled?: boolean;
+}
+
+export interface InputProps {
+  id: string;
+  label: string;
+  type?: 'text' | 'email' | 'password';
+  value?: string;
+  defaultValue?: string;
+  onChangeText?: (text: string) => void;
+  error?: string;
+}
+
+export interface MenuButtonProps {
+  label?: string;
+  onPress?: () => void;
+}
+
+export interface BadgeProps {
+  label: string;
+  tone?: BadgeTone;
+}
+
+export interface BannerProps {
+  title: string;
+  message?: string;
+  tone?: BannerTone;
+}
+
+export interface ScreenProps {
+  state?: ScreenState;
+  /** Shown for the empty and error states. */
+  message?: string;
+  children?: ReactNode;
+}
+
+export const MENU_LABEL = 'Open menu';

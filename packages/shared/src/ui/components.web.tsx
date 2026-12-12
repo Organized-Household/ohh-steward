@@ -1,0 +1,160 @@
+// Web entry point (DOM). No hooks and no event wiring of its own, so it renders in server components too.
+import { createElement } from 'react';
+import { sizes, space } from '../tokens';
+import {
+  LOADING_TEXT,
+  MENU_ICON_COLOR,
+  badgeSpecs,
+  bannerSpecs,
+  buttonSpecs,
+  cardSpec,
+  headerSpec,
+  inputSpec,
+  menuButtonSpec,
+  screenSpec,
+  screenStateText,
+  textSpec,
+} from './specs';
+import { rem, webBox, webText } from './style-web';
+import { cssColors } from '../tokens';
+import {
+  MENU_LABEL,
+  type BadgeProps,
+  type BannerProps,
+  type ButtonProps,
+  type CardProps,
+  type HeaderBlockProps,
+  type InputProps,
+  type MenuButtonProps,
+  type ScreenProps,
+  type TextProps,
+} from './types';
+
+const column = { display: 'flex', flexDirection: 'column' } as const;
+
+export function Text({ variant = 'body', tone, level, children }: TextProps) {
+  const tag = level ? `h${level}` : 'p';
+  return createElement(tag, { style: webText(textSpec(variant, tone)) }, children);
+}
+
+export function Card({ children }: CardProps) {
+  return <section style={{ ...column, ...webBox(cardSpec) }}>{children}</section>;
+}
+
+export function HeaderBlock({ children }: HeaderBlockProps) {
+  return <header style={{ ...column, ...webBox(headerSpec) }}>{children}</header>;
+}
+
+export function Button({ label, variant = 'primary', onPress, disabled = false }: ButtonProps) {
+  const spec = buttonSpecs[disabled ? 'disabled' : variant];
+  return (
+    <button
+      type="button"
+      onClick={onPress}
+      disabled={disabled}
+      style={{
+        ...webBox(spec.box),
+        ...webText(spec.text),
+        border: spec.box.border ? webBox(spec.box).border : 'none',
+        cursor: disabled ? 'not-allowed' : 'pointer',
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        textAlign: 'center',
+      }}
+    >
+      {label}
+    </button>
+  );
+}
+
+export function Input({ id, label, type = 'text', value, defaultValue, onChangeText, error }: InputProps) {
+  const errorId = error ? `${id}-error` : undefined;
+  return (
+    <div style={{ ...column, ...webBox(inputSpec.container) }}>
+      <label htmlFor={id} style={webText(inputSpec.label)}>
+        {label}
+      </label>
+      <input
+        id={id}
+        type={type}
+        value={value}
+        defaultValue={defaultValue}
+        onChange={onChangeText ? (event) => onChangeText(event.target.value) : undefined}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={errorId}
+        style={{ ...webBox(inputSpec.field), ...webText(inputSpec.text), width: '100%' }}
+      />
+      {error ? (
+        <p id={errorId} role="alert" style={webText(inputSpec.error)}>
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function MenuButton({ label = MENU_LABEL, onPress }: MenuButtonProps) {
+  const bar = (width: number) => (
+    <span aria-hidden="true" style={{ display: 'block', width: rem(width), borderTop: `2px solid ${cssColors[MENU_ICON_COLOR]}` }} />
+  );
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onPress}
+      style={{
+        ...webBox(menuButtonSpec),
+        background: 'transparent',
+        cursor: 'pointer',
+        display: 'inline-flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: rem(4),
+      }}
+    >
+      {bar(16)}
+      {bar(16)}
+      {bar(10)}
+    </button>
+  );
+}
+
+export function Badge({ label, tone = 'neutral' }: BadgeProps) {
+  const spec = badgeSpecs[tone];
+  return <span style={{ ...webBox(spec.box), ...webText(spec.text), display: 'inline-block', alignSelf: 'flex-start' }}>{label}</span>;
+}
+
+export function Banner({ title, message, tone = 'notice' }: BannerProps) {
+  const spec = bannerSpecs[tone];
+  return (
+    <div role={tone === 'error' ? 'alert' : 'status'} style={{ ...column, ...webBox(spec.box) }}>
+      <p style={webText(spec.title)}>{title}</p>
+      {message ? <p style={webText(spec.body)}>{message}</p> : null}
+    </div>
+  );
+}
+
+export function Screen({ state = 'ready', message, children }: ScreenProps) {
+  const style = { ...column, ...webBox(screenSpec), minHeight: '100vh', maxWidth: rem(sizes.webBase * 30), margin: '0 auto', width: '100%', paddingBottom: `${space.xxl}px` };
+  if (state === 'loading') {
+    return (
+      <main aria-busy="true" style={style}>
+        <p role="status" style={webText(screenStateText.loading)}>
+          {LOADING_TEXT}
+        </p>
+      </main>
+    );
+  }
+  if (state === 'empty' || state === 'error') {
+    return (
+      <main style={style}>
+        <p role={state === 'error' ? 'alert' : 'status'} style={webText(screenStateText[state])}>
+          {message}
+        </p>
+      </main>
+    );
+  }
+  return <main style={style}>{children}</main>;
+}

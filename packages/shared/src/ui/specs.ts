@@ -1,0 +1,170 @@
+// Platform-neutral component specs (S1.4). Both entry points build their styles from these,
+// so the web and the phone use the same sizes, radii and colour tokens (AC2).
+// Rules: tap targets use minHeight and minWidth of at least 44 (AC3); nothing that holds text
+// has a fixed height, so text can grow with the system setting (AC4).
+import { radii, sizes, space, typeScale, type ColorToken, type TypeVariant } from '../tokens';
+
+export interface BoxSpec {
+  background?: ColorToken;
+  border?: ColorToken;
+  borderWidth?: number;
+  radius?: number;
+  /** Only the bottom corners are rounded (header block). */
+  radiusBottomOnly?: boolean;
+  padding?: number;
+  paddingHorizontal?: number;
+  paddingVertical?: number;
+  minHeight?: number;
+  minWidth?: number;
+  gap?: number;
+}
+
+export interface TextSpec {
+  variant: TypeVariant;
+  tone: ColorToken;
+}
+
+export interface PressableSpec {
+  box: BoxSpec;
+  text: TextSpec;
+}
+
+export function textSpec(variant: TypeVariant, tone?: ColorToken): TextSpec {
+  return { variant, tone: tone ?? typeScale[variant].tone };
+}
+
+export const screenSpec: BoxSpec = { background: 'bg', padding: space.page, gap: space.l };
+
+export const cardSpec: BoxSpec = {
+  background: 'card',
+  border: 'hair',
+  borderWidth: 1,
+  radius: radii.card,
+  padding: space.l,
+  gap: space.m,
+};
+
+export const headerSpec: BoxSpec = {
+  background: 'dark',
+  radius: radii.header,
+  radiusBottomOnly: true,
+  paddingHorizontal: space.page,
+  paddingVertical: space.page,
+  gap: space.m,
+};
+
+export type ButtonVariant = 'primary' | 'accent' | 'secondary';
+
+const buttonBox: BoxSpec = {
+  minHeight: sizes.button,
+  minWidth: sizes.minTouch,
+  radius: radii.button,
+  paddingHorizontal: space.xl,
+  paddingVertical: space.s,
+};
+
+export const buttonSpecs: Readonly<Record<ButtonVariant | 'disabled', PressableSpec>> = {
+  primary: { box: { ...buttonBox, background: 'dark' }, text: textSpec('button', 'onDark') },
+  accent: { box: { ...buttonBox, background: 'accent' }, text: textSpec('button', 'dark') },
+  secondary: {
+    box: { ...buttonBox, background: 'card', border: 'inputBorder', borderWidth: 1 },
+    text: textSpec('button', 'ink'),
+  },
+  disabled: { box: { ...buttonBox, background: 'hair' }, text: textSpec('button', 'muted') },
+};
+
+/** Inputs sit on `card`, where their border meets 3:1. */
+export const inputSpec = {
+  container: { gap: space.xs - 2 } satisfies BoxSpec,
+  label: textSpec('label', 'mid'),
+  field: {
+    background: 'card',
+    border: 'inputBorder',
+    borderWidth: 1,
+    radius: radii.input,
+    minHeight: sizes.input,
+    minWidth: sizes.minTouch,
+    paddingHorizontal: 14,
+    paddingVertical: space.s,
+  } satisfies BoxSpec,
+  text: textSpec('body', 'ink'),
+  error: textSpec('small', 'warn'),
+} as const;
+
+/** The round menu button on the dark header. Icon bars are drawn in `onDark`. */
+export const menuButtonSpec: BoxSpec = {
+  minHeight: sizes.minTouch,
+  minWidth: sizes.minTouch,
+  radius: sizes.minTouch / 2,
+  border: 'line',
+  borderWidth: 1,
+};
+
+export const MENU_ICON_COLOR: ColorToken = 'onDark';
+
+export type BadgeTone = 'neutral' | 'accent' | 'onDark';
+
+const badgeBox: BoxSpec = { radius: radii.chip, paddingHorizontal: 14, paddingVertical: 6 };
+
+/** Badges show a state; they are not tap targets. */
+export const badgeSpecs: Readonly<Record<BadgeTone, PressableSpec>> = {
+  neutral: { box: { ...badgeBox, background: 'tint' }, text: textSpec('label', 'dark') },
+  accent: { box: { ...badgeBox, background: 'accentTint' }, text: textSpec('label', 'accentInk') },
+  onDark: { box: { ...badgeBox, background: 'onDark' }, text: textSpec('label', 'dark') },
+};
+
+export type BannerTone = 'notice' | 'error';
+
+export const bannerSpecs: Readonly<Record<BannerTone, { box: BoxSpec; title: TextSpec; body: TextSpec }>> = {
+  notice: {
+    box: { background: 'accentTint', radius: radii.card, padding: space.l, gap: space.xxs },
+    title: textSpec('lead', 'ink'),
+    body: textSpec('small', 'accentInk'),
+  },
+  error: {
+    box: { background: 'card', border: 'warn', borderWidth: 1, radius: radii.card, padding: space.l, gap: space.xxs },
+    title: textSpec('lead', 'warn'),
+    body: textSpec('small', 'ink'),
+  },
+};
+
+export type ScreenState = 'ready' | 'loading' | 'empty' | 'error';
+
+export const screenStateText: Readonly<Record<Exclude<ScreenState, 'ready'>, TextSpec>> = {
+  loading: textSpec('body', 'muted'),
+  empty: textSpec('body', 'muted'),
+  error: textSpec('body', 'warn'),
+};
+
+export const LOADING_TEXT = 'Loading…';
+
+/** Every [text, background] pair the components use, for the contrast test. */
+export function componentTextPairs(): [ColorToken, ColorToken][] {
+  const pairs: [ColorToken, ColorToken][] = [];
+  for (const spec of Object.values(buttonSpecs)) pairs.push([spec.text.tone, spec.box.background ?? 'bg']);
+  for (const spec of Object.values(badgeSpecs)) pairs.push([spec.text.tone, spec.box.background ?? 'bg']);
+  for (const spec of Object.values(bannerSpecs)) {
+    pairs.push([spec.title.tone, spec.box.background ?? 'bg'], [spec.body.tone, spec.box.background ?? 'bg']);
+  }
+  pairs.push([inputSpec.text.tone, inputSpec.field.background], [inputSpec.label.tone, 'card'], [inputSpec.error.tone, 'card']);
+  for (const spec of Object.values(screenStateText)) pairs.push([spec.tone, screenSpec.background ?? 'bg']);
+  return pairs;
+}
+
+/** Every box spec, for the size and fixed-height tests. */
+export function allBoxSpecs(): Record<string, BoxSpec> {
+  const boxes: Record<string, BoxSpec> = {
+    screen: screenSpec,
+    card: cardSpec,
+    header: headerSpec,
+    inputContainer: inputSpec.container,
+    inputField: inputSpec.field,
+    menuButton: menuButtonSpec,
+  };
+  for (const [name, spec] of Object.entries(buttonSpecs)) boxes[`button.${name}`] = spec.box;
+  for (const [name, spec] of Object.entries(badgeSpecs)) boxes[`badge.${name}`] = spec.box;
+  for (const [name, spec] of Object.entries(bannerSpecs)) boxes[`banner.${name}`] = spec.box;
+  return boxes;
+}
+
+export const PRESSABLE_BOXES = ['inputField', 'menuButton', 'button.primary', 'button.accent', 'button.secondary', 'button.disabled'];
