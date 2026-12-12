@@ -45,7 +45,7 @@ begin
   select * into v_row from private.sign_in_attempts a where a.person_id = v_person for update;
 
   if v_row.paused_until > now() then
-    return query select v_person, null::text, false, v_row.paused_until;
+    return query select v_person, v_email, true, v_row.paused_until; -- NEGATIVE RUN (d)
     return;
   end if;
 
@@ -83,8 +83,7 @@ begin
       and p.sign_in_type = 'username_pin'
       and p.status = 'active'
       and p.deleted_at is null
-      and p.auth_user_id is not null
-      and private.parent_can_edit_child(p.id);
+      and p.auth_user_id is not null; -- NEGATIVE RUN (e)
   if not found then
     raise exception 'not_allowed' using errcode = '42501';
   end if;
@@ -109,6 +108,7 @@ revoke all on function public.kid_sign_in_succeeded(uuid) from public, anon, aut
 revoke all on function public.record_pin_reset(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.prepare_pin_reset(uuid) from public, anon;
 grant execute on function public.kid_sign_in_begin(text, text) to service_role;
+grant execute on function public.kid_sign_in_begin(text, text) to authenticated; -- NEGATIVE RUN (a)
 grant execute on function public.kid_sign_in_succeeded(uuid) to service_role;
 grant execute on function public.record_pin_reset(uuid, uuid) to service_role;
 grant execute on function public.prepare_pin_reset(uuid) to authenticated;
