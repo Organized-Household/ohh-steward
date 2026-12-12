@@ -30,6 +30,19 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # EAS Build starts from a clean checkout too: packages/shared has no dist/ until the
+      # app's eas-build-post-install hook builds it. Bundle the phone app the way EAS does
+      # (same command as its "Bundle JavaScript" step) before anything else builds shared.
+      - name: Phone bundle as EAS Build makes it
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          EXPO_PUBLIC_APP_ENV: preview
+        run: |
+          set -euo pipefail
+          test ! -e packages/shared/dist
+          pnpm --filter @ohh/mobile run eas-build-post-install
+          cd apps/mobile
+          pnpm expo export:embed --eager --platform android --dev false
       - run: pnpm run ci
 
   # S1.2: tests the reset scripts against a throwaway Postgres. No secrets; trust auth.
