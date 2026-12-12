@@ -9,6 +9,16 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./ui": {
+      "react-native": {
+        "types": "./dist/ui/index.native.d.ts",
+        "default": "./dist/ui/index.native.js"
+      },
+      "default": {
+        "types": "./dist/ui/index.web.d.ts",
+        "default": "./dist/ui/index.web.js"
+      }
     }
   },
   "scripts": {
@@ -19,8 +29,20 @@
   },
   "devDependencies": {
     "@types/node": "24.19.5",
+    "@types/react": "19.3.3",
     "eslint": "9.39.5",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0",
+    "react-native": "^0.88.2"
+  },
+  "peerDependenciesMeta": {
+    "react-native": {
+      "optional": true
+    }
   }
 }

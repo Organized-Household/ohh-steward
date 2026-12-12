@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { COLOR_PAIR_NAMES, sizes, themeColors, typeScale, type TypeVariant } from '../tokens';
+import { PRESSABLE_BOXES, allBoxSpecs, buttonSpecs, inputSpec, textSpec } from './specs';
+import { nativeBox, nativeText } from './style-native';
+import { webBox, webText } from './style-web';
+
+const boxes = allBoxSpecs();
+
+// S1.4 AC3 (44px targets) and AC4 (text grows with the phone's text size and is not cut off).
+describe('component specs', () => {
+  it.each(PRESSABLE_BOXES)('%s is at least 44 by 44', (name) => {
+    const box = boxes[name];
+    expect(box, name).toBeDefined();
+    expect(box?.minHeight ?? 0).toBeGreaterThanOrEqual(sizes.minTouch);
+    expect(box?.minWidth ?? 0).toBeGreaterThanOrEqual(sizes.minTouch);
+  });
+
+  it('keeps primary buttons 52 tall and inputs on card', () => {
+    expect(buttonSpecs.primary.box.minHeight).toBe(52);
+    expect(inputSpec.field.background).toBe('card');
+  });
+
+  it('never fixes a height, so boxes grow with their text', () => {
+    for (const [name, box] of Object.entries(boxes)) {
+      expect(Object.keys(box), name).not.toContain('height');
+      for (const pair of COLOR_PAIR_NAMES) {
+        expect(Object.keys(nativeBox(box, themeColors(pair))), name).not.toContain('height');
+      }
+      expect(Object.keys(webBox(box)), name).not.toContain('height');
+    }
+  });
+
+  it('gives every type variant a bundled phone font and no fontWeight', () => {
+    for (const variant of Object.keys(typeScale) as TypeVariant[]) {
+      const style = nativeText(textSpec(variant), themeColors());
+      expect(style.fontFamily).toMatch(/^(Fraunces|Inter)_/);
+      expect(Object.keys(style)).not.toContain('fontWeight');
+    }
+  });
+
+  it('sizes web text in rem so the browser text setting scales it', () => {
+    const style = webText(textSpec('body'));
+    expect(style.fontSize).toBe('1rem');
+    expect(style.color).toBe('var(--ohh-ink)');
+    expect(webBox(buttonSpecs.primary.box).minHeight).toBe('3.25rem');
+  });
+});

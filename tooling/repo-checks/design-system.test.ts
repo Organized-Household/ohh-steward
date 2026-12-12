@@ -1,0 +1,92 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { COLOR_PAIR_NAMES, colorPairs, sharedColors } from '../../packages/shared/src/tokens';
+
+// S1.4 (DIP-S1.4): the design tokens match the owner's design direction, colours stay behind tokens,
+// and nothing turns off text scaling or crosses the web/phone line.
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const read = (file: string) => readFileSync(path.join(repoRoot, file), 'utf8');
+const DIRECTION = 'documentation/design/DESIGN_DIRECTION.md';
+
+function filesUnder(dir: string): string[] {
+  if (!existsSync(path.join(repoRoot, dir))) return [];
+  return readdirSync(path.join(repoRoot, dir)).flatMap((name) => {
+    if (name === 'node_modules' || name === 'dist' || name === '.next' || name === '.expo') return [];
+    const rel = path.join(dir, name);
+    return statSync(path.join(repoRoot, rel)).isDirectory() ? filesUnder(rel) : [rel];
+  });
+}
+
+const sourceFiles = (dir: string) => filesUnder(dir).filter((file) => /\.(ts|tsx)$/.test(file) && !/\.test\.tsx?$/.test(file));
+const SCREEN_CODE = [...sourceFiles('packages/shared/src/ui'), ...sourceFiles('apps/web/app'), ...sourceFiles('apps/mobile/app'), ...sourceFiles('apps/mobile/components')];
+const HEX = /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/;
+
+// The table rows of DESIGN_DIRECTION.md: `token` | use | five pair values.
+function directionTable(): Record<string, string[]> {
+  const rows: Record<string, string[]> = {};
+  for (const line of read(DIRECTION).split('\n')) {
+    const cells = line.split('|').map((cell) => cell.trim());
+    const token = cells[1]?.match(/^`(\w+)`$/)?.[1];
+    if (!token) continue;
+    rows[token] = cells.slice(2, -1).map((cell) => cell.match(/#[0-9A-F]{6}/)?.[0] ?? cell);
+  }
+  return rows;
+}
+
+describe('design tokens match DESIGN_DIRECTION.md (S1.4 TC-1.4-1, adapted)', () => {
+  const table = directionTable();
+
+  it.each(Object.keys(colorPairs.evergreen))('%s has the documented value in every pair', (token) => {
+    const documented = table[token];
+    expect(documented, token).toBeDefined();
+    const values = (documented ?? []).slice(-COLOR_PAIR_NAMES.length);
+    COLOR_PAIR_NAMES.forEach((pair, index) => {
+      expect(colorPairs[pair][token as keyof (typeof colorPairs)['evergreen']], `${pair} ${token}`).toBe(values[index]);
+    });
+  });
+
+  it.each(Object.keys(sharedColors))('shared %s has the documented value', (token) => {
+    expect(table[token]?.[0]).toBe(sharedColors[token as keyof typeof sharedColors]);
+  });
+});
+
+describe('screen code (S1.4 AC1, AC4)', () => {
+  it('finds the component and sample files', () => {
+    expect(SCREEN_CODE).toContain(path.join('apps', 'web', 'app', 'design', 'page.tsx'));
+    expect(SCREEN_CODE).toContain(path.join('apps', 'mobile', 'app', 'design.tsx'));
+  });
+
+  it.each(SCREEN_CODE)('%s has no colour literals', (file) => {
+    expect(read(file)).not.toMatch(HEX);
+  });
+
+  it.each(SCREEN_CODE)('%s does not turn off or cap text scaling or cut text off', (file) => {
+    const text = read(file);
+    expect(text).not.toMatch(/allowFontScaling\s*=\s*\{\s*false\s*\}/);
+    expect(text).not.toMatch(/maxFontSizeMultiplier/);
+    expect(text).not.toMatch(/numberOfLines/);
+  });
+
+  it('keeps React Native out of web components and the DOM out of phone components', () => {
+    for (const file of sourceFiles('packages/shared/src/ui')) {
+      const text = read(file);
+      if (file.endsWith('.web.tsx') || file.endsWith('.web.ts')) expect(text, file).not.toMatch(/from 'react-native/);
+      if (file.endsWith('.native.tsx') || file.endsWith('.native.ts')) expect(text, file).not.toMatch(/from 'react-dom/);
+    }
+  });
+});
+
+describe('packaging and fonts (S1.4)', () => {
+  it('serves the phone components to React Native and the web components elsewhere', () => {
+    const pkg = JSON.parse(read('packages/shared/package.json')) as { exports: Record<string, Record<string, { default: string }>> };
+    expect(pkg.exports['./ui']?.['react-native']?.default).toBe('./dist/ui/index.native.js');
+    expect(pkg.exports['./ui']?.default?.default).toBe('./dist/ui/index.web.js');
+  });
+
+  it('bundles fonts instead of loading them from a font service', () => {
+    const files = [...sourceFiles('apps'), ...sourceFiles('packages'), ...filesUnder('apps/web/app').filter((f) => f.endsWith('.css'))];
+    for (const file of files) expect(read(file), file).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
+  });
+});

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button, Text, TextInput, View } from 'react-native';
 import { EnvironmentLabel } from '../components/EnvironmentLabel';
 import { APP_NAME } from '../lib/app-name';
+import { designSampleEnabled } from '../lib/design-sample';
 import { signInWithEmail } from '../lib/auth-actions';
 import { useAuth } from '../lib/session';
 
@@ -53,6 +54,7 @@ export default function SignIn() {
       {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
       <Button title={busy ? 'Signing in…' : 'Sign in'} onPress={onSignIn} disabled={busy} />
       <Link href="/forgot-password">Forgot password?</Link>
+      {designSampleEnabled() ? <Link href="/design">Design sample</Link> : null}
     </View>
   );
 }
