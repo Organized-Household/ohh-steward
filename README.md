@@ -9,7 +9,7 @@ OHh Steward is a household budgeting app that keeps families on the same page ab
 ├── apps/web/                      Next.js App Router (marketing, registration, server routes)
 ├── apps/mobile/                   Expo app with expo-router (daily use)
 ├── packages/shared/               shared TypeScript (@ohh/shared)
-├── supabase/                      database migrations (from S1.2)
+├── supabase/                      database migrations, dev reset and checks (S1.2, see supabase/README.md)
 ├── tooling/repo-checks/           repository-wide checks
 ├── documentation/dips/            one DIP per story, frozen after approval
 └── reference/september-2026/      September 2026 code, read only
