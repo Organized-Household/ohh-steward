@@ -34,6 +34,12 @@ export function householdCodeStorage() {
   return createSecureStorage(SecureStore, SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY);
 }
 
+// Where the phone keeps the last-use time for the idle timeout (DIP-S3.3 D-1): the same
+// Keychain / Keystore rules as the session, so it never moves to another phone.
+export function idleStorage() {
+  return createSecureStorage(SecureStore, SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY);
+}
+
 // Used only to ask for a reset email. It keeps nothing, and uses the implicit flow so the
 // link carries the recovery session to the web page, which has no PKCE verifier (D-5).
 export function resetClientFor(config: EnvConfig): SupabaseClient {
