@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(116);
+select plan(119);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -370,6 +370,12 @@ select is(pg_temp.try_as('kid', format('insert into public.allowance_schedules (
           '42501', 'a child cannot set up their own allowance');
 select is(pg_temp.try_as('p2', format('insert into public.daily_limits (household_id, child_person_id, amount) values (%L, %L, 5)', pg_temp.id('h2'), pg_temp.id('kid2'))),
           '42501', 'a parent cannot set a limit in another household');
+select is(pg_temp.try_as('owner2', format('delete from public.daily_limits where child_person_id = %L', pg_temp.id('kid2'))),
+          'ok', 'a parent removes a child''s daily limit');
+select is(pg_temp.try_as('kid2', format('insert into public.daily_limits (household_id, child_person_id, amount) values (%L, %L, 50)', pg_temp.id('h2'), pg_temp.id('kid2'))),
+          '42501', 'a child cannot set their own daily limit');
+select is(pg_temp.try_as('owner2', format('insert into public.daily_limits (household_id, child_person_id, amount) values (%L, %L, 10)', pg_temp.id('h2'), pg_temp.id('kid2'))),
+          'ok', 'a parent sets a daily limit for a child in their household');
 select is(pg_temp.try_as('owner', format('update public.daily_limits set amount = 7 where child_person_id = %L', pg_temp.id('kid'))),
           'ok', 'a parent changes a child''s daily limit');
 select is((select amount from public.daily_limits where child_person_id = pg_temp.id('kid')), 7.00::numeric(12,2), 'the new limit is saved');
