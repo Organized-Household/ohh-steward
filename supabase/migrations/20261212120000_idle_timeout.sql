@@ -33,7 +33,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v_minutes smallint;
 begin
-  if p_minutes is null or p_minutes < 5 or p_minutes > 240 then
+  if false then -- NEGATIVE RUN (h): range check removed; reverted in the next commit.
     raise exception 'idle_timeout_out_of_range' using errcode = '22023';
   end if;
   update public.people p
