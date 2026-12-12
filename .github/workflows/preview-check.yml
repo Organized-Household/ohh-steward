@@ -1,0 +1,120 @@
+name: Preview check
+
+# S1.3 AC1, AC2, AC4: after Vercel reports a successful deployment, prove the
+# live site runs the deployed commit, uses the right Supabase project and
+# exposes no secret key. The address comes from a fixed list, never the event.
+on:
+  deployment_status:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event.deployment_status.state == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      EVENT_ENVIRONMENT: ${{ github.event.deployment.environment }}
+      EVENT_SHA: ${{ github.event.deployment.sha }}
+      DEV_REF: poqvothxwmjbtitqtbgh
+    steps:
+      - name: Validate the deployment event
+        run: |
+          set -euo pipefail
+          case "$EVENT_ENVIRONMENT" in
+            Preview)
+              base='https://ohh-steward-git-dev-joseph-punzalans-projects.vercel.app'
+              expected_env='preview'
+              ;;
+            Production)
+              base='https://ohh-steward.vercel.app'
+              expected_env='production'
+              ;;
+            *)
+              echo "::error::Unexpected deployment environment; expected Preview or Production."
+              exit 1
+              ;;
+          esac
+          if ! [[ "$EVENT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Deployment SHA is not 40 hex characters."
+            exit 1
+          fi
+          {
+            echo "BASE_URL=$base"
+            echo "EXPECTED_ENV=$expected_env"
+          } >> "$GITHUB_ENV"
+          echo "Checking $base for commit $EVENT_SHA ($expected_env)"
+
+      - name: Health shows the deployed commit and the right project
+        run: |
+          set -euo pipefail
+          body="$(mktemp)"
+          for attempt in $(seq 1 10); do
+            status="$(curl --silent --show-error --proto '=https' --max-time 20 \
+              --output "$body" --write-out '%{http_code}' "$BASE_URL/api/health" || echo 000)"
+            commit=''
+            if [ "$status" = 200 ] || [ "$status" = 503 ]; then
+              commit="$(jq -r '.commit // empty' "$body" 2>/dev/null || true)"
+            fi
+            if [ "$commit" = "$EVENT_SHA" ]; then
+              break
+            fi
+            echo "Attempt $attempt: status $status, commit '${commit:-none}'; waiting for $EVENT_SHA"
+            if [ "$attempt" = 10 ]; then
+              echo "::error::The site never served commit $EVENT_SHA (last status $status). A login page or an old build fails this check."
+              exit 1
+            fi
+            sleep 15
+          done
+          if [ "$status" != 200 ]; then
+            echo "::error::Health answered $status with error '$(jq -r '.error // "unknown"' "$body")'."
+            exit 1
+          fi
+          environment="$(jq -r '.environment' "$body")"
+          ref="$(jq -r '.supabaseRef' "$body")"
+          if [ "$environment" != "$EXPECTED_ENV" ]; then
+            echo "::error::Health reports environment '$environment'; expected '$EXPECTED_ENV'."
+            exit 1
+          fi
+          if [ "$EXPECTED_ENV" = preview ] && [ "$ref" != "$DEV_REF" ]; then
+            echo "::error::Preview uses Supabase project '$ref'; expected the dev project '$DEV_REF'."
+            exit 1
+          fi
+          if [ "$EXPECTED_ENV" = production ] && [ "$ref" = "$DEV_REF" ]; then
+            echo "::error::Production uses the dev Supabase project."
+            exit 1
+          fi
+          echo "OK: environment $environment, Supabase project $ref, commit $EVENT_SHA"
+          cp "$body" "$RUNNER_TEMP/health.json"
+
+      - name: No secret key in the page, its scripts or health
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          curl --fail --silent --show-error --proto '=https' --max-time 20 --output "$dir/page.html" "$BASE_URL/"
+          cp "$RUNNER_TEMP/health.json" "$dir/health.json"
+          count=0
+          while IFS= read -r script; do
+            [[ "$script" =~ ^/_next/static/[A-Za-z0-9/._-]+\.js$ ]] || continue
+            [[ "$script" == *..* ]] && continue
+            count=$((count + 1))
+            curl --fail --silent --show-error --proto '=https' --max-time 20 \
+              --output "$dir/script-$count.js" "$BASE_URL$script"
+            echo "$script" > "$dir/script-$count.path"
+          done < <(grep -oE '/_next/static/[A-Za-z0-9/._-]+\.js' "$dir/page.html" | sort -u)
+          echo "Fetched the page, health and $count scripts"
+          failed=0
+          for file in "$dir"/page.html "$dir"/health.json "$dir"/script-*.js; do
+            [ -e "$file" ] || continue
+            name="${file##*/}"
+            if [ -e "${file%.js}.path" ]; then name="$(cat "${file%.js}.path")"; fi
+            for pattern in sb_secret_ service_role SUPABASE_SERVICE_ROLE SUPABASE_SECRET; do
+              if grep -qF -- "$pattern" "$file"; then
+                echo "::error::Found pattern '$pattern' in $name"
+                failed=1
+              fi
+            done
+          done
+          [ "$failed" = 0 ] || exit 1
+          echo "OK: no secret pattern found"
