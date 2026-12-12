@@ -1,7 +1,7 @@
 import { resetRedirectUrl } from '@ohh/shared';
+import { Banner, Button, HeaderBlock, Input, Screen, Text } from '@ohh/shared/ui';
 import { Link, Redirect } from 'expo-router';
 import { useState } from 'react';
-import { Button, Text, TextInput, View } from 'react-native';
 import { EnvironmentLabel } from '../components/EnvironmentLabel';
 import { requestPasswordReset } from '../lib/auth-actions';
 import { useAuth } from '../lib/session';
@@ -29,21 +29,19 @@ export default function ForgotPassword() {
   }
 
   return (
-    <View>
+    <Screen>
       <EnvironmentLabel label={config.label} />
-      <Text accessibilityRole="header">Reset your password</Text>
-      <Text>Email</Text>
-      <TextInput
-        value={email}
-        onChangeText={setEmail}
-        autoCapitalize="none"
-        autoComplete="email"
-        keyboardType="email-address"
-        accessibilityLabel="Email"
-      />
-      {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
-      <Button title={busy ? 'Sending…' : 'Send reset link'} onPress={onSend} disabled={busy} />
-      <Link href="/sign-in">Back to sign in</Link>
-    </View>
+      <HeaderBlock>
+        <Text variant="hero" tone="onDark" level={1}>
+          Reset your password
+        </Text>
+      </HeaderBlock>
+      <Input id="forgot-email" label="Email" type="email" value={email} onChangeText={setEmail} />
+      {message ? <Banner title={message} /> : null}
+      <Button label={busy ? 'Sending…' : 'Send reset link'} onPress={onSend} disabled={busy} />
+      <Link href="/sign-in">
+        <Text>Back to sign in</Text>
+      </Link>
+    </Screen>
   );
 }

@@ -34,6 +34,13 @@ export interface InputProps {
   defaultValue?: string;
   onChangeText?: (text: string) => void;
   error?: string;
+  /** Number pad on phones; a numeric keypad hint on the web. */
+  keyboard?: 'default' | 'number-pad';
+  maxLength?: number;
+  /** Overrides the type's default (sentences for text, none for email and password). */
+  autoCapitalize?: 'none' | 'characters';
+  /** Overrides the type's default (on for text, off for email and password). */
+  autoCorrect?: boolean;
 }
 
 export interface MenuButtonProps {

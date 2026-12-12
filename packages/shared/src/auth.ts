@@ -5,7 +5,7 @@ import type { AppEnv } from './env';
 export const RESET_PASSWORD_PATH = '/reset-password';
 
 // Where the reset link opens: the web app of the same environment (DIP-S3.1 D-4).
-const WEB_BASE_URL: Record<AppEnv, string> = {
+export const WEB_BASE_URL: Readonly<Record<AppEnv, string>> = {
   development: 'https://ohh-steward-git-dev-joseph-punzalans-projects.vercel.app',
   preview: 'https://ohh-steward-git-dev-joseph-punzalans-projects.vercel.app',
   production: 'https://ohh-steward.vercel.app',

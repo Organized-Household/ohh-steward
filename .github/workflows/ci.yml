@@ -96,8 +96,8 @@ jobs:
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 3.6.0
-      - name: Start the local stack (database, Auth, postgres-meta)
-        run: supabase start -x realtime,storage-api,imgproxy,kong,mailpit,postgrest,studio,edge-runtime,logflare,vector,supavisor
+      - name: Start the local stack (database, Auth, API gateway, PostgREST, postgres-meta)
+        run: supabase start -x realtime,storage-api,imgproxy,mailpit,studio,edge-runtime,logflare,vector,supavisor
       - name: Apply the migrations
         run: supabase migration up
       - name: pgTAP tests
@@ -131,6 +131,21 @@ jobs:
           PGPASSWORD: postgres
           PGDATABASE: postgres
         run: pnpm run test:db:stack
+      - name: Route tests (child sign-in)
+        env:
+          # The local stack's fixed development login; not a secret.
+          PGHOST: 127.0.0.1
+          PGPORT: '54322'
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: |
+          # The local stack's fixed development keys and URL (API_URL and the keys),
+          # read from the running stack. Nothing hosted, no GitHub secret.
+          set -a
+          eval "$(supabase status -o env)"
+          set +a
+          pnpm run test:db:routes
       - name: Generated types match
         run: |
           supabase gen types typescript --schema public > "$RUNNER_TEMP/database.types.ts"
