@@ -1,0 +1,37 @@
+// The Supabase clients on the phone (DIP-S3.1 §2).
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import * as SecureStore from 'expo-secure-store';
+import { AppState } from 'react-native';
+import type { EnvConfig } from '@ohh/shared';
+import { createSecureStorage } from './secure-storage';
+
+let mainClient: SupabaseClient | null = null;
+
+// The signed-in client. The session lives in the Keychain / Keystore, this device only.
+export function supabaseFor(config: EnvConfig): SupabaseClient {
+  if (mainClient) return mainClient;
+  mainClient = createClient(config.supabaseUrl, config.publishableKey, {
+    auth: {
+      storage: createSecureStorage(SecureStore, SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY),
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: false,
+      flowType: 'pkce',
+    },
+  });
+  const client = mainClient;
+  // Refresh the token only while the app is in front (supabase-js guidance for React Native).
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') void client.auth.startAutoRefresh();
+    else void client.auth.stopAutoRefresh();
+  });
+  return client;
+}
+
+// Used only to ask for a reset email. It keeps nothing, and uses the implicit flow so the
+// link carries the recovery session to the web page, which has no PKCE verifier (D-5).
+export function resetClientFor(config: EnvConfig): SupabaseClient {
+  return createClient(config.supabaseUrl, config.publishableKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, flowType: 'implicit' },
+  });
+}

@@ -1,23 +1,23 @@
-import { PACKAGE_NAME } from '@ohh/shared';
-import { Text, View } from 'react-native';
+import { Redirect } from 'expo-router';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { EnvironmentLabel } from '../components/EnvironmentLabel';
 import { APP_NAME } from '../lib/app-name';
-import { mobileConfig } from '../lib/environment';
+import { useAuth } from '../lib/session';
 
+// Start screen: a build without valid settings stops here (S1.3); otherwise go to Home
+// when a stored session exists, or to Sign in (S3.1 AC4).
 export default function Index() {
-  const result = mobileConfig();
-  return (
-    <View>
-      <EnvironmentLabel label={result.label} />
-      <Text>{APP_NAME}</Text>
-      {result.ok ? (
-        <Text>{PACKAGE_NAME}</Text>
-      ) : (
-        <>
-          <Text>This build is not configured</Text>
-          <Text>{result.error}</Text>
-        </>
-      )}
-    </View>
-  );
+  const { config, state } = useAuth();
+  if (!config.ok) {
+    return (
+      <View>
+        <EnvironmentLabel label={config.label} />
+        <Text>{APP_NAME}</Text>
+        <Text>This build is not configured</Text>
+        <Text>{config.error}</Text>
+      </View>
+    );
+  }
+  if (state.status === 'loading') return <ActivityIndicator accessibilityLabel="Loading" />;
+  return <Redirect href={state.status === 'signed-in' ? '/home' : '/sign-in'} />;
 }
