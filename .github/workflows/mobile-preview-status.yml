@@ -58,7 +58,8 @@ jobs:
           page="https://expo.dev/accounts/organized-household/projects/ohh-steward/builds/$id"
           echo "Build page: $page"
           for _ in $(seq 1 110); do
-            status=$(eas build:view "$id" --json | jq -r '.status')
+            view=$(eas build:view "$id" --json)
+            status=$(jq -r '.status' <<<"$view")
             echo "Status: $status"
             case "$status" in
               FINISHED)
@@ -66,6 +67,12 @@ jobs:
                 echo "Install it from the build page: $page" >> "$GITHUB_STEP_SUMMARY"
                 exit 0 ;;
               ERRORED|CANCELED)
+                # Expo's own error code and message for the build (no credentials in it).
+                jq -r '"Error code: \(.error.errorCode // "none")", "Error message: \(.error.message // "none")"' <<<"$view"
+                # The end of Expo's build log (Expo masks secret values in it).
+                echo "Last lines of the build log:"
+                jq -r '.logFiles[]?' <<<"$view" | while read -r log; do curl -fsSL "$log" || true; done \
+                  | jq -rR '. as $line | try (fromjson | select(.msg) | "[\(.phase // "")] \(.msg)") catch $line' | tail -n 80 || true
                 echo "### Android preview build $status" >> "$GITHUB_STEP_SUMMARY"
                 echo "Build page with the log: $page" >> "$GITHUB_STEP_SUMMARY"
                 echo "::error::The build ended as $status. See $page"
