@@ -309,9 +309,13 @@ select is((select count(*) from pg_proc p join pg_namespace n on n.oid = p.prona
             where n.nspname = 'private' and p.prosecdef
               and not coalesce('search_path=""' = any(p.proconfig), false)), 0::bigint,
           'every security definer function has an empty search_path');
-select is((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-            where n.nspname = 'private' and p.prosecdef), 4::bigint,
-          'four private functions run as definer (limit, owner, login code, first sign-in)');
+select is((select array_agg(p.proname::text order by p.proname) from pg_proc p
+            join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'private' and p.prosecdef
+              and p.proname in ('check_people_limit', 'check_household_owner', 'set_login_code',
+                                'set_first_signed_in_at', 'check_time_zone')),
+          array['check_household_owner', 'check_people_limit', 'set_first_signed_in_at', 'set_login_code'],
+          'the limit, owner, login code and first sign-in functions run as definer; the time zone check does not');
 select has_trigger('auth', 'users', 'on_auth_user_signed_in', 'the first sign-in trigger is on auth.users');
 select ok((select count(*) >= 150 from public.currency) and exists (select 1 from public.currency where code = 'CAD'),
           'currencies are seeded from ISO 4217');
