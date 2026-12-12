@@ -1,0 +1,11 @@
+# Local Supabase stack for tests only (S2.1, DIP-S2.1 §2). Used by `supabase start`
+# and `supabase test db` in CI and on developer machines. It changes nothing on the
+# hosted dev or prod projects. No secrets belong here.
+project_id = "ohh-steward"
+
+[db]
+port = 54322
+major_version = 17
+
+[db.seed]
+enabled = false
