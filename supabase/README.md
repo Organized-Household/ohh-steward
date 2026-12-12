@@ -16,6 +16,7 @@ Two rules hold everywhere:
 | `reset/generate-reset.sql` | Read-only: prints the reset SQL from the live catalog. Same catalog, same bytes. |
 | `reset/dev-reset.sql` | Added in the second S1.2 pull request: the exact SQL the owner approved. |
 | `verify/list-objects.sql` | Read-only: the real objects in `public` and the migration history. Last line `public_objects=<n>`. |
+| `dev-seed/test-households.sql` | Dev only: gives each email test account with no person a household, with that account as its active parent and owner. Only adds rows; safe to run again. |
 
 ## Workflows
 
@@ -26,6 +27,7 @@ Two rules hold everywhere:
      - its SHA-256 equals the SQL generated from dev in this same run (nothing changed since the owner's yes);
      - the migration history still lists versions with no file in `migrations/` (the reset has not run yet).
   3. `migrate`: skips with "dev reset has not run yet" while that September history is there. Otherwise `supabase db push --dry-run`, then `supabase db push`, then `list-objects.sql` to the summary.
+- **`.github/workflows/db-dev-seed.yml`** runs `dev-seed/test-households.sql` on dev, in the environment `dev-database`, behind the same dev check. It runs when the seed changes on `dev`, or by hand: Actions, "DB dev test households", Run workflow, branch `dev`. Accounts that already have a person are skipped, so running it twice changes nothing; the job summary shows how many households it made. Until registration (S4.2) exists, this is how a new test account gets a household.
 - **`.github/workflows/db-prod.yml`** is manual only (`workflow_dispatch`), runs only on `main`, in the GitHub environment `production`, which needs the owner's approval. It checks the connection string names prod, then dry run, push and object list.
 - **`ci.yml` job `db-scripts`** tests these scripts on pull requests against a throwaway Postgres (`postgres:17.6`, no password, no secrets) and checks that migrations are forward-only against `origin/dev`.
 
