@@ -1,0 +1,8 @@
+{
+  "expo": {
+    "name": "OHh Steward",
+    "slug": "ohh-steward",
+    "scheme": "ohhsteward",
+    "plugins": ["expo-router"]
+  }
+}

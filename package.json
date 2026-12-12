@@ -1,0 +1,28 @@
+{
+  "name": "ohh-steward",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test test:repo",
+    "test:repo": "vitest run",
+    "scan:secrets": "secretlint \"**/*\"",
+    "scan:build": "secretlint --no-gitignore \"apps/web/.next/**/*\" \"apps/mobile/dist/**/*\" \"packages/shared/dist/**/*\"",
+    "ci": "turbo run lint typecheck test test:repo build && pnpm run scan:secrets && pnpm run scan:build"
+  },
+  "devDependencies": {
+    "@secretlint/secretlint-rule-preset-recommend": "13.1.0",
+    "@types/node": "24.19.5",
+    "eslint": "9.39.5",
+    "secretlint": "14.1.0",
+    "turbo": "2.11.14",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  }
+}
