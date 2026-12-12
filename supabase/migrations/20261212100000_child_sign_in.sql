@@ -45,7 +45,7 @@ begin
   select * into v_row from private.sign_in_attempts a where a.person_id = v_person for update;
 
   if v_row.paused_until > now() then
-    return query select v_person, v_email, true, v_row.paused_until; -- NEGATIVE RUN (d)
+    return query select v_person, null::text, false, v_row.paused_until;
     return;
   end if;
 
@@ -56,11 +56,7 @@ begin
   v_row.failed_count := v_row.failed_count + 1;
   v_row.paused_until := case when v_row.failed_count >= 5 then now() + interval '15 minutes' end;
 
-  update private.sign_in_attempts a
-    set failed_count = v_row.failed_count,
-        window_started_at = v_row.window_started_at,
-        paused_until = v_row.paused_until
-    where a.person_id = v_person;
+  -- NEGATIVE RUN (b): count not stored before Auth
 
   return query select v_person, v_email, true, v_row.paused_until;
 end $$;
@@ -83,7 +79,8 @@ begin
       and p.sign_in_type = 'username_pin'
       and p.status = 'active'
       and p.deleted_at is null
-      and p.auth_user_id is not null; -- NEGATIVE RUN (e)
+      and p.auth_user_id is not null
+      and private.parent_can_edit_child(p.id);
   if not found then
     raise exception 'not_allowed' using errcode = '42501';
   end if;
@@ -108,7 +105,6 @@ revoke all on function public.kid_sign_in_succeeded(uuid) from public, anon, aut
 revoke all on function public.record_pin_reset(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.prepare_pin_reset(uuid) from public, anon;
 grant execute on function public.kid_sign_in_begin(text, text) to service_role;
-grant execute on function public.kid_sign_in_begin(text, text) to authenticated; -- NEGATIVE RUN (a)
 grant execute on function public.kid_sign_in_succeeded(uuid) to service_role;
 grant execute on function public.record_pin_reset(uuid, uuid) to service_role;
 grant execute on function public.prepare_pin_reset(uuid) to authenticated;
