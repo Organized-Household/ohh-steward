@@ -1,21 +1,28 @@
+import { isHiddenChildEmail } from '@ohh/shared';
+import { Button, HeaderBlock, Screen, Text } from '@ohh/shared/ui';
 import { Redirect } from 'expo-router';
-import { Button, Text, View } from 'react-native';
 import { EnvironmentLabel } from '../components/EnvironmentLabel';
 import { APP_NAME } from '../lib/app-name';
 import { useAuth } from '../lib/session';
 
-// Placeholder Home (DIP-S3.1 D-7): later stories fill it; S1.4 styles it.
+// Placeholder Home (DIP-S3.1 D-7, DIP-S3.2 D-9): later stories fill it. A child's hidden
+// address is never shown.
 export default function Home() {
   const { config, client, state } = useAuth();
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading') return null;
+  if (state.status === 'loading') return <Screen state="loading" />;
+  const email = state.session.user.email;
   return (
-    <View>
+    <Screen>
       <EnvironmentLabel label={config.label} />
-      <Text accessibilityRole="header">{APP_NAME}</Text>
-      <Text>Signed in as {state.session.user.email}</Text>
-      <Button title="Sign out" onPress={() => void client.auth.signOut({ scope: 'local' })} />
-    </View>
+      <HeaderBlock>
+        <Text variant="hero" tone="onDark" level={1}>
+          {APP_NAME}
+        </Text>
+      </HeaderBlock>
+      <Text>{email && !isHiddenChildEmail(email) ? `Signed in as ${email}` : "You're signed in."}</Text>
+      <Button label="Sign out" variant="secondary" onPress={() => void client.auth.signOut({ scope: 'local' })} />
+    </Screen>
   );
 }

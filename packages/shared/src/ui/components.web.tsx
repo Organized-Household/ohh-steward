@@ -68,7 +68,19 @@ export function Button({ label, variant = 'primary', onPress, disabled = false }
   );
 }
 
-export function Input({ id, label, type = 'text', value, defaultValue, onChangeText, error }: InputProps) {
+export function Input({
+  id,
+  label,
+  type = 'text',
+  value,
+  defaultValue,
+  onChangeText,
+  error,
+  keyboard = 'default',
+  maxLength,
+  autoCapitalize,
+  autoCorrect,
+}: InputProps) {
   const errorId = error ? `${id}-error` : undefined;
   return (
     <div style={{ ...column, ...webBox(inputSpec.container) }}>
@@ -81,6 +93,11 @@ export function Input({ id, label, type = 'text', value, defaultValue, onChangeT
         value={value}
         defaultValue={defaultValue}
         onChange={onChangeText ? (event) => onChangeText(event.target.value) : undefined}
+        inputMode={keyboard === 'number-pad' ? 'numeric' : undefined}
+        maxLength={maxLength}
+        autoCapitalize={autoCapitalize}
+        autoCorrect={autoCorrect === undefined ? undefined : autoCorrect ? 'on' : 'off'}
+        spellCheck={autoCorrect}
         aria-invalid={error ? true : undefined}
         aria-describedby={errorId}
         style={{ ...webBox(inputSpec.field), ...webText(inputSpec.text), width: '100%' }}

@@ -77,7 +77,19 @@ export function Button({ label, variant = 'primary', onPress, disabled = false }
   );
 }
 
-export function Input({ id, label, type = 'text', value, defaultValue, onChangeText, error }: InputProps) {
+export function Input({
+  id,
+  label,
+  type = 'text',
+  value,
+  defaultValue,
+  onChangeText,
+  error,
+  keyboard = 'default',
+  maxLength,
+  autoCapitalize,
+  autoCorrect,
+}: InputProps) {
   const colors = useThemeColors();
   return (
     <View style={nativeBox(inputSpec.container, colors)}>
@@ -91,9 +103,10 @@ export function Input({ id, label, type = 'text', value, defaultValue, onChangeT
         defaultValue={defaultValue}
         onChangeText={onChangeText}
         secureTextEntry={type === 'password'}
-        keyboardType={type === 'email' ? 'email-address' : 'default'}
-        autoCapitalize={type === 'text' ? 'sentences' : 'none'}
-        autoCorrect={type === 'text'}
+        keyboardType={keyboard === 'number-pad' ? 'number-pad' : type === 'email' ? 'email-address' : 'default'}
+        maxLength={maxLength}
+        autoCapitalize={autoCapitalize ?? (type === 'text' ? 'sentences' : 'none')}
+        autoCorrect={autoCorrect ?? type === 'text'}
         style={{ ...nativeBox(inputSpec.field, colors), ...nativeText(inputSpec.text, colors) }}
       />
       {error ? (

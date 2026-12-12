@@ -3,3 +3,4 @@ export * from './env';
 export * from './auth';
 export * from './tokens';
 export * from './contrast';
+export * from './kid-auth';
