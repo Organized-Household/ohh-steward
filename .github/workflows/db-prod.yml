@@ -1,0 +1,51 @@
+name: DB prod
+
+# S1.2 (DIP-S1.2). Applies migrations to the Supabase prod project. Manual only, only from
+# main, and only after the owner approves the protected `production` environment.
+# Added by S1.2 and never run by it; the prod secret is added when prod exists again.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-prod
+  cancel-in-progress: false
+
+jobs:
+  migrate-prod:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    env:
+      DB_URL: ${{ secrets.SUPABASE_PROD_DB_URL }}
+      DO_NOT_TRACK: '1'
+    steps:
+      - name: Check target is prod
+        run: |
+          case "$DB_URL" in
+            *poqvothxwmjbtitqtbgh*) echo "::error::The connection string names the dev project. Nothing was run."; exit 1 ;;
+            *epyrsgsmvorxewmuuexr*) echo "Target is the prod project." ;;
+            *) echo "::error::The connection string is missing or does not name the prod project. Nothing was run."; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.6.0
+      - name: Dry run
+        run: supabase db push --remote="$DB_URL" --dry-run --yes --skip-vault
+      - name: Apply migrations
+        run: supabase db push --remote="$DB_URL" --yes --skip-vault
+      - name: List the real objects
+        run: |
+          {
+            echo '## Prod objects after migrations'
+            echo '```'
+            psql "$DB_URL" -X -v ON_ERROR_STOP=1 -At -f supabase/verify/list-objects.sql
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

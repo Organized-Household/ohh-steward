@@ -1,0 +1,183 @@
+name: DB dev
+
+# S1.2 (DIP-S1.2). Runs only on pushes to dev, never on pull requests, so pull request
+# code never sees the database secret. Jobs: a read-only preview of the one-time reset,
+# the reset itself (only when the owner-approved SQL is committed and still matches),
+# then migrations with the Supabase CLI and a list of the real objects.
+
+on:
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-dev
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: dev-database
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DEV_DB_URL }}
+      DO_NOT_TRACK: '1'
+    outputs:
+      reset_sha256: ${{ steps.generate.outputs.sha256 }}
+    steps:
+      - name: Check target is dev
+        run: |
+          case "$DB_URL" in
+            *epyrsgsmvorxewmuuexr*) echo "::error::The connection string names the prod project. Nothing was run."; exit 1 ;;
+            *poqvothxwmjbtitqtbgh*) echo "Target is the dev project." ;;
+            *) echo "::error::The connection string is missing or does not name the dev project. Nothing was run."; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Preview objects and row counts (read only)
+        run: |
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/reset/preview.sql > "$RUNNER_TEMP/preview.txt"
+          {
+            echo '## Dev reset preview (read only)'
+            echo '```'
+            cat "$RUNNER_TEMP/preview.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Generate reset SQL (read only)
+        id: generate
+        run: |
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -At -f supabase/reset/generate-reset.sql > "$RUNNER_TEMP/generated-reset.sql"
+          sha="$(sha256sum "$RUNNER_TEMP/generated-reset.sql" | cut -d ' ' -f 1)"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          {
+            echo '## Generated reset SQL'
+            echo "SHA-256: \`$sha\`"
+            echo '```sql'
+            cat "$RUNNER_TEMP/generated-reset.sql"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dev-reset-preview
+          path: ${{ runner.temp }}/generated-reset.sql
+          retention-days: 7
+          if-no-files-found: error
+
+  reset:
+    needs: preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: dev-database
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DEV_DB_URL }}
+      DO_NOT_TRACK: '1'
+      PREVIEW_SHA256: ${{ needs.preview.outputs.reset_sha256 }}
+    steps:
+      - name: Check target is dev
+        run: |
+          case "$DB_URL" in
+            *epyrsgsmvorxewmuuexr*) echo "::error::The connection string names the prod project. Nothing was run."; exit 1 ;;
+            *poqvothxwmjbtitqtbgh*) echo "Target is the dev project." ;;
+            *) echo "::error::The connection string is missing or does not name the dev project. Nothing was run."; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run the one-time reset if all three gates hold
+        run: |
+          skip() {
+            echo "Reset skipped: $1." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          # Gate 1: the owner-approved SQL is committed.
+          [ -f supabase/reset/dev-reset.sql ] || skip "no dev-reset.sql in this commit"
+          # Gate 2: it is byte for byte the SQL generated from dev in this run.
+          committed="$(sha256sum supabase/reset/dev-reset.sql | cut -d ' ' -f 1)"
+          [ "$committed" = "$PREVIEW_SHA256" ] || skip "dev-reset.sql ($committed) does not match the SQL generated from dev in this run ($PREVIEW_SHA256); dev changed since the owner's yes"
+          # Gate 3: the September migration history is still there (checked right before running).
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -At > "$RUNNER_TEMP/history.txt" <<'SQL'
+          select to_regclass('supabase_migrations.schema_migrations') is not null as has_history \gset
+          \if :has_history
+          select version from supabase_migrations.schema_migrations order by version;
+          \endif
+          SQL
+          unmatched=0
+          while IFS= read -r version; do
+            [ -n "$version" ] || continue
+            if ! printf '%s' "$version" | grep -Eq '^[0-9]+$' || ! compgen -G "supabase/migrations/${version}_*.sql" > /dev/null; then
+              unmatched=$((unmatched + 1))
+            fi
+          done < "$RUNNER_TEMP/history.txt"
+          [ "$unmatched" -gt 0 ] || skip "the reset has already run (no September migration history left)"
+          echo "All three gates hold; running supabase/reset/dev-reset.sql ($committed)." | tee -a "$GITHUB_STEP_SUMMARY"
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/reset/dev-reset.sql
+          {
+            echo '## Objects after the reset'
+            echo '```'
+            psql "$DB_URL" -X -v ON_ERROR_STOP=1 -At -f supabase/verify/list-objects.sql
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  migrate:
+    needs: reset
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: dev-database
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DEV_DB_URL }}
+      DO_NOT_TRACK: '1'
+    steps:
+      - name: Check target is dev
+        run: |
+          case "$DB_URL" in
+            *epyrsgsmvorxewmuuexr*) echo "::error::The connection string names the prod project. Nothing was run."; exit 1 ;;
+            *poqvothxwmjbtitqtbgh*) echo "Target is the dev project." ;;
+            *) echo "::error::The connection string is missing or does not name the dev project. Nothing was run."; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the dev reset has run
+        id: guard
+        run: |
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -At > "$RUNNER_TEMP/history.txt" <<'SQL'
+          select to_regclass('supabase_migrations.schema_migrations') is not null as has_history \gset
+          \if :has_history
+          select version from supabase_migrations.schema_migrations order by version;
+          \endif
+          SQL
+          unmatched=0
+          while IFS= read -r version; do
+            [ -n "$version" ] || continue
+            if ! printf '%s' "$version" | grep -Eq '^[0-9]+$' || ! compgen -G "supabase/migrations/${version}_*.sql" > /dev/null; then
+              unmatched=$((unmatched + 1))
+            fi
+          done < "$RUNNER_TEMP/history.txt"
+          if [ "$unmatched" -gt 0 ]; then
+            echo "Migrations skipped: dev reset has not run yet ($unmatched history versions have no file)." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        if: steps.guard.outputs.run == 'true'
+        with:
+          version: 3.6.0
+      - name: Dry run
+        if: steps.guard.outputs.run == 'true'
+        run: supabase db push --remote="$DB_URL" --dry-run --yes --skip-vault
+      - name: Apply migrations
+        if: steps.guard.outputs.run == 'true'
+        run: supabase db push --remote="$DB_URL" --yes --skip-vault
+      - name: List the real objects
+        if: steps.guard.outputs.run == 'true'
+        run: |
+          {
+            echo '## Objects after migrations'
+            echo '```'
+            psql "$DB_URL" -X -v ON_ERROR_STOP=1 -At -f supabase/verify/list-objects.sql
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
