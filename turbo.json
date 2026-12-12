@@ -20,7 +20,7 @@
       "dependsOn": ["^build"]
     },
     "//#test:repo": {
-      "inputs": ["tooling/**", "eslint.config.mjs", "pnpm-workspace.yaml", "turbo.json", "tsconfig.base.json", "vitest.config.ts", ".github/workflows/**", "apps/*/tsconfig*.json", "packages/*/tsconfig*.json", "apps/mobile/eas.json"]
+      "inputs": ["tooling/**", "eslint.config.mjs", "pnpm-workspace.yaml", "turbo.json", "tsconfig.base.json", "vitest.config.ts", ".github/workflows/**", "apps/*/tsconfig*.json", "packages/*/tsconfig*.json", "apps/mobile/eas.json", "supabase/**"]
     }
   }
 }

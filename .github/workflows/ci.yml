@@ -31,3 +31,41 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run ci
+
+  # S1.2: tests the reset scripts against a throwaway Postgres. No secrets; trust auth.
+  # Full history so the forward-only migration check can compare with origin/dev.
+  db-scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run test:db
+      - name: Forward-only migrations (compared with origin/dev)
+        env:
+          REQUIRE_ORIGIN_DEV: '1'
+        run: pnpm exec vitest run tooling/repo-checks/db-workflows.test.ts
