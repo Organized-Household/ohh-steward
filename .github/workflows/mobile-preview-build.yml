@@ -1,14 +1,14 @@
 name: Android preview build
 
 # Starts an EAS build of the phone app (preview profile, Android, internal APK)
-# when a tag named mobile-preview-<something> is pushed. Builds are started by
-# hand, so they don't use up the monthly EAS allowance on every merge.
-# Only commits that are already on dev are built. The build itself runs on
+# when the branch mobile-preview is pushed (to a commit that is already on dev).
+# Builds are started by hand, so they don't use up the monthly EAS allowance on
+# every merge. Only commits that are already on dev are built. The build itself runs on
 # Expo's servers; this job only starts it and prints the build page.
 on:
   push:
-    tags:
-      - 'mobile-preview-*'
+    branches:
+      - mobile-preview
 
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           git fetch --no-tags origin dev
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/dev; then
-            echo "::error::This tag points at a commit that is not on dev; nothing was built."
+            echo "::error::mobile-preview points at a commit that is not on dev; nothing was built."
             exit 1
           fi
       - uses: pnpm/action-setup@v4
