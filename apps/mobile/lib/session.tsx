@@ -1,8 +1,12 @@
-// Who is signed in, for the screens. Starts as "loading" until the stored session is read.
+// Who is signed in, for the screens. Starts as "loading" until the stored session is read and,
+// for a stored session, until the idle check has passed (S3.3, DIP-S3.3 D-1, D-3).
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AppState, View } from 'react-native';
 import { mobileConfig, type MobileConfigResult } from './environment';
-import { supabaseFor } from './supabase';
+import { createIdleGuard, type IdleGuard } from './idle';
+import { loadIdleMinutes } from './idle-settings';
+import { idleStorage, supabaseFor } from './supabase';
 
 type SessionState = { status: 'loading' } | { status: 'signed-out' } | { status: 'signed-in'; session: Session };
 
@@ -10,6 +14,7 @@ interface AuthContextValue {
   config: MobileConfigResult;
   client: SupabaseClient | null;
   state: SessionState;
+  idle: IdleGuard | null;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -17,25 +22,103 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [config] = useState(mobileConfig);
   const [client] = useState(() => (config.ok ? supabaseFor(config.config) : null));
+  const [idle] = useState(() =>
+    client
+      ? createIdleGuard({
+          storage: idleStorage(),
+          now: () => Date.now(),
+          // Scope local: this device's session ends and its refresh token is revoked (DD-07).
+          signOut: async () => {
+            await client.auth.signOut({ scope: 'local' });
+          },
+          fetchMinutes: () => loadIdleMinutes(client),
+        })
+      : null,
+  );
   const [state, setState] = useState<SessionState>(client ? { status: 'loading' } : { status: 'signed-out' });
+  const sessionRef = useRef<Session | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const schedule = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const ms = idle?.msUntilExpiry();
+    if (idle && ms !== null && ms !== undefined) {
+      timer.current = setTimeout(() => {
+        void idle.tick().then(schedule);
+      }, ms);
+    }
+  }, [idle]);
+
+  // A stored or new session is shown only after the idle check says it is still active.
+  // `verified` holds the user whose session passed the check since the app came to the front.
+  const verified = useRef<string | null>(null);
+  const check = useCallback(
+    async (session: Session) => {
+      if (!idle) return;
+      verified.current = null;
+      const result = await idle.resumed(session.user.id);
+      const latest = sessionRef.current;
+      if (result === 'active' && latest?.user.id === session.user.id) {
+        verified.current = latest.user.id;
+        setState({ status: 'signed-in', session: latest });
+        schedule();
+      }
+    },
+    [idle, schedule],
+  );
 
   useEffect(() => {
-    if (!client) return;
+    if (!client || !idle) return;
     let active = true;
-    const toState = (session: Session | null): SessionState =>
-      session ? { status: 'signed-in', session } : { status: 'signed-out' };
-    client.auth
-      .getSession()
-      .then(({ data }) => active && setState(toState(data.session)))
-      .catch(() => active && setState({ status: 'signed-out' }));
-    const { data } = client.auth.onAuthStateChange((_event, session) => setState(toState(session)));
+    // supabase-js: no awaited Supabase call inside this callback, so the check runs after it.
+    const { data } = client.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      sessionRef.current = session;
+      if (!session) {
+        verified.current = null;
+        setState({ status: 'signed-out' });
+        setTimeout(() => void idle.signedOut().then(schedule), 0);
+        return;
+      }
+      if (verified.current === session.user.id && event !== 'INITIAL_SESSION') {
+        setState({ status: 'signed-in', session });
+        return;
+      }
+      setState({ status: 'loading' });
+      setTimeout(() => void check(session), 0);
+    });
+    const appState = AppState.addEventListener('change', (next) => {
+      const session = sessionRef.current;
+      if (next === 'active') {
+        if (session) {
+          setState({ status: 'loading' });
+          void check(session);
+        }
+      } else {
+        void idle.backgrounded();
+      }
+    });
     return () => {
       active = false;
       data.subscription.unsubscribe();
+      appState.remove();
+      if (timer.current) clearTimeout(timer.current);
     };
-  }, [client]);
+  }, [client, idle, check, schedule]);
 
-  return <AuthContext.Provider value={{ config, client, state }}>{children}</AuthContext.Provider>;
+  const onTouch = useCallback(() => {
+    if (idle && sessionRef.current) void idle.touched().then(schedule);
+    return false;
+  }, [idle, schedule]);
+
+  return (
+    <AuthContext.Provider value={{ config, client, state, idle }}>
+      <View style={{ flex: 1 }} onStartShouldSetResponderCapture={onTouch}>
+        {children}
+      </View>
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth(): AuthContextValue {
