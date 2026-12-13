@@ -6,23 +6,42 @@ import { EnvironmentLabel } from '../components/EnvironmentLabel';
 import { SafeTop } from '../components/SafeTop';
 import { TopRow } from '../components/TopRow';
 import { settingsDeveloperLinks } from '../lib/design-sample';
+import { loadHouseholdNames, NICKNAME_MAX, type HouseholdNames } from '../lib/household';
 import { loadIdleMinutes, saveIdleMinutes } from '../lib/idle-settings';
+import { loadMe, type MeResult } from '../lib/me';
+import { canEditNickname, saveNickname } from '../lib/nickname';
 import { useAuth } from '../lib/session';
 
 // Settings (S3.3 AC3, AC4; DIP-S3.3 D-6). For now it holds the idle timeout only; later
 // stories add password, sign out and account deletion to this menu. DIP-UX1: Back and the title on
 // top (D-5); the Design sample link at the bottom, on development and preview builds only (D-2).
+// DIP-UX2 D-6: parents (the owner included) also see the family nickname, under the idle timeout.
+// The role comes from my_person; while it loads or on error the section stays hidden, and the
+// database refuses anyone else (D-3).
 export default function Settings() {
   const { config, client, state, idle } = useAuth();
   const [minutes, setMinutes] = useState('');
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [me, setMe] = useState<MeResult | null>(null);
+  const [names, setNames] = useState<HouseholdNames | null>(null);
+  const [nickname, setNickname] = useState('');
+  const [nicknameMessage, setNicknameMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [nicknameBusy, setNicknameBusy] = useState(false);
 
   useEffect(() => {
     if (!client || state.status !== 'signed-in') return;
     let active = true;
     void loadIdleMinutes(client).then((value) => {
       if (active) setMinutes((current) => current || String(value ?? IDLE_TIMEOUT_MINUTES.default));
+    });
+    void loadMe(client).then((result) => {
+      if (active) setMe(result);
+    });
+    void loadHouseholdNames(client).then((result) => {
+      if (!active) return;
+      setNames(result);
+      setNickname((current) => current || (result?.nickname ?? ''));
     });
     return () => {
       active = false;
@@ -45,6 +64,18 @@ export default function Settings() {
     setBusy(false);
   }
 
+  async function saveFamilyNickname(typed: string) {
+    if (nicknameBusy || !client) return;
+    setNicknameBusy(true);
+    const result = await saveNickname(client, typed);
+    if (result.ok) {
+      setNickname(result.nickname ?? '');
+      setNames((current) => (current ? { ...current, nickname: result.nickname } : current));
+    }
+    setNicknameMessage({ ok: result.ok, text: result.message });
+    setNicknameBusy(false);
+  }
+
   return (
     <SafeTop>
     <Screen>
@@ -63,6 +94,36 @@ export default function Settings() {
       />
       {message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null}
       <Button label="Save" onPress={() => void save()} disabled={busy} />
+      {canEditNickname(me) ? (
+        <>
+          <Text variant="section" level={2}>
+            Family nickname
+          </Text>
+          <Input
+            id="family-nickname"
+            label="Family nickname (shown at the top of the app)"
+            maxLength={NICKNAME_MAX}
+            value={nickname}
+            onChangeText={(text) => {
+              setNickname(text);
+              setNicknameMessage(null);
+            }}
+          />
+          {names?.name ? <Text variant="small">{`With no nickname, the top shows "${names.name}".`}</Text> : null}
+          {nicknameMessage ? (
+            <Banner tone={nicknameMessage.ok ? 'notice' : 'error'} title={nicknameMessage.text} />
+          ) : null}
+          <Button label="Save nickname" onPress={() => void saveFamilyNickname(nickname)} disabled={nicknameBusy} />
+          {names?.nickname ? (
+            <Button
+              label="Clear nickname"
+              variant="secondary"
+              onPress={() => void saveFamilyNickname('')}
+              disabled={nicknameBusy}
+            />
+          ) : null}
+        </>
+      ) : null}
       {settingsDeveloperLinks(process.env.EXPO_PUBLIC_APP_ENV).map((link) => (
         <Link key={link.href} href={link.href} style={{ paddingVertical: 12 }}>
           <Text tone="mid">{link.label}</Text>

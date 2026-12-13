@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bannerContent, emblemLetter } from './banner';
+import { aliasFrom } from './household';
 
 // DIP-UX1 D-4: the emblem placeholder and the banner's lines.
 describe('emblemLetter', () => {
@@ -36,5 +37,16 @@ describe('bannerContent', () => {
 
   it('names the app, with no "Powered by" line, when there is no household name', () => {
     expect(bannerContent({ status: 'none' })).toEqual({ title: 'OHh Steward', emblemLetter: 'O', poweredBy: false });
+  });
+});
+
+// DIP-UX2 D-5: the emblem follows the title, so a nickname gives its own letter.
+describe('bannerContent with a nickname', () => {
+  it('uses the nickname\'s first letter', () => {
+    expect(bannerContent(aliasFrom({ name: 'Punzalan', nickname: 'Saving Punzalans' }))).toEqual({
+      title: 'Saving Punzalans',
+      emblemLetter: 'S',
+      poweredBy: true,
+    });
   });
 });
