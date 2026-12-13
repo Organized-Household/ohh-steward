@@ -7,3 +7,4 @@ export * from './kid-auth';
 export * from './session-rules';
 export * from './plans';
 export * from './store-links';
+export * from './people';
