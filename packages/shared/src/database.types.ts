@@ -448,8 +448,7 @@ isOneToOne: false
       referencedColumns: ["household_id","id"]
     }
                   ]
-                },
-"period_spending": {
+                },"period_spending": {
                   Row: {
                     "budget_id": string,"category_id": string | null,"period_id": string,"spent": number | null
                   }
