@@ -4,13 +4,13 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Chip } from '../components/Chip';
-import { AppShell } from '../components/AppShell';
-import { ACCOUNTS_PATH } from '../lib/accounts';
-import { readBudgetParam, readEntryParam } from '../lib/add-spending';
-import { budgetLabel } from '../lib/home';
-import { formatMoney } from '../lib/money';
-import { useAuth } from '../lib/session';
+import { Chip } from '../../components/Chip';
+import { ShellPage } from '../../components/ShellPage';
+import { ACCOUNTS_PATH } from '../../lib/accounts';
+import { readBudgetParam, readEntryParam } from '../../lib/add-spending';
+import { budgetLabel } from '../../lib/home';
+import { formatMoney } from '../../lib/money';
+import { useAuth } from '../../lib/session';
 import {
   accountsFor,
   addEntry,
@@ -31,7 +31,7 @@ import {
   type FormField,
   type FormInput,
   type FormState,
-} from '../lib/transactions';
+} from '../../lib/transactions';
 
 // Add spending, and edit one entry (S6.3; DIP-S6.3 D-1 to D-6; pattern: AddSpending). "+" opens it
 // with the budget being looked at; `?entry=<id>` opens one entry to change (B-2). Who added and who
@@ -74,11 +74,11 @@ export default function AddSpending() {
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
   const title = entryParam ? ENTRY_TEXT.editTitle : ENTRY_TEXT.addTitle;
-  if (state.status === 'loading' || form === null) return <AppShell title={title} back="/home" state="loading" />;
+  if (state.status === 'loading' || form === null) return <ShellPage title={title} back="/home" state="loading" />;
 
   if (form.status !== 'ok' || input === null) {
     return (
-      <AppShell title={title} back="/home">
+      <ShellPage title={title} back="/home">
         {form.status === 'unavailable' ? <Text>{ENTRY_TEXT.unavailable}</Text> : null}
         {form.status === 'deleted' ? <Text>{ENTRY_TEXT.deleted}</Text> : null}
         {form.status === 'no-budget' ? <Text>{ENTRY_TEXT.noBudget}</Text> : null}
@@ -88,7 +88,7 @@ export default function AddSpending() {
             <Button label={ENTRY_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
           </>
         ) : null}
-      </AppShell>
+      </ShellPage>
     );
   }
 
@@ -99,10 +99,10 @@ export default function AddSpending() {
 
   if (ok.readOnly && ok.entry) {
     return (
-      <AppShell title={title} back="/home">
+      <ShellPage title={title} back="/home">
         <Text tone="mid">{ENTRY_TEXT.readOnly}</Text>
         <ReadOnlyEntry state={ok} currency={budget.currency} />
-      </AppShell>
+      </ShellPage>
     );
   }
 
@@ -167,7 +167,7 @@ export default function AddSpending() {
   const entryCategoryGone = ok.entry !== null && ok.entry.categoryId !== null && input.categoryId === null;
 
   return (
-    <AppShell title={title} back="/home">
+    <ShellPage title={title} back="/home">
       <View style={{ gap: 8, alignItems: 'flex-start' }}>
         {ok.budgets.length > 1 && !ok.entry ? (
           <Chip
@@ -272,7 +272,7 @@ export default function AddSpending() {
           ) : null}
         </>
       )}
-    </AppShell>
+    </ShellPage>
   );
 }
 

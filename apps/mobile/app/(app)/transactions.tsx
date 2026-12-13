@@ -4,9 +4,9 @@ import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import { Chip } from '../components/Chip';
-import { AppShell } from '../components/AppShell';
-import { addSpendingHref, editEntryHref, readBudgetParam } from '../lib/add-spending';
+import { Chip } from '../../components/Chip';
+import { ShellPage } from '../../components/ShellPage';
+import { addSpendingHref, editEntryHref, readBudgetParam } from '../../lib/add-spending';
 import {
   accountChips,
   amountLabel,
@@ -24,10 +24,10 @@ import {
   tagsFor,
   type ListEntry,
   type ListState,
-} from '../lib/entries';
-import { budgetLabel } from '../lib/home';
-import { useAuth } from '../lib/session';
-import { asEntryClient, setEntryDeleted } from '../lib/transactions';
+} from '../../lib/entries';
+import { budgetLabel } from '../../lib/home';
+import { useAuth } from '../../lib/session';
+import { asEntryClient, setEntryDeleted } from '../../lib/transactions';
 
 // Transactions (S6.4; DIP-S6.4 B-1 to B-4, D-1 to D-7). One budget, one calendar month, all accounts
 // or one, with who added and who changed each entry. A tap opens the entry on the Add spending
@@ -67,11 +67,11 @@ export default function Transactions() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || list === null) return <AppShell title={LIST_TEXT.title} back="/home" state="loading" />;
+  if (state.status === 'loading' || list === null) return <ShellPage title={LIST_TEXT.title} back="/home" state="loading" />;
 
   if (list.status !== 'ok') {
     return (
-      <AppShell title={LIST_TEXT.title} back="/home">
+      <ShellPage title={LIST_TEXT.title} back="/home">
         {list.status === 'no-budget' ? <Text tone="mid">{LIST_TEXT.noBudget}</Text> : null}
         {list.status === 'error' ? (
           <>
@@ -79,7 +79,7 @@ export default function Transactions() {
             <Button label={LIST_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
           </>
         ) : null}
-      </AppShell>
+      </ShellPage>
     );
   }
 
@@ -113,7 +113,7 @@ export default function Transactions() {
   }
 
   return (
-    <AppShell title={LIST_TEXT.title} back="/home">
+    <ShellPage title={LIST_TEXT.title} back="/home">
 
       <View style={{ gap: 8, alignItems: 'flex-start' }}>
         {ok.budgets.length > 1 ? (
@@ -194,7 +194,7 @@ export default function Transactions() {
           ))}
         </View>
       ) : null}
-    </AppShell>
+    </ShellPage>
   );
 }
 

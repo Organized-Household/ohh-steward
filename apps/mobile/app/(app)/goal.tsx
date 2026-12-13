@@ -2,10 +2,10 @@ import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { Chip } from '../components/Chip';
-import { GoalRing } from '../components/GoalBar';
-import { AppShell } from '../components/AppShell';
-import { formatDate } from '../lib/accounts';
+import { Chip } from '../../components/Chip';
+import { GoalRing } from '../../components/GoalBar';
+import { ShellPage } from '../../components/ShellPage';
+import { formatDate } from '../../lib/accounts';
 import {
   asGoalsClient,
   GOAL_TEXT,
@@ -18,9 +18,9 @@ import {
   targetDateLine,
   type GoalDetail,
   type MoveDirection,
-} from '../lib/goals';
-import { formatMoney, formatSigned } from '../lib/money';
-import { useAuth } from '../lib/session';
+} from '../../lib/goals';
+import { formatMoney, formatSigned } from '../../lib/money';
+import { useAuth } from '../../lib/session';
 
 // One savings goal (S6.8 AC2 to AC4; DIP-S6.8 B-2, B-3, D-3): a ring of how much is saved, what's
 // left or that it's reached, the date if there is one, and the latest money in and out. People who
@@ -56,11 +56,11 @@ export default function GoalScreen() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || detail === null) return <AppShell title={GOAL_TEXT.goalTitle} back={GOALS_PATH} state="loading" />;
+  if (state.status === 'loading' || detail === null) return <ShellPage title={GOAL_TEXT.goalTitle} back={GOALS_PATH} state="loading" />;
 
   if (detail.status !== 'ok') {
     return (
-      <AppShell title={GOAL_TEXT.goalTitle} back={GOALS_PATH}>
+      <ShellPage title={GOAL_TEXT.goalTitle} back={GOALS_PATH}>
         {detail.status === 'unavailable' ? (
           <Text>{GOAL_TEXT.unavailable}</Text>
         ) : (
@@ -69,7 +69,7 @@ export default function GoalScreen() {
             <Button label={GOAL_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
           </>
         )}
-      </AppShell>
+      </ShellPage>
     );
   }
 
@@ -101,7 +101,7 @@ export default function GoalScreen() {
   }
 
   return (
-    <AppShell title={GOAL_TEXT.goalTitle} back={goalsHref(goal.budgetId)}>
+    <ShellPage title={GOAL_TEXT.goalTitle} back={goalsHref(goal.budgetId)}>
       <Card>
         <View style={{ gap: 8, alignItems: 'center' }}>
           <GoalRing share={p.share} />
@@ -192,6 +192,6 @@ export default function GoalScreen() {
           </View>
         </View>
       </Card>
-    </AppShell>
+    </ShellPage>
   );
 }

@@ -10,20 +10,24 @@
 // with a page-coloured fill at 80% opacity so the page shows through, keeps the menu button at the left
 // and puts the title at the right. The page is passed in as a function of row 2's height, which it gets
 // as extra top space, so nothing starts hidden under the row.
-// DIP-UX7 (owner, Dec 13): every signed-in page uses this banner through AppShell. Pages other than My
-// budget pass onBack, and row 2 shows a Back arrow right after the menu button, the same size and touch
-// area as the compact menu button.
+// DIP-UX7 (owner, Dec 13): every signed-in page shows this banner. Pages other than My budget pass
+// onBack, and row 2 shows a Back arrow right after the menu button, the same size and touch area as the
+// compact menu button.
+// DIP-UX8 (owner, Dec 13: "I just want to see the page move"): the shell's layout draws it once, with the
+// pages' navigator as its child, so it never slides or measures again on a page change. When the page
+// changes, row 2's title and Back fade out and the new ones fade in (150 ms in all, B-1 a); the menu
+// button stays.
 import { nativeFontFamilies, sizes } from '@ohh/shared';
 import { MENU_COMPACT_HIT_SLOP, MenuButton, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, useThemeColors } from '@ohh/shared/ui';
 import { ChevronLeft } from 'lucide-react-native';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { Image, Pressable, Text as RNText, View, type HostInstance } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Image, Pressable, Text as RNText, View, type HostInstance } from 'react-native';
 // The slot for the owner's logo; replacing this file is all it takes (ships by EAS Update).
 import STEWARD_LOGO from '../assets/steward-logo.png';
 import type { BannerContent } from '../lib/banner';
 import type { Me } from '../lib/me';
 import { useMenuBounds } from '../lib/menu-bounds';
+import { TITLE_FADE_MS, titleChange } from '../lib/shell';
 import { InitialsAvatar } from './InitialsAvatar';
 
 export function FamilyBanner({
@@ -52,14 +56,11 @@ export function FamilyBanner({
       setLineY(Number.isFinite(bottom) ? bottom : null);
     });
   }, [setLineY]);
-  // DIP-UX7: every page has this banner now, so the line is measured again each time a page comes
-  // into view; going back from a page must not leave the Menu without the line of the page below.
-  useFocusEffect(
-    useCallback(() => {
-      measureLine();
-    }, [measureLine]),
-  );
+  // DIP-UX8 D-4: one banner for all pages, so the line is measured when row 1 lays out (and again only
+  // if its height changes), and forgotten when the shell closes (sign-out).
+  useEffect(() => () => setLineY(null), [setLineY]);
   const [rowHeight, setRowHeight] = useState<number>(TITLE_ROW_MIN_HEIGHT);
+  const row = useTitleFade(title, onBack);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -124,27 +125,72 @@ export function FamilyBanner({
             style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.bg, opacity: TITLE_ROW_FILL_OPACITY }}
           />
           <MenuButton compact onPress={onMenu} />
-          {onBack ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-              onPress={onBack}
-              hitSlop={MENU_COMPACT_HIT_SLOP}
-              style={{ minWidth: sizes.minTouch, minHeight: TITLE_ROW_MIN_HEIGHT, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' }}
-            >
-              <ChevronLeft size={24} color={colors.ink} />
-            </Pressable>
-          ) : null}
-          <View style={{ flex: 1 }}>
-            <RNText
-              accessibilityRole="header"
-              style={{ fontFamily: nativeFontFamilies.body[600], fontSize: 17, lineHeight: 24, color: colors.ink, textAlign: 'right' }}
-            >
-              {title}
-            </RNText>
-          </View>
+          <Animated.View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, opacity: row.opacity }}>
+            {row.hasBack ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Back"
+                onPress={row.back}
+                hitSlop={MENU_COMPACT_HIT_SLOP}
+                style={{ minWidth: sizes.minTouch, minHeight: TITLE_ROW_MIN_HEIGHT, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' }}
+              >
+                <ChevronLeft size={24} color={colors.ink} />
+              </Pressable>
+            ) : null}
+            <View style={{ flex: 1 }}>
+              <RNText
+                accessibilityRole="header"
+                style={{ fontFamily: nativeFontFamilies.body[600], fontSize: 17, lineHeight: 24, color: colors.ink, textAlign: 'right' }}
+              >
+                {row.title}
+              </RNText>
+            </View>
+          </Animated.View>
         </View>
       </View>
     </View>
   );
+}
+
+/**
+ * Row 2's title and Back for the page that is showing (DIP-UX8 B-1 a). A change fades the old ones
+ * out, swaps them, and fades the new ones in; a change that arrives mid-fade restarts from where the
+ * fade is. The very first title (nothing shown yet) appears at once. Back always runs the newest
+ * handler, so a press mid-fade goes where the page showing says.
+ */
+function useTitleFade(title: string, onBack: (() => void) | undefined) {
+  const hasBack = onBack !== undefined;
+  const [shown, setShown] = useState({ title, hasBack });
+  const shownRef = useRef(shown);
+  const target = useRef({ title, hasBack });
+  const onBackRef = useRef(onBack);
+  const opacity = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    onBackRef.current = onBack;
+  }, [onBack]);
+
+  useEffect(() => {
+    target.current = { title, hasBack };
+    const change = titleChange(shownRef.current, target.current);
+    if (change === 'none') return;
+    const swap = () => {
+      shownRef.current = target.current;
+      setShown(target.current);
+    };
+    opacity.stopAnimation();
+    if (change === 'set') {
+      swap();
+      opacity.setValue(1);
+      return;
+    }
+    Animated.timing(opacity, { toValue: 0, duration: TITLE_FADE_MS / 2, useNativeDriver: true }).start(({ finished }) => {
+      if (!finished) return;
+      swap();
+      Animated.timing(opacity, { toValue: 1, duration: TITLE_FADE_MS / 2, useNativeDriver: true }).start();
+    });
+  }, [title, hasBack, opacity]);
+
+  const back = useCallback(() => onBackRef.current?.(), []);
+  return { title: shown.title, hasBack: shown.hasBack, back, opacity };
 }

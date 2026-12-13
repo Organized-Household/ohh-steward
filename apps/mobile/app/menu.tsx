@@ -64,7 +64,7 @@ export default function Menu() {
 
   const me = result?.status === 'ok' ? result.me : null;
   const groups = menuFor(me);
-  // DIP-UX7 D-5: My budget goes back to the Home already open; other rows open as before.
+  // DIP-UX7 D-5, DIP-UX8 D-4: a row closes the Menu and opens its page inside the shell behind it.
   const open = (href: string) => openFromMenu(router as unknown as ShellRouter, href);
   // Slides the panel out, then leaves the Menu. A second tap while it slides does nothing.
   const close = () => {
