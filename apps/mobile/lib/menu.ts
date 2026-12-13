@@ -8,6 +8,7 @@ import { ADD_SPENDING_PATH } from './add-spending';
 import { TRANSACTIONS_PATH } from './entries';
 import { GOALS_PATH } from './goals';
 import type { Me, PersonRole } from './me';
+import { PEOPLE_PATH } from './people';
 
 export interface MenuRowDef {
   label: string;
@@ -41,7 +42,7 @@ export const MENU_GROUPS: readonly MenuGroupDef[] = [
   {
     title: 'Household',
     rows: [
-      { label: 'People and privacy', href: null, roles: PARENTS }, // S5.x
+      { label: 'People and privacy', href: PEOPLE_PATH, roles: PARENTS }, // S5.2 (DIP-S5.2 B-3)
       { label: 'Categories', href: '/categories', roles: PARENTS }, // S5.4
       { label: 'Allowance and limits', href: null, roles: PARENTS }, // S7.2, S7.3
       { label: 'History', href: null, roles: PARENTS }, // S11.2
