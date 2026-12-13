@@ -1,9 +1,8 @@
-import { Banner, Button, Card, Input, Screen, Text } from '@ohh/shared/ui';
+import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import { Redirect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { SafeTop } from '../components/SafeTop';
-import { TopRow } from '../components/TopRow';
+import { AppShell } from '../components/AppShell';
 import {
   addCategories,
   CATEGORY_MESSAGES,
@@ -68,7 +67,7 @@ export default function Categories() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || list === null || me === null) return <Screen state="loading" />;
+  if (state.status === 'loading' || list === null || me === null) return <AppShell title={CATEGORY_TEXT.title} back="/home" state="loading" />;
 
   const isParent = me.status === 'ok' && me.me.role === 'parent';
   const live = list === 'error' ? [] : list;
@@ -125,150 +124,141 @@ export default function Categories() {
 
   if (list === 'error') {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={CATEGORY_TEXT.title} fallback="/home" />
-          <Banner tone="error" title={CATEGORY_TEXT.loadFailed} />
-          <Button label={CATEGORY_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
-        </Screen>
-      </SafeTop>
+      <AppShell title={CATEGORY_TEXT.title} back="/home">
+        <Banner tone="error" title={CATEGORY_TEXT.loadFailed} />
+        <Button label={CATEGORY_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
+      </AppShell>
     );
   }
 
   if (showSuggestion(isParent, live, dismissed)) {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={CATEGORY_TEXT.title} fallback="/home" />
-          <Text variant="section" level={2}>
-            {CATEGORY_TEXT.suggestedTitle}
-          </Text>
-          <Text tone="mid">{CATEGORY_TEXT.suggestedHelp}</Text>
-          {banner}
-          <Card>
-            {suggested.map((name) => (
-              <View key={name} style={{ ...ROW, justifyContent: 'space-between' }}>
-                <Text>{name}</Text>
-                <Button
-                  label={CATEGORY_TEXT.remove}
-                  variant="secondary"
-                  disabled={busy}
-                  onPress={() => setSuggested((current) => current.filter((n) => n !== name))}
-                />
-              </View>
-            ))}
-          </Card>
-          <Button
-            label={CATEGORY_TEXT.addSuggested}
-            onPress={addSuggested}
-            disabled={busy || suggested.length === 0}
-          />
-          <Button
-            label={CATEGORY_TEXT.startEmpty}
-            variant="secondary"
-            disabled={busy}
-            onPress={() => {
-              setDismissed(true);
-              setMessage(null);
-            }}
-          />
-        </Screen>
-      </SafeTop>
+      <AppShell title={CATEGORY_TEXT.title} back="/home">
+        <Text variant="section" level={2}>
+          {CATEGORY_TEXT.suggestedTitle}
+        </Text>
+        <Text tone="mid">{CATEGORY_TEXT.suggestedHelp}</Text>
+        {banner}
+        <Card>
+          {suggested.map((name) => (
+            <View key={name} style={{ ...ROW, justifyContent: 'space-between' }}>
+              <Text>{name}</Text>
+              <Button
+                label={CATEGORY_TEXT.remove}
+                variant="secondary"
+                disabled={busy}
+                onPress={() => setSuggested((current) => current.filter((n) => n !== name))}
+              />
+            </View>
+          ))}
+        </Card>
+        <Button
+          label={CATEGORY_TEXT.addSuggested}
+          onPress={addSuggested}
+          disabled={busy || suggested.length === 0}
+        />
+        <Button
+          label={CATEGORY_TEXT.startEmpty}
+          variant="secondary"
+          disabled={busy}
+          onPress={() => {
+            setDismissed(true);
+            setMessage(null);
+          }}
+        />
+      </AppShell>
     );
   }
 
   return (
-    <SafeTop>
-      <Screen>
-        <TopRow title={CATEGORY_TEXT.title} fallback="/home" />
-        {isParent ? (
-          <>
-            <Input
-              id="new-category"
-              label={CATEGORY_TEXT.newLabel}
-              maxLength={CATEGORY_NAME_MAX * 2}
-              value={newName}
-              onChangeText={(text) => {
-                setNewName(text);
-                setMessage(null);
-              }}
-            />
-            <Button label={CATEGORY_TEXT.add} onPress={add} disabled={busy} />
-          </>
-        ) : (
-          <Text tone="mid">{CATEGORY_TEXT.readOnly}</Text>
-        )}
-        {banner}
-        {live.length === 0 ? <Text tone="mid">{CATEGORY_TEXT.empty}</Text> : null}
-        {live.length > 0 ? (
-          <Card>
-            {live.map((category) => {
-              const mode = rowMode?.id === category.id ? rowMode.kind : null;
-              if (isParent && mode === 'rename') {
-                return (
-                  <View key={category.id} style={{ gap: 8 }}>
-                    <Input
-                      id={`rename-${category.id}`}
-                      label={CATEGORY_TEXT.renameLabel(category.name)}
-                      maxLength={CATEGORY_NAME_MAX * 2}
-                      value={renameText}
-                      onChangeText={(text) => {
-                        setRenameText(text);
+    <AppShell title={CATEGORY_TEXT.title} back="/home">
+      {isParent ? (
+        <>
+          <Input
+            id="new-category"
+            label={CATEGORY_TEXT.newLabel}
+            maxLength={CATEGORY_NAME_MAX * 2}
+            value={newName}
+            onChangeText={(text) => {
+              setNewName(text);
+              setMessage(null);
+            }}
+          />
+          <Button label={CATEGORY_TEXT.add} onPress={add} disabled={busy} />
+        </>
+      ) : (
+        <Text tone="mid">{CATEGORY_TEXT.readOnly}</Text>
+      )}
+      {banner}
+      {live.length === 0 ? <Text tone="mid">{CATEGORY_TEXT.empty}</Text> : null}
+      {live.length > 0 ? (
+        <Card>
+          {live.map((category) => {
+            const mode = rowMode?.id === category.id ? rowMode.kind : null;
+            if (isParent && mode === 'rename') {
+              return (
+                <View key={category.id} style={{ gap: 8 }}>
+                  <Input
+                    id={`rename-${category.id}`}
+                    label={CATEGORY_TEXT.renameLabel(category.name)}
+                    maxLength={CATEGORY_NAME_MAX * 2}
+                    value={renameText}
+                    onChangeText={(text) => {
+                      setRenameText(text);
+                      setMessage(null);
+                    }}
+                  />
+                  <View style={ROW}>
+                    <Button label={CATEGORY_TEXT.save} onPress={() => rename(category)} disabled={busy} />
+                    <Button label={CATEGORY_TEXT.cancel} variant="secondary" onPress={() => setRowMode(null)} />
+                  </View>
+                </View>
+              );
+            }
+            if (isParent && mode === 'delete') {
+              return (
+                <View key={category.id} style={{ gap: 8 }}>
+                  <Text>{CATEGORY_TEXT.confirmDelete(category.name)}</Text>
+                  <View style={ROW}>
+                    <Button label={CATEGORY_TEXT.delete} onPress={() => remove(category)} disabled={busy} />
+                    <Button label={CATEGORY_TEXT.cancel} variant="secondary" onPress={() => setRowMode(null)} />
+                  </View>
+                </View>
+              );
+            }
+            return (
+              <View key={category.id} style={{ ...ROW, justifyContent: 'space-between' }}>
+                <View style={{ flexShrink: 1 }}>
+                  <Text>{category.name}</Text>
+                </View>
+                {isParent ? (
+                  <View style={ROW}>
+                    <Button
+                      label={CATEGORY_TEXT.rename}
+                      variant="secondary"
+                      disabled={busy}
+                      onPress={() => {
+                        setRowMode({ id: category.id, kind: 'rename' });
+                        setRenameText(category.name);
                         setMessage(null);
                       }}
                     />
-                    <View style={ROW}>
-                      <Button label={CATEGORY_TEXT.save} onPress={() => rename(category)} disabled={busy} />
-                      <Button label={CATEGORY_TEXT.cancel} variant="secondary" onPress={() => setRowMode(null)} />
-                    </View>
+                    <Button
+                      label={CATEGORY_TEXT.delete}
+                      variant="secondary"
+                      disabled={busy}
+                      onPress={() => {
+                        setRowMode({ id: category.id, kind: 'delete' });
+                        setMessage(null);
+                      }}
+                    />
                   </View>
-                );
-              }
-              if (isParent && mode === 'delete') {
-                return (
-                  <View key={category.id} style={{ gap: 8 }}>
-                    <Text>{CATEGORY_TEXT.confirmDelete(category.name)}</Text>
-                    <View style={ROW}>
-                      <Button label={CATEGORY_TEXT.delete} onPress={() => remove(category)} disabled={busy} />
-                      <Button label={CATEGORY_TEXT.cancel} variant="secondary" onPress={() => setRowMode(null)} />
-                    </View>
-                  </View>
-                );
-              }
-              return (
-                <View key={category.id} style={{ ...ROW, justifyContent: 'space-between' }}>
-                  <View style={{ flexShrink: 1 }}>
-                    <Text>{category.name}</Text>
-                  </View>
-                  {isParent ? (
-                    <View style={ROW}>
-                      <Button
-                        label={CATEGORY_TEXT.rename}
-                        variant="secondary"
-                        disabled={busy}
-                        onPress={() => {
-                          setRowMode({ id: category.id, kind: 'rename' });
-                          setRenameText(category.name);
-                          setMessage(null);
-                        }}
-                      />
-                      <Button
-                        label={CATEGORY_TEXT.delete}
-                        variant="secondary"
-                        disabled={busy}
-                        onPress={() => {
-                          setRowMode({ id: category.id, kind: 'delete' });
-                          setMessage(null);
-                        }}
-                      />
-                    </View>
-                  ) : null}
-                </View>
-              );
-            })}
-          </Card>
-        ) : null}
-      </Screen>
-    </SafeTop>
+                ) : null}
+              </View>
+            );
+          })}
+        </Card>
+      ) : null}
+    </AppShell>
   );
 }

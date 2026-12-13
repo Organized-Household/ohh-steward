@@ -10,6 +10,7 @@ import { loadMe, type MeResult } from '../lib/me';
 import { MENU_BACKDROP_OPACITY, MENU_SLIDE_MS, MENU_TEXT, initialOf, menuBand, menuFor, menuPanelWidth, roleLine } from '../lib/menu';
 import { useMenuBounds } from '../lib/menu-bounds';
 import { useAuth } from '../lib/session';
+import { openFromMenu, type ShellRouter } from '../lib/shell';
 
 // Menu (S6.1 AC1, AC3; DIP-S6.1 D-2 to D-4; EverMenu mockup). Rows come from menuFor, which
 // gives no rows unless the person's own row was read and checked (fail closed). The database
@@ -63,7 +64,8 @@ export default function Menu() {
 
   const me = result?.status === 'ok' ? result.me : null;
   const groups = menuFor(me);
-  const open = (href: string) => router.replace(href);
+  // DIP-UX7 D-5: My budget goes back to the Home already open; other rows open as before.
+  const open = (href: string) => openFromMenu(router as unknown as ShellRouter, href);
   // Slides the panel out, then leaves the Menu. A second tap while it slides does nothing.
   const close = () => {
     if (closing.current) return;

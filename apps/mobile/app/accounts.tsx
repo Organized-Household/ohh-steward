@@ -1,10 +1,9 @@
-import { Banner, Button, Input, Screen, Text } from '@ohh/shared/ui';
+import { Banner, Button, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { AccountCard } from '../components/AccountCard';
-import { SafeTop } from '../components/SafeTop';
-import { TopRow } from '../components/TopRow';
+import { AppShell } from '../components/AppShell';
 import {
   ACCOUNT_KINDS,
   ACCOUNT_NAME_MAX,
@@ -65,17 +64,14 @@ export default function Accounts() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || sections === null) return <Screen state="loading" />;
+  if (state.status === 'loading' || sections === null) return <AppShell title={ACCOUNT_TEXT.title} back="/home" state="loading" />;
 
   if (sections === 'error') {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={ACCOUNT_TEXT.title} fallback="/home" />
-          <Banner tone="error" title={ACCOUNT_TEXT.loadFailed} />
-          <Button label={ACCOUNT_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
-        </Screen>
-      </SafeTop>
+      <AppShell title={ACCOUNT_TEXT.title} back="/home">
+        <Banner tone="error" title={ACCOUNT_TEXT.loadFailed} />
+        <Button label={ACCOUNT_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
+      </AppShell>
     );
   }
 
@@ -113,89 +109,86 @@ export default function Accounts() {
   const open = (id: string) => router.push({ pathname: '/account', params: { id } });
 
   return (
-    <SafeTop>
-      <Screen>
-        <TopRow title={ACCOUNT_TEXT.title} fallback="/home" />
-        {addingTo === null ? banner : null}
-        {sections.map((section) => {
-          const { budget } = section;
-          const adding = addingTo === budget.id;
-          const showArchived = openArchived.has(budget.id);
-          return (
-            <View key={budget.id} style={{ gap: 12 }}>
-              <Text variant="section" level={2}>
-                {section.title}
-              </Text>
-              {section.live.length === 0 ? <Text tone="mid">{ACCOUNT_TEXT.empty}</Text> : null}
-              {section.live.map((account) => (
-                <AccountCard key={account.id} account={account} onPress={() => open(account.id)} />
-              ))}
-              {adding ? (
-                <View style={{ gap: 12 }}>
-                  <Input
-                    id={`account-name-${budget.id}`}
-                    label={ACCOUNT_TEXT.nameLabel}
-                    maxLength={ACCOUNT_NAME_MAX * 2}
-                    value={name}
-                    onChangeText={(text) => {
-                      setName(text);
-                      setMessage(null);
-                    }}
-                  />
-                  <Text variant="label">{ACCOUNT_TEXT.typeLabel}</Text>
-                  <View style={ROW}>
-                    {ACCOUNT_KINDS.map((k) => (
-                      <Button
-                        key={k}
-                        label={KIND_LABELS[k]}
-                        variant={kind === k ? 'primary' : 'secondary'}
-                        onPress={() => setKind(k)}
-                      />
-                    ))}
-                  </View>
-                  <Input
-                    id={`account-opening-${budget.id}`}
-                    label={ACCOUNT_TEXT.openingLabel(budget.currency)}
-                    keyboard="decimal-pad"
-                    maxLength={12}
-                    value={opening}
-                    onChangeText={(text) => {
-                      setOpening(text);
-                      setMessage(null);
-                    }}
-                  />
-                  {banner}
-                  <View style={ROW}>
-                    <Button label={ACCOUNT_TEXT.add} onPress={() => void save(section)} disabled={busy} />
-                    <Button
-                      label={ACCOUNT_TEXT.cancel}
-                      variant="secondary"
-                      onPress={() => {
-                        setAddingTo(null);
-                        setMessage(null);
-                      }}
-                    />
-                  </View>
-                </View>
-              ) : budget.canEdit ? (
-                <Button label={ACCOUNT_TEXT.add} variant="secondary" disabled={busy} onPress={() => startAdding(budget.id)} />
-              ) : null}
-              {section.archived.length > 0 ? (
-                <Button
-                  label={ACCOUNT_TEXT.archivedRow(section.archived.length)}
-                  variant="secondary"
-                  onPress={() => toggleArchived(budget.id)}
+    <AppShell title={ACCOUNT_TEXT.title} back="/home">
+      {addingTo === null ? banner : null}
+      {sections.map((section) => {
+        const { budget } = section;
+        const adding = addingTo === budget.id;
+        const showArchived = openArchived.has(budget.id);
+        return (
+          <View key={budget.id} style={{ gap: 12 }}>
+            <Text variant="section" level={2}>
+              {section.title}
+            </Text>
+            {section.live.length === 0 ? <Text tone="mid">{ACCOUNT_TEXT.empty}</Text> : null}
+            {section.live.map((account) => (
+              <AccountCard key={account.id} account={account} onPress={() => open(account.id)} />
+            ))}
+            {adding ? (
+              <View style={{ gap: 12 }}>
+                <Input
+                  id={`account-name-${budget.id}`}
+                  label={ACCOUNT_TEXT.nameLabel}
+                  maxLength={ACCOUNT_NAME_MAX * 2}
+                  value={name}
+                  onChangeText={(text) => {
+                    setName(text);
+                    setMessage(null);
+                  }}
                 />
-              ) : null}
-              {showArchived
-                ? section.archived.map((account) => (
-                    <AccountCard key={account.id} account={account} onPress={() => open(account.id)} />
-                  ))
-                : null}
-            </View>
-          );
-        })}
-      </Screen>
-    </SafeTop>
+                <Text variant="label">{ACCOUNT_TEXT.typeLabel}</Text>
+                <View style={ROW}>
+                  {ACCOUNT_KINDS.map((k) => (
+                    <Button
+                      key={k}
+                      label={KIND_LABELS[k]}
+                      variant={kind === k ? 'primary' : 'secondary'}
+                      onPress={() => setKind(k)}
+                    />
+                  ))}
+                </View>
+                <Input
+                  id={`account-opening-${budget.id}`}
+                  label={ACCOUNT_TEXT.openingLabel(budget.currency)}
+                  keyboard="decimal-pad"
+                  maxLength={12}
+                  value={opening}
+                  onChangeText={(text) => {
+                    setOpening(text);
+                    setMessage(null);
+                  }}
+                />
+                {banner}
+                <View style={ROW}>
+                  <Button label={ACCOUNT_TEXT.add} onPress={() => void save(section)} disabled={busy} />
+                  <Button
+                    label={ACCOUNT_TEXT.cancel}
+                    variant="secondary"
+                    onPress={() => {
+                      setAddingTo(null);
+                      setMessage(null);
+                    }}
+                  />
+                </View>
+              </View>
+            ) : budget.canEdit ? (
+              <Button label={ACCOUNT_TEXT.add} variant="secondary" disabled={busy} onPress={() => startAdding(budget.id)} />
+            ) : null}
+            {section.archived.length > 0 ? (
+              <Button
+                label={ACCOUNT_TEXT.archivedRow(section.archived.length)}
+                variant="secondary"
+                onPress={() => toggleArchived(budget.id)}
+              />
+            ) : null}
+            {showArchived
+              ? section.archived.map((account) => (
+                  <AccountCard key={account.id} account={account} onPress={() => open(account.id)} />
+                ))
+              : null}
+          </View>
+        );
+      })}
+    </AppShell>
   );
 }

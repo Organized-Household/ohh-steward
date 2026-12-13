@@ -1,6 +1,7 @@
 // Top row for screens without expo-router's header (DIP-UX1 D-5): a 44 by 44 Back button, then the
 // screen's title in the display font. Back goes to the previous screen, or to `fallback` when the
 // screen was opened directly and there is nothing to go back to.
+// DIP-UX7: only the pages before sign-in use it now; every signed-in page has Back in AppShell's row 2.
 import { sizes } from '@ohh/shared';
 import { Text, useThemeColors } from '@ohh/shared/ui';
 import { useRouter, type Href } from 'expo-router';

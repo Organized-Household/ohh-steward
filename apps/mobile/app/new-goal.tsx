@@ -1,11 +1,10 @@
 import { sizes } from '@ohh/shared';
-import { Banner, Button, Input, Screen, Text, useThemeColors } from '@ohh/shared/ui';
+import { Banner, Button, Input, Text, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { SafeTop } from '../components/SafeTop';
-import { TopRow } from '../components/TopRow';
+import { AppShell } from '../components/AppShell';
 import { ACCOUNT_NAME_MAX } from '../lib/accounts';
 import { readBudgetParam } from '../lib/add-spending';
 import {
@@ -53,16 +52,13 @@ export default function NewGoal() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || form === null) return <Screen state="loading" />;
+  if (state.status === 'loading' || form === null) return <AppShell title={GOAL_TEXT.newGoal} back={GOALS_PATH} state="loading" />;
 
   if (form.status !== 'ok') {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={GOAL_TEXT.newGoal} fallback={GOALS_PATH} />
-          {form.status === 'not-allowed' ? <Text>{GOAL_TEXT.cantAdd}</Text> : <Banner tone="error" title={GOAL_TEXT.loadFailed} />}
-        </Screen>
-      </SafeTop>
+      <AppShell title={GOAL_TEXT.newGoal} back={GOALS_PATH}>
+        {form.status === 'not-allowed' ? <Text>{GOAL_TEXT.cantAdd}</Text> : <Banner tone="error" title={GOAL_TEXT.loadFailed} />}
+      </AppShell>
     );
   }
 
@@ -79,47 +75,44 @@ export default function NewGoal() {
   }
 
   return (
-    <SafeTop>
-      <Screen>
-        <TopRow title={GOAL_TEXT.newGoal} fallback={goalsHref(ok.budget.id)} />
-        <Input
-          id="new-goal-name"
-          label={GOAL_TEXT.nameLabel}
-          maxLength={ACCOUNT_NAME_MAX * 2}
-          value={name}
-          onChangeText={(text) => {
-            setName(text);
-            setError(null);
-          }}
-        />
-        <Input
-          id="new-goal-target"
-          label={GOAL_TEXT.targetLabel(ok.budget.currency)}
-          keyboard="decimal-pad"
-          maxLength={12}
-          value={target}
-          onChangeText={(text) => {
-            setTarget(text);
-            setError(null);
-          }}
-        />
-        <Text variant="label">{GOAL_TEXT.dateLabel}</Text>
-        {date === null ? (
-          <Button label={GOAL_TEXT.addDate} variant="secondary" onPress={() => setDate(addMonths(ok.today, 1))} />
-        ) : (
-          <View style={{ gap: 8 }}>
-            <DateStepper
-              date={date}
-              canGoEarlier={canStepEarlier(date, ok.today)}
-              onStep={(months) => setDate(stepTargetDate(date, months, ok.today))}
-            />
-            <Button label={GOAL_TEXT.removeDate} variant="secondary" onPress={() => setDate(null)} />
-          </View>
-        )}
-        {error ? <Banner tone="error" title={error} /> : null}
-        <Button label={busy ? GOAL_TEXT.saving : GOAL_TEXT.save} onPress={() => void save()} disabled={busy} />
-      </Screen>
-    </SafeTop>
+    <AppShell title={GOAL_TEXT.newGoal} back={goalsHref(ok.budget.id)}>
+      <Input
+        id="new-goal-name"
+        label={GOAL_TEXT.nameLabel}
+        maxLength={ACCOUNT_NAME_MAX * 2}
+        value={name}
+        onChangeText={(text) => {
+          setName(text);
+          setError(null);
+        }}
+      />
+      <Input
+        id="new-goal-target"
+        label={GOAL_TEXT.targetLabel(ok.budget.currency)}
+        keyboard="decimal-pad"
+        maxLength={12}
+        value={target}
+        onChangeText={(text) => {
+          setTarget(text);
+          setError(null);
+        }}
+      />
+      <Text variant="label">{GOAL_TEXT.dateLabel}</Text>
+      {date === null ? (
+        <Button label={GOAL_TEXT.addDate} variant="secondary" onPress={() => setDate(addMonths(ok.today, 1))} />
+      ) : (
+        <View style={{ gap: 8 }}>
+          <DateStepper
+            date={date}
+            canGoEarlier={canStepEarlier(date, ok.today)}
+            onStep={(months) => setDate(stepTargetDate(date, months, ok.today))}
+          />
+          <Button label={GOAL_TEXT.removeDate} variant="secondary" onPress={() => setDate(null)} />
+        </View>
+      )}
+      {error ? <Banner tone="error" title={error} /> : null}
+      <Button label={busy ? GOAL_TEXT.saving : GOAL_TEXT.save} onPress={() => void save()} disabled={busy} />
+    </AppShell>
   );
 }
 

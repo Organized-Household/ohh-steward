@@ -1,12 +1,11 @@
 import { MAX_PERSON_NAME } from '@ohh/shared';
-import { Banner, Button, Input, Screen, Text } from '@ohh/shared/ui';
+import { Banner, Button, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Chip } from '../components/Chip';
 import { InviteActions } from '../components/InviteActions';
-import { SafeTop } from '../components/SafeTop';
-import { TopRow } from '../components/TopRow';
+import { AppShell } from '../components/AppShell';
 import { loadHouseholdAlias } from '../lib/household';
 import type { RpcClient } from '../lib/idle-settings';
 import {
@@ -54,16 +53,13 @@ export default function InviteAdult() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || me === null) return <Screen state="loading" />;
+  if (state.status === 'loading' || me === null) return <AppShell title={INVITE_TEXT.title} back={PEOPLE_PATH} state="loading" />;
 
   if (!me.isParent) {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={INVITE_TEXT.title} fallback={PEOPLE_PATH} />
-          <Text>{PEOPLE_TEXT.parentsOnly}</Text>
-        </Screen>
-      </SafeTop>
+      <AppShell title={INVITE_TEXT.title} back={PEOPLE_PATH}>
+        <Text>{PEOPLE_TEXT.parentsOnly}</Text>
+      </AppShell>
     );
   }
 
@@ -103,76 +99,67 @@ export default function InviteAdult() {
 
   if (made) {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={INVITE_TEXT.title} fallback={PEOPLE_PATH} />
-          <Text variant="section" level={2}>
-            {INVITE_TEXT.ready(made.displayName)}
-          </Text>
-          <Text tone="mid">{made.email}</Text>
-          <Text tone="mid">{INVITE_TEXT.readyNote}</Text>
-          <InviteActions
-            appEnv={config.config.appEnv}
-            accessToken={state.session.access_token}
-            client={rpc}
-            invite={{ id: made.inviteId, email: made.email }}
-            firstLink={made}
-            inviterName={me.name}
-            householdName={householdName}
-          />
-          <Button label={INVITE_TEXT.done} variant="secondary" onPress={leave} />
-        </Screen>
-      </SafeTop>
+      <AppShell title={INVITE_TEXT.title} back={PEOPLE_PATH}>
+        <Text variant="section" level={2}>
+          {INVITE_TEXT.ready(made.displayName)}
+        </Text>
+        <Text tone="mid">{made.email}</Text>
+        <Text tone="mid">{INVITE_TEXT.readyNote}</Text>
+        <InviteActions
+          appEnv={config.config.appEnv}
+          accessToken={state.session.access_token}
+          client={rpc}
+          invite={{ id: made.inviteId, email: made.email }}
+          firstLink={made}
+          inviterName={me.name}
+          householdName={householdName}
+        />
+        <Button label={INVITE_TEXT.done} variant="secondary" onPress={leave} />
+      </AppShell>
     );
   }
 
   if (step === 'check' && checked.ok) {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={INVITE_TEXT.title} fallback={PEOPLE_PATH} />
-          <Text variant="section" level={2}>
-            {INVITE_TEXT.checkEmail(checked.input.email)}
-          </Text>
-          <Text tone="mid">{INVITE_TEXT.checkNote}</Text>
-          <Button label={busy ? INVITE_TEXT.creating : INVITE_TEXT.create} onPress={() => void create()} disabled={busy} />
-          <Button label={INVITE_TEXT.edit} variant="secondary" onPress={() => setStep('form')} disabled={busy} />
-        </Screen>
-      </SafeTop>
+      <AppShell title={INVITE_TEXT.title} back={PEOPLE_PATH}>
+        <Text variant="section" level={2}>
+          {INVITE_TEXT.checkEmail(checked.input.email)}
+        </Text>
+        <Text tone="mid">{INVITE_TEXT.checkNote}</Text>
+        <Button label={busy ? INVITE_TEXT.creating : INVITE_TEXT.create} onPress={() => void create()} disabled={busy} />
+        <Button label={INVITE_TEXT.edit} variant="secondary" onPress={() => setStep('form')} disabled={busy} />
+      </AppShell>
     );
   }
 
   return (
-    <SafeTop>
-      <Screen>
-        <TopRow title={INVITE_TEXT.title} fallback={PEOPLE_PATH} />
-        <Input
-          id="invite-name"
-          label={INVITE_TEXT.nameLabel}
-          maxLength={MAX_PERSON_NAME * 2}
-          value={form.displayName}
-          error={errors.displayName}
-          onChangeText={(text) => change({ displayName: text })}
-        />
-        <Input
-          id="invite-email"
-          label={INVITE_TEXT.emailLabel}
-          type="email"
-          autoCapitalize="none"
-          autoCorrect={false}
-          value={form.email}
-          error={errors.email}
-          onChangeText={(text) => change({ email: text })}
-        />
-        <Text variant="label">{INVITE_TEXT.roleLabel}</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Chip label={INVITE_TEXT.parent} selected={form.role === 'parent'} onPress={() => change({ role: 'parent' })} />
-          <Chip label={INVITE_TEXT.otherAdult} selected={form.role === 'other_adult'} onPress={() => change({ role: 'other_adult' })} />
-        </View>
-        <Text tone="mid">{form.role === 'parent' ? INVITE_TEXT.parentHelp : INVITE_TEXT.otherAdultHelp}</Text>
-        {message && !Object.values(errors).includes(message) ? <Banner tone="error" title={message} /> : null}
-        <Button label={INVITE_TEXT.next} onPress={next} />
-      </Screen>
-    </SafeTop>
+    <AppShell title={INVITE_TEXT.title} back={PEOPLE_PATH}>
+      <Input
+        id="invite-name"
+        label={INVITE_TEXT.nameLabel}
+        maxLength={MAX_PERSON_NAME * 2}
+        value={form.displayName}
+        error={errors.displayName}
+        onChangeText={(text) => change({ displayName: text })}
+      />
+      <Input
+        id="invite-email"
+        label={INVITE_TEXT.emailLabel}
+        type="email"
+        autoCapitalize="none"
+        autoCorrect={false}
+        value={form.email}
+        error={errors.email}
+        onChangeText={(text) => change({ email: text })}
+      />
+      <Text variant="label">{INVITE_TEXT.roleLabel}</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Chip label={INVITE_TEXT.parent} selected={form.role === 'parent'} onPress={() => change({ role: 'parent' })} />
+        <Chip label={INVITE_TEXT.otherAdult} selected={form.role === 'other_adult'} onPress={() => change({ role: 'other_adult' })} />
+      </View>
+      <Text tone="mid">{form.role === 'parent' ? INVITE_TEXT.parentHelp : INVITE_TEXT.otherAdultHelp}</Text>
+      {message && !Object.values(errors).includes(message) ? <Banner tone="error" title={message} /> : null}
+      <Button label={INVITE_TEXT.next} onPress={next} />
+    </AppShell>
   );
 }

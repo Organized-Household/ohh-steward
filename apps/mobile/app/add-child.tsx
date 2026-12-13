@@ -1,12 +1,11 @@
 import { addChildUrl, birthDateFromParts, MAX_PERSON_NAME, type ChildSignInType } from '@ohh/shared';
-import { Banner, Button, Card, Input, Screen, Text } from '@ohh/shared/ui';
+import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Chip } from '../components/Chip';
 import { InviteActions } from '../components/InviteActions';
-import { SafeTop } from '../components/SafeTop';
-import { TopRow } from '../components/TopRow';
+import { AppShell } from '../components/AppShell';
 import { loadHouseholdAlias, type HouseholdTableClient } from '../lib/household';
 import type { RpcClient } from '../lib/idle-settings';
 import { checkChildInviteForm, createInvite, INVITE_TEXT, type MadeLink } from '../lib/invites';
@@ -67,16 +66,13 @@ export default function AddChild() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || isParent === null) return <Screen state="loading" />;
+  if (state.status === 'loading' || isParent === null) return <AppShell title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH} state="loading" />;
 
   if (!isParent) {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={ADD_CHILD_TEXT.title} fallback={PEOPLE_PATH} />
-          <Text>{PEOPLE_TEXT.parentsOnly}</Text>
-        </Screen>
-      </SafeTop>
+      <AppShell title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH}>
+        <Text>{PEOPLE_TEXT.parentsOnly}</Text>
+      </AppShell>
     );
   }
 
@@ -146,200 +142,191 @@ export default function AddChild() {
 
   if (invited) {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={ADD_CHILD_TEXT.title} fallback={PEOPLE_PATH} />
-          <Text variant="section" level={2}>
-            {INVITE_TEXT.ready(invited.name)}
-          </Text>
-          <Text tone="mid">{invited.email}</Text>
-          <Text tone="mid">{INVITE_TEXT.readyNote}</Text>
-          <InviteActions
-            appEnv={appEnv}
-            accessToken={token}
-            client={supabase as unknown as RpcClient}
-            invite={{ id: invited.inviteId, email: invited.email }}
-            firstLink={invited}
-            inviterName={names.inviter}
-            householdName={names.household}
-          />
-          <Button label={INVITE_TEXT.done} variant="secondary" onPress={() => (router.canGoBack() ? router.back() : router.replace(PEOPLE_PATH))} />
-        </Screen>
-      </SafeTop>
+      <AppShell title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH}>
+        <Text variant="section" level={2}>
+          {INVITE_TEXT.ready(invited.name)}
+        </Text>
+        <Text tone="mid">{invited.email}</Text>
+        <Text tone="mid">{INVITE_TEXT.readyNote}</Text>
+        <InviteActions
+          appEnv={appEnv}
+          accessToken={token}
+          client={supabase as unknown as RpcClient}
+          invite={{ id: invited.inviteId, email: invited.email }}
+          firstLink={invited}
+          inviterName={names.inviter}
+          householdName={names.household}
+        />
+        <Button label={INVITE_TEXT.done} variant="secondary" onPress={() => (router.canGoBack() ? router.back() : router.replace(PEOPLE_PATH))} />
+      </AppShell>
     );
   }
 
   if (done) {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={ADD_CHILD_TEXT.title} fallback={PEOPLE_PATH} />
-          {done.username ? (
-            <>
-              <Text variant="section" level={2}>
-                {ADD_CHILD_TEXT.giveThese(done.name)}
-              </Text>
-              <Card>
-                {done.householdCode ? (
-                  <View style={{ gap: 2 }}>
-                    <Text tone="mid">{ADD_CHILD_TEXT.householdCode}</Text>
-                    <Text variant="label">{done.householdCode}</Text>
-                  </View>
-                ) : null}
+      <AppShell title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH}>
+        {done.username ? (
+          <>
+            <Text variant="section" level={2}>
+              {ADD_CHILD_TEXT.giveThese(done.name)}
+            </Text>
+            <Card>
+              {done.householdCode ? (
                 <View style={{ gap: 2 }}>
-                  <Text tone="mid">{ADD_CHILD_TEXT.username}</Text>
-                  <Text variant="label">{done.username}</Text>
+                  <Text tone="mid">{ADD_CHILD_TEXT.householdCode}</Text>
+                  <Text variant="label">{done.householdCode}</Text>
                 </View>
-              </Card>
-              <Text tone="mid">{ADD_CHILD_TEXT.pinNote}</Text>
-            </>
-          ) : (
-            <Text>{ADD_CHILD_TEXT.addedNoAccess(done.name)}</Text>
-          )}
-          <Button label={ADD_CHILD_TEXT.done} onPress={() => (router.canGoBack() ? router.back() : router.replace(PEOPLE_PATH))} />
-        </Screen>
-      </SafeTop>
+              ) : null}
+              <View style={{ gap: 2 }}>
+                <Text tone="mid">{ADD_CHILD_TEXT.username}</Text>
+                <Text variant="label">{done.username}</Text>
+              </View>
+            </Card>
+            <Text tone="mid">{ADD_CHILD_TEXT.pinNote}</Text>
+          </>
+        ) : (
+          <Text>{ADD_CHILD_TEXT.addedNoAccess(done.name)}</Text>
+        )}
+        <Button label={ADD_CHILD_TEXT.done} onPress={() => (router.canGoBack() ? router.back() : router.replace(PEOPLE_PATH))} />
+      </AppShell>
     );
   }
 
   return (
-    <SafeTop>
-      <Screen>
-        <TopRow title={ADD_CHILD_TEXT.title} fallback={PEOPLE_PATH} />
-        <Input
-          id="add-child-name"
-          label={ADD_CHILD_TEXT.nameLabel}
-          maxLength={MAX_PERSON_NAME * 2}
-          value={displayName}
-          error={errors.displayName}
-          onChangeText={(text) => {
-            setDisplayName(text);
+    <AppShell title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH}>
+      <Input
+        id="add-child-name"
+        label={ADD_CHILD_TEXT.nameLabel}
+        maxLength={MAX_PERSON_NAME * 2}
+        value={displayName}
+        error={errors.displayName}
+        onChangeText={(text) => {
+          setDisplayName(text);
+          clearErrors();
+        }}
+      />
+      <Text variant="label">{ADD_CHILD_TEXT.birthDateLabel}</Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 2 }}>
+          <Input
+            id="add-child-year"
+            label={ADD_CHILD_TEXT.year}
+            keyboard="number-pad"
+            maxLength={4}
+            value={year}
+            onChangeText={(text) => {
+              setYear(text);
+              clearErrors();
+            }}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Input
+            id="add-child-month"
+            label={ADD_CHILD_TEXT.month}
+            keyboard="number-pad"
+            maxLength={2}
+            value={month}
+            onChangeText={(text) => {
+              setMonth(text);
+              clearErrors();
+            }}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Input
+            id="add-child-day"
+            label={ADD_CHILD_TEXT.day}
+            keyboard="number-pad"
+            maxLength={2}
+            value={day}
+            onChangeText={(text) => {
+              setDay(text);
+              clearErrors();
+            }}
+          />
+        </View>
+      </View>
+      {errors.birthDate ? <Banner tone="error" title={errors.birthDate} /> : null}
+      <Text variant="label">{ADD_CHILD_TEXT.signInLabel}</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Chip
+          label={ADD_CHILD_TEXT.usernamePin}
+          selected={signInType === 'username_pin'}
+          onPress={() => {
+            setSignInType('username_pin');
             clearErrors();
           }}
         />
-        <Text variant="label">{ADD_CHILD_TEXT.birthDateLabel}</Text>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <View style={{ flex: 2 }}>
-            <Input
-              id="add-child-year"
-              label={ADD_CHILD_TEXT.year}
-              keyboard="number-pad"
-              maxLength={4}
-              value={year}
-              onChangeText={(text) => {
-                setYear(text);
-                clearErrors();
-              }}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Input
-              id="add-child-month"
-              label={ADD_CHILD_TEXT.month}
-              keyboard="number-pad"
-              maxLength={2}
-              value={month}
-              onChangeText={(text) => {
-                setMonth(text);
-                clearErrors();
-              }}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Input
-              id="add-child-day"
-              label={ADD_CHILD_TEXT.day}
-              keyboard="number-pad"
-              maxLength={2}
-              value={day}
-              onChangeText={(text) => {
-                setDay(text);
-                clearErrors();
-              }}
-            />
-          </View>
-        </View>
-        {errors.birthDate ? <Banner tone="error" title={errors.birthDate} /> : null}
-        <Text variant="label">{ADD_CHILD_TEXT.signInLabel}</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Chip
-            label={ADD_CHILD_TEXT.usernamePin}
-            selected={signInType === 'username_pin'}
-            onPress={() => {
-              setSignInType('username_pin');
+        <Chip
+          label={INVITE_TEXT.childEmail}
+          selected={signInType === 'email'}
+          onPress={() => {
+            setSignInType('email');
+            clearErrors();
+          }}
+        />
+        <Chip
+          label={ADD_CHILD_TEXT.none}
+          selected={signInType === 'none'}
+          onPress={() => {
+            setSignInType('none');
+            clearErrors();
+          }}
+        />
+      </View>
+      {signInType === 'username_pin' ? (
+        <>
+          <Input
+            id="add-child-username"
+            label={ADD_CHILD_TEXT.usernameLabel}
+            maxLength={20}
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={username}
+            error={errors.username}
+            onChangeText={(text) => {
+              setUsername(text);
               clearErrors();
             }}
           />
-          <Chip
-            label={INVITE_TEXT.childEmail}
-            selected={signInType === 'email'}
-            onPress={() => {
-              setSignInType('email');
+          <Input
+            id="add-child-pin"
+            label={ADD_CHILD_TEXT.pinLabel}
+            type="password"
+            keyboard="number-pad"
+            maxLength={6}
+            autoComplete="new-password"
+            value={pin}
+            error={errors.pin}
+            onChangeText={(text) => {
+              setPin(text);
               clearErrors();
             }}
           />
-          <Chip
-            label={ADD_CHILD_TEXT.none}
-            selected={signInType === 'none'}
-            onPress={() => {
-              setSignInType('none');
+        </>
+      ) : signInType === 'email' ? (
+        <>
+          <Input
+            id="add-child-email"
+            label={INVITE_TEXT.childEmailLabel}
+            type="email"
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={email}
+            error={emailError}
+            onChangeText={(text) => {
+              setEmail(text);
               clearErrors();
             }}
           />
-        </View>
-        {signInType === 'username_pin' ? (
-          <>
-            <Input
-              id="add-child-username"
-              label={ADD_CHILD_TEXT.usernameLabel}
-              maxLength={20}
-              autoCapitalize="none"
-              autoCorrect={false}
-              value={username}
-              error={errors.username}
-              onChangeText={(text) => {
-                setUsername(text);
-                clearErrors();
-              }}
-            />
-            <Input
-              id="add-child-pin"
-              label={ADD_CHILD_TEXT.pinLabel}
-              type="password"
-              keyboard="number-pad"
-              maxLength={6}
-              autoComplete="new-password"
-              value={pin}
-              error={errors.pin}
-              onChangeText={(text) => {
-                setPin(text);
-                clearErrors();
-              }}
-            />
-          </>
-        ) : signInType === 'email' ? (
-          <>
-            <Input
-              id="add-child-email"
-              label={INVITE_TEXT.childEmailLabel}
-              type="email"
-              autoCapitalize="none"
-              autoCorrect={false}
-              value={email}
-              error={emailError}
-              onChangeText={(text) => {
-                setEmail(text);
-                clearErrors();
-              }}
-            />
-            <Text tone="mid">{INVITE_TEXT.childEmailHelp}</Text>
-          </>
-        ) : (
-          <Text tone="mid">{ADD_CHILD_TEXT.noneHelp}</Text>
-        )}
-        {message && !Object.values(errors).includes(message) && message !== emailError ? <Banner tone="error" title={message} /> : null}
-        <Button label={busy ? ADD_CHILD_TEXT.saving : signInType === 'email' ? INVITE_TEXT.childInvite : ADD_CHILD_TEXT.save} onPress={() => void save()} disabled={busy} />
-      </Screen>
-    </SafeTop>
+          <Text tone="mid">{INVITE_TEXT.childEmailHelp}</Text>
+        </>
+      ) : (
+        <Text tone="mid">{ADD_CHILD_TEXT.noneHelp}</Text>
+      )}
+      {message && !Object.values(errors).includes(message) && message !== emailError ? <Banner tone="error" title={message} /> : null}
+      <Button label={busy ? ADD_CHILD_TEXT.saving : signInType === 'email' ? INVITE_TEXT.childInvite : ADD_CHILD_TEXT.save} onPress={() => void save()} disabled={busy} />
+    </AppShell>
   );
 }
