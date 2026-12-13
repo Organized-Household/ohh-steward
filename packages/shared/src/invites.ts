@@ -33,6 +33,11 @@ export function isUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID.test(value);
 }
 
+/** The send-invite route on the web app of the same environment. */
+export function sendInviteUrl(appEnv: AppEnv): string {
+  return `${WEB_BASE_URL[appEnv]}${SEND_INVITE_PATH}`;
+}
+
 /** The link a person opens. The token is after #, so it never reaches a server log (B-2). */
 export function inviteLink(appEnv: AppEnv, token: string): string {
   return `${WEB_BASE_URL[appEnv]}${INVITE_PAGE_PATH}#${token}`;

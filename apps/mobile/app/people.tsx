@@ -5,6 +5,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { SafeTop } from '../components/SafeTop';
 import { TopRow } from '../components/TopRow';
+import { InviteActions } from '../components/InviteActions';
+import { loadHouseholdAlias, type HouseholdTableClient } from '../lib/household';
+import type { RpcClient } from '../lib/idle-settings';
+import { cancelInvite, INVITE_ADULT_SCREEN_PATH, INVITE_TEXT, invitedLine, loadInvites, placesUsed, type OpenInvite } from '../lib/invites';
 import { loadMe, type PersonRole } from '../lib/me';
 import {
   ADD_CHILD_SCREEN_PATH,
@@ -22,9 +26,10 @@ import {
 } from '../lib/people';
 import { useAuth } from '../lib/session';
 
-// People (S5.2; DIP-S5.2 B-3, B-6, R-3). Everyone active in the household with their role, the
-// plan's places, "Add a child" while a place is free, and Reset PIN on a child who signs in with a
-// username and PIN. Actions show for parents only; the database and the web routes check again.
+// People (S5.2; DIP-S5.2 B-3, B-6, R-3; S5.1 DIP-S5.1 B-1, B-8). Everyone active in the household
+// with their role, open invites (each holds a place), the plan's places, "Add a child" and "Invite an
+// adult" while a place is free, and Reset PIN on a child who signs in with a username and PIN.
+// Actions show for parents only; the database and the web routes check again.
 type Message = { ok: boolean; text: string } | null;
 
 export default function People() {
@@ -37,17 +42,25 @@ export default function People() {
   const [pin, setPin] = useState('');
   const [message, setMessage] = useState<Message>(null);
   const [busy, setBusy] = useState(false);
+  const [invites, setInvites] = useState<OpenInvite[]>([]);
+  const [names, setNames] = useState({ inviter: '', household: '' });
+  const [cancelling, setCancelling] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!client) return;
-    setList(await loadPeople(client));
+    const [people, open] = await Promise.all([loadPeople(client), loadInvites(client as unknown as RpcClient)]);
+    setList(people);
+    // Only parents get invites back; anyone else gets an empty list from the database.
+    setInvites(open ?? []);
   }, [client]);
 
   useEffect(() => {
     if (!supabase || state.status !== 'signed-in') return;
     let active = true;
-    void loadMe(supabase).then((result) => {
-      if (active) setViewerRole(result.status === 'ok' ? result.me.role : null);
+    void Promise.all([loadMe(supabase), loadHouseholdAlias(supabase as unknown as HouseholdTableClient)]).then(([result, alias]) => {
+      if (!active) return;
+      setViewerRole(result.status === 'ok' ? result.me.role : null);
+      setNames({ inviter: result.status === 'ok' ? result.me.displayName : '', household: alias.status === 'ok' ? alias.alias : '' });
     });
     return () => {
       active = false;
@@ -81,7 +94,8 @@ export default function People() {
   const ok = list;
   const appEnv = config.config.appEnv;
   const token = state.session.access_token;
-  const used = ok.people.length;
+  const used = placesUsed(ok.people.length, invites.length);
+  const rpc = client as unknown as RpcClient;
 
   function startReset(person: PersonRow) {
     setResetting(person.id);
@@ -103,6 +117,18 @@ export default function People() {
       setMessage({ ok: false, text: result.message });
     }
   }
+
+  async function cancel(invite: OpenInvite) {
+    if (cancelling) return;
+    setCancelling(invite.id);
+    setMessage(null);
+    const result = await cancelInvite(rpc, invite.id);
+    setCancelling(null);
+    setMessage(result.ok ? { ok: true, text: INVITE_TEXT.cancelled(invite.displayName) } : { ok: false, text: result.message });
+    await load();
+  }
+
+  const placeFree = canAddChild(viewerRole, used, ok.maxPlaces);
 
   return (
     <SafeTop>
@@ -143,8 +169,42 @@ export default function People() {
             </View>
           ))}
         </Card>
-        {canAddChild(viewerRole, used, ok.maxPlaces) ? (
-          <Button label={PEOPLE_TEXT.addChild} onPress={() => router.push(ADD_CHILD_SCREEN_PATH)} />
+        {viewerRole === 'parent' && invites.length > 0 ? (
+          <>
+            <Text variant="section" level={2}>
+              {INVITE_TEXT.invites}
+            </Text>
+            <Card>
+              {invites.map((invite) => (
+                <View key={invite.id} style={{ gap: 6, paddingVertical: 6 }}>
+                  <Text variant="label">{invite.displayName}</Text>
+                  <Text tone="mid">{invitedLine(invite)}</Text>
+                  <Text tone="mid">{invite.email}</Text>
+                  <InviteActions
+                    appEnv={appEnv}
+                    accessToken={token}
+                    client={rpc}
+                    invite={{ id: invite.id, email: invite.email }}
+                    firstLink={null}
+                    inviterName={names.inviter}
+                    householdName={names.household}
+                  />
+                  <Button
+                    label={INVITE_TEXT.cancelInvite}
+                    variant="secondary"
+                    onPress={() => void cancel(invite)}
+                    disabled={cancelling !== null}
+                  />
+                </View>
+              ))}
+            </Card>
+          </>
+        ) : null}
+        {placeFree ? (
+          <>
+            <Button label={PEOPLE_TEXT.addChild} onPress={() => router.push(ADD_CHILD_SCREEN_PATH)} />
+            <Button label={INVITE_TEXT.button} variant="secondary" onPress={() => router.push(INVITE_ADULT_SCREEN_PATH)} />
+          </>
         ) : viewerRole === 'parent' ? (
           <Text tone="mid">{fullMessage(ok.maxPlaces)}</Text>
         ) : (

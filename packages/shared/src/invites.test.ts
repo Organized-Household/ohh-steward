@@ -11,6 +11,7 @@ import {
   inviteShareText,
   isInviteToken,
   isUuid,
+  sendInviteUrl,
   withEmail,
 } from './invites';
 
@@ -50,6 +51,7 @@ describe('the invite link and its text (B-2, B-4)', () => {
     expect(ACCEPT_INVITE_PATH).toBe('/api/invites/accept');
     expect(isUuid('6f1c2b8e-0c4e-4a57-9d55-1f0a9e3b7c21')).toBe(true);
     expect(isUuid('6f1c2b8e')).toBe(false);
+    expect(sendInviteUrl('production')).toBe('https://ohh-steward.vercel.app/api/people/send-invite');
   });
 });
 
