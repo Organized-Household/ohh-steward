@@ -19,6 +19,7 @@ import {
   loadList,
   monthLabel,
   monthName,
+  moveLabel,
   splitDeleted,
   stepMonth,
   tagsFor,
@@ -32,7 +33,8 @@ import { asEntryClient, setEntryDeleted } from '../lib/transactions';
 // Transactions (S6.4; DIP-S6.4 B-1 to B-4, D-1 to D-7). One budget, one calendar month, all accounts
 // or one, with who added and who changed each entry. A tap opens the entry on the Add spending
 // screen (read-only when the person can only view; Delete lives there). Deleted entries of the month
-// sit at the end with Restore, only for someone who can edit the budget.
+// sit at the end with Restore, only for someone who can edit the budget. Savings goal moves (S6.8)
+// are listed but not opened, deleted or restored here.
 const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
 
 type OkState = Extract<ListState, { status: 'ok' }>;
@@ -167,7 +169,7 @@ export default function Transactions() {
                   entry={entry}
                   state={ok}
                   showAccount={showAccount}
-                  onPress={() => router.push(editEntryHref(entry.id))}
+                  onPress={entry.isMove ? undefined : () => router.push(editEntryHref(entry.id))}
                 />
               ))}
             </View>
@@ -185,12 +187,14 @@ export default function Transactions() {
                 state={ok}
                 showAccount={showAccount}
                 action={
+                  entry.isMove ? undefined : (
                   <Button
                     label={restoring === entry.id ? LIST_TEXT.restoring : LIST_TEXT.restore}
                     variant="secondary"
                     disabled={restoring !== null}
                     onPress={() => void restore(entry)}
                   />
+                  )
                 }
               />
             ))}
@@ -247,7 +251,10 @@ function EntryRow({
   action?: ReactNode;
 }) {
   const account = showAccount ? state.accounts.find((a) => a.id === entry.accountId) : undefined;
-  const details = [categoryLabel(entry, state.categories), account?.name].filter(Boolean).join(' · ');
+  // A savings goal move (S6.8 D-4) names its account or goal and can't be opened or deleted here.
+  const details = entry.isMove
+    ? moveLabel(entry, state.accounts, state.goals)
+    : [categoryLabel(entry, state.categories), account?.name].filter(Boolean).join(' · ');
   const isDeleted = entry.deletedAt !== null;
   const body = (
     <Card>
