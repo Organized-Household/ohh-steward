@@ -195,7 +195,7 @@ select is(pg_temp.add_person('Elm', 'Ray', 'parent') is not null, true, 'setup: 
 update public.people set status = 'removed' where id = pg_temp.id('Ray');
 select is(pg_temp.invite('Ray', 'Bea', 'parent', null, 'bea@example.invalid'), 'error:42501:not_allowed',
           'AC4: a removed parent is refused');
-select is(pg_temp.invite('Ava', 'Bea', 'parent', null, ' Bea@Example.invalid ', 'bea'), 'ok', 'AC1: a parent invites Bea');
+select is(pg_temp.invite('Ava', 'Bea', 'parent', null, ' BEA@example.invalid ', 'bea'), 'ok', 'AC1: a parent invites Bea');
 select is(length(pg_temp.token('bea')), 43, 'the token is 32 random bytes written as 43 characters');
 select is((select encode(token_hash, 'hex') from private.invites where id = pg_temp.invite_id('bea')),
           pg_temp.hash(pg_temp.token('bea')), 'only the SHA-256 of the token is stored');
