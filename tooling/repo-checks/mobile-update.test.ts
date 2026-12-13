@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { checkBundle } from '../mobile-update/check-bundle.mjs';
+import { bundlesByPlatform, checkBundle } from '../mobile-update/check-bundle.mjs';
 
 // EAS Update: the preview channel, the publishing workflow and the bundle check.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -60,13 +61,86 @@ describe('mobile-preview-update.yml', () => {
     }
   });
 
-  it('says when a new build is needed', () => {
+  it('exports and publishes both Android and iOS', () => {
+    expect(yaml).toContain('npx expo export --platform android --platform ios --output-dir dist');
+    expect(yaml).toContain('--platform all');
+    expect(yaml).not.toMatch(/eas-cli@28\.3\.0 update[^]*?--platform (android|ios) /);
+  });
+
+  it('says for each platform when a new build is needed', () => {
+    expect(yaml).toContain('for platform in android ios; do');
     expect(yaml).toContain('--runtime-version "$runtime"');
-    expect(yaml).toContain('::warning::A new Android preview build is needed');
+    expect(yaml).toContain('::warning::A new $platform preview build is needed');
+  });
+});
+
+describe('mobile-preview-build.yml', () => {
+  const yaml = read('.github/workflows/mobile-preview-build.yml');
+  const on = /^on:\n((?:[ ].*\n|\n)*)/m.exec(yaml)?.[1] ?? '';
+
+  it('builds only when mobile-preview is pushed, never on a merge, a pull request or a schedule', () => {
+    expect(on).toMatch(/^ {2}push:\n {4}branches:\n {6}- mobile-preview\n/);
+    expect(on).not.toMatch(/pull_request|workflow_dispatch|schedule|workflow_run|\bdev\b|\bmain\b/);
+  });
+
+  it('builds only commits that are already on dev', () => {
+    const guard = yaml.indexOf('git merge-base --is-ancestor "$GITHUB_SHA" origin/dev');
+    expect(guard).toBeGreaterThan(-1);
+    expect(yaml.indexOf('eas build \\')).toBeGreaterThan(guard);
+  });
+
+  it('uses only the Expo token, in the expo environment', () => {
+    expect([...new Set([...yaml.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1]))]).toEqual(['EXPO_TOKEN']);
+    expect(yaml).toMatch(/^ {4}environment: expo$/m);
+  });
+
+  it('starts a build for a platform only when its runtime has no finished or running preview build', () => {
+    const loop = yaml.indexOf('for platform in android ios; do');
+    const resolve = yaml.indexOf('runtimeversion:resolve --platform "$platform"');
+    const list = yaml.indexOf('build:list');
+    const skip = yaml.indexOf('continue');
+    const build = yaml.indexOf('eas build \\');
+    expect(loop).toBeGreaterThan(-1);
+    expect(resolve).toBeGreaterThan(loop);
+    expect(list).toBeGreaterThan(resolve);
+    expect(skip).toBeGreaterThan(list);
+    expect(build).toBeGreaterThan(skip);
+    expect(yaml).toContain('--runtime-version "$runtime"');
+    expect(yaml).toContain('select(.status == "FINISHED" or .status == "NEW" or .status == "IN_QUEUE" or .status == "IN_PROGRESS")');
+    expect(yaml.match(/eas build \\/g)).toHaveLength(1);
+  });
+
+  it('builds only the preview profile, without waiting and without prompts', () => {
+    expect(yaml).toContain('--profile preview');
+    expect(yaml).not.toMatch(/--profile (?!preview)/);
+    expect(yaml).toContain('--no-wait');
+    expect(yaml).not.toMatch(/--auto-submit|eas-cli@[\d.]+ submit|\bsubmit\b/);
+  });
+
+  it('never puts an expression inside a run block', () => {
+    for (const block of yaml.split(/\n\s+run: /).slice(1)) {
+      const body = block.split(/\n {6}- /)[0] ?? '';
+      expect(body).not.toContain('${{');
+    }
   });
 });
 
 describe('check-bundle', () => {
+  it('groups an export by platform, so each bundle is checked on its own', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'export-'));
+    for (const platform of ['android', 'ios']) {
+      mkdirSync(path.join(dir, '_expo/static/js', platform), { recursive: true });
+      writeFileSync(path.join(dir, '_expo/static/js', platform, 'entry.hbc'), `code-${platform}`);
+    }
+    mkdirSync(path.join(dir, 'assets'));
+    writeFileSync(path.join(dir, 'assets/other.js'), 'not a bundle');
+    const files = ['android', 'ios'].map((p) => path.join(dir, '_expo/static/js', p, 'entry.hbc'));
+    const bundles = bundlesByPlatform(dir, [...files, path.join(dir, 'assets/other.js')]);
+    expect([...bundles.keys()].sort()).toEqual(['android', 'ios']);
+    expect(bundles.get('ios')).toContain('code-ios');
+    expect(bundles.get('ios')).not.toContain('code-android');
+  });
+
   const config = { appEnv: 'preview', supabaseUrl: 'https://poqvothxwmjbtitqtbgh.supabase.co', publishableKey: 'sb_publishable_test_one' };
   const good = `var a="${config.supabaseUrl}",b="${config.publishableKey}";`;
   const failures = (bundle: string, cfg = config) =>
