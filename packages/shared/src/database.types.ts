@@ -241,14 +241,14 @@ isOneToOne: false
                   ]
                 },"households": {
                   Row: {
-                    "created_at": string,"id": string,"login_code": string,"name": string,"owner_person_id": string,"parent_visibility": boolean,"subscription_status": Database["public"]['Enums']["subscription_status"],"time_zone": string
+                    "created_at": string,"id": string,"login_code": string,"name": string,"nickname": string | null,"owner_person_id": string,"parent_visibility": boolean,"subscription_status": Database["public"]['Enums']["subscription_status"],"time_zone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"login_code": string,"name": string,"owner_person_id": string,"parent_visibility"?: boolean,"subscription_status"?: Database["public"]['Enums']["subscription_status"],"time_zone": string
+                    "created_at"?: string,"id"?: string,"login_code": string,"name": string,"nickname"?: string | null,"owner_person_id": string,"parent_visibility"?: boolean,"subscription_status"?: Database["public"]['Enums']["subscription_status"],"time_zone": string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"login_code"?: string,"name"?: string,"owner_person_id"?: string,"parent_visibility"?: boolean,"subscription_status"?: Database["public"]['Enums']["subscription_status"],"time_zone"?: string
+                    "created_at"?: string,"id"?: string,"login_code"?: string,"name"?: string,"nickname"?: string | null,"owner_person_id"?: string,"parent_visibility"?: boolean,"subscription_status"?: Database["public"]['Enums']["subscription_status"],"time_zone"?: string
                   }
                   Relationships: [
                     {
@@ -474,6 +474,9 @@ isOneToOne: false
                            },
 "record_pin_reset":
 { Args: { "p_actor": string,"p_person_id": string }; Returns: undefined
+                           },
+"set_household_nickname":
+{ Args: { "p_nickname": string }; Returns: string
                            },
 "set_my_idle_timeout":
 { Args: { "p_minutes": number }; Returns: number
