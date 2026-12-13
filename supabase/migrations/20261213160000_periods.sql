@@ -98,9 +98,9 @@ begin
     into v_household, v_month
   from public.budgets b
   join public.households h on h.id = b.household_id
-  where b.id = p_budget_id;
+  where b.id = p_budget_id and b.archived_at is null and b.deleted_at is null;
   if not found then
-    raise exception 'budget_unavailable' using errcode = 'P0001';
+    raise exception 'budget_unavailable' using errcode = 'P0001';  -- not visible, archived or deleted
   end if;
 
   -- Same lock as ensure_period, so two parents can't both make the first month.

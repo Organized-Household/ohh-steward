@@ -13,7 +13,7 @@ begin
   end if;
 end $$;
 
-select plan(51);
+select plan(52);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -315,6 +315,9 @@ select is(pg_temp.count_as('Bo', format('select count(*) from public.ensure_peri
   'an archived budget gets no row');
 select is(pg_temp.period_count(pg_temp.budget_of('Bo')), 1::bigint,
   'and no new month');
+select is(pg_temp.error_as('Bo', format('select public.set_up_budget(%L, %L::jsonb)',
+  pg_temp.budget_of('Bo'), pg_temp.lines('{"Food": 1}'))), 'P0001 budget_unavailable',
+  'first setup refuses an archived budget');
 
 -- 3. Past periods (AC3) ------------------------------------------------------------------------
 select is(pg_temp.count_as('Pat', format('select count(*) from public.budget_lines where period_id = %L',
