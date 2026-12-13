@@ -1,15 +1,31 @@
-// Home's body for the person's own budget (S6.5 AC1–AC4; DIP-S6.5 B-1, D-3, D-4). With no period:
-// first setup's three steps for someone who may edit, or a plain line for someone who may not.
-// With a period: the period picker and that month's plan, with Edit plan where allowed. Spent,
-// left to spend and the budget picker come with S6.2. The database is the real gate: ensure_period
-// makes new months, set_up_budget and save_plan refuse what the rules don't allow.
-import { Banner, Button, Card, Text } from '@ohh/shared/ui';
+// Home's body (S6.5 AC1–AC4, S6.2; DIP-S6.5 B-1, D-3, D-4; DIP-S6.2 D-2 to D-6). Home shows one
+// budget, picked with the chip under the title row from every budget the person may see (the pick
+// is kept in memory only). With no period: first setup's three steps for someone who may edit, or a
+// plain line for someone who may not. With a period: the dark block with left to spend for the
+// month, the month picker, the request card's place (S7.5), the Categories card with each
+// category's spending against its plan, and Edit plan where allowed. The database is the real gate:
+// ensure_period makes new months, set_up_budget and save_plan refuse what the rules don't allow,
+// and period_spending returns only what the person may read.
+import type { ColorToken } from '@ohh/shared';
+import { Banner, Button, Card, HeaderBlock, Text, useThemeColors } from '@ohh/shared/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import { asAccountsClient } from '../lib/accounts';
+import { asAccountsClient, type Budget } from '../lib/accounts';
 import { addCategories, loadHouseholdId, STARTER_CATEGORIES } from '../lib/categories';
+import {
+  budgetLabel,
+  categoryRows,
+  daysToGo,
+  HOME_TEXT,
+  leftToSpend,
+  loadSpending,
+  todayIn,
+  totalSpent,
+  usedShare,
+  type Spending,
+} from '../lib/home';
 import { formatMoney } from '../lib/money';
 import {
   asPeriodsClient,
@@ -32,40 +48,56 @@ import {
 } from '../lib/periods';
 import { AddAccountForm } from './AddAccountForm';
 import { PlanFields } from './PlanFields';
+import { RequestCard } from './RequestCard';
 
 type Message = { ok: boolean; text: string } | null;
 
 const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
 
-export function BudgetHome({ supabase }: { supabase: SupabaseClient }) {
+type Shown = { id: string; lines: Map<string, number>; spent: Spending };
+
+export function BudgetHome({ supabase, onShown }: { supabase: SupabaseClient; onShown?: (budget: Budget | null) => void }) {
   const client = useMemo(() => asPeriodsClient(supabase), [supabase]);
   const accounts = useMemo(() => asAccountsClient(supabase), [supabase]);
   const router = useRouter();
   const [home, setHome] = useState<Home | null>(null);
   const [householdId, setHouseholdId] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<{ id: string; lines: Map<string, number> } | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<Shown | null>(null);
   const [picking, setPicking] = useState(false);
+  const [pickingBudget, setPickingBudget] = useState(false);
   const [editing, setEditing] = useState(false);
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [fieldError, setFieldError] = useState<{ id: string; text: string } | null>(null);
   const [message, setMessage] = useState<Message>(null);
   const [busy, setBusy] = useState(false);
 
-  const reload = useCallback(async () => {
-    const result = await loadBudgetHome(client);
-    setHome(result);
-    setChosen(result.status === 'ok' ? { id: result.currentId, lines: result.lines } : null);
-    setEditing(false);
-    setPicking(false);
-  }, [client]);
+  const show = useCallback(
+    (result: Home) => {
+      setHome(result);
+      setChosen(result.status === 'ok' ? { id: result.currentId, lines: result.lines, spent: result.spent } : null);
+      onShown?.('budget' in result ? result.budget : null);
+    },
+    [onShown],
+  );
 
+  const reload = useCallback(
+    async (budgetId: string | null = picked) => {
+      const result = await loadBudgetHome(client, budgetId);
+      show(result);
+      setEditing(false);
+      setPicking(false);
+      setPickingBudget(false);
+    },
+    [client, picked, show],
+  );
+
+  // Read again each time Home comes into view (D-6), for the budget picked.
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      void loadBudgetHome(client).then((result) => {
-        if (!active) return;
-        setHome(result);
-        setChosen(result.status === 'ok' ? { id: result.currentId, lines: result.lines } : null);
+      void loadBudgetHome(client, picked).then((result) => {
+        if (active) show(result);
       });
       void loadHouseholdId(supabase).then((id) => {
         if (active) setHouseholdId(id);
@@ -73,7 +105,7 @@ export function BudgetHome({ supabase }: { supabase: SupabaseClient }) {
       return () => {
         active = false;
       };
-    }, [client, supabase]),
+    }, [client, supabase, picked, show]),
   );
 
   const banner = message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null;
@@ -82,13 +114,39 @@ export function BudgetHome({ supabase }: { supabase: SupabaseClient }) {
   if (home.status === 'error') {
     return (
       <View style={{ gap: 12 }}>
-        <Banner tone="error" title={PERIOD_TEXT.loadFailed} />
+        <Banner tone="error" title={HOME_TEXT.loadFailed} />
         <Button label={PERIOD_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
       </View>
     );
   }
   if (home.status === 'no-budget') return <Text tone="mid">{PERIOD_TEXT.noBudget}</Text>;
-  if (home.status === 'not-set-up') return <Text tone="mid">{PERIOD_TEXT.notSetUp}</Text>;
+
+  function pickBudget(id: string) {
+    if (busy) return;
+    setPickingBudget(false);
+    setMessage(null);
+    setPicked(id);
+  }
+
+  // The budget chip and its list (D-2); a person with one budget sees no chip.
+  const budgetPicker = (
+    <BudgetPicker
+      budgets={home.budgets}
+      shownId={home.budget.id}
+      open={pickingBudget}
+      onToggle={() => setPickingBudget((open) => !open)}
+      onPick={pickBudget}
+    />
+  );
+
+  if (home.status === 'not-set-up') {
+    return (
+      <View style={{ gap: 16 }}>
+        {budgetPicker}
+        <Text tone="mid">{PERIOD_TEXT.notSetUp}</Text>
+      </View>
+    );
+  }
 
   function startTyping(rows: readonly PlanRow[]) {
     setTyped(typedFrom(rows));
@@ -137,6 +195,7 @@ export function BudgetHome({ supabase }: { supabase: SupabaseClient }) {
 
     return (
       <View style={{ gap: 16 }}>
+        {budgetPicker}
         <Text variant="section" level={2}>
           {PERIOD_TEXT.setupTitle}
         </Text>
@@ -178,7 +237,7 @@ export function BudgetHome({ supabase }: { supabase: SupabaseClient }) {
               <Button
                 label={PERIOD_TEXT.start}
                 disabled={busy}
-                onPress={() => void run(rows, (lines) => setUpBudget(client, budget.id, lines), reload)}
+                onPress={() => void run(rows, (lines) => setUpBudget(client, budget.id, lines), () => reload())}
               />
             </View>
           ) : null}
@@ -187,9 +246,9 @@ export function BudgetHome({ supabase }: { supabase: SupabaseClient }) {
     );
   }
 
-  // --- A month and its plan (AC2, AC3, AC4) ---------------------------------------------------
+  // --- A month: left to spend, its categories and its plan (S6.5 AC2–AC4, S6.2) ---------------
   const { budget, periods } = home;
-  const shown = chosen ?? { id: home.currentId, lines: home.lines };
+  const shown = chosen ?? { id: home.currentId, lines: home.lines, spent: home.spent };
   const period = periods.find((p) => p.id === shown.id) ?? periods[0];
   const rows = planRows(home.categories, shown.lines);
   // Edit plan offers the live categories only; a deleted one keeps its old line until S6.3's rules.
@@ -197,37 +256,55 @@ export function BudgetHome({ supabase }: { supabase: SupabaseClient }) {
   const liveRows = rows.filter((r) => liveIds.has(r.categoryId));
   const older = stepPeriod(periods, shown.id, -1);
   const newer = stepPeriod(periods, shown.id, 1);
+  const planned = planTotal(shown.lines);
+  const spent = totalSpent(shown.spent);
+  const left = leftToSpend(planned, spent);
+  const money = (amount: number) => formatMoney(amount, budget.currency);
+  const days = period ? daysToGo(period, todayIn(home.timeZone)) : null;
+  const month = period ? periodLabel(period.startDate) : '';
+  const monthName = period ? monthOnly(period.startDate) : '';
+  const ofLine =
+    days === null
+      ? HOME_TEXT.ofMonth(money(planned), monthName)
+      : `${HOME_TEXT.ofThisMonth(money(planned))} · ${days === 0 ? HOME_TEXT.lastDay : HOME_TEXT.daysToGo(days)}`;
+  const spending = categoryRows(home.categories, shown.lines, shown.spent);
 
   async function choose(id: string | null) {
     if (!id || busy) return;
     setBusy(true);
     setMessage(null);
-    const lines = await loadPlan(client, id);
-    if (lines) setChosen({ id, lines });
-    else setMessage({ ok: false, text: PERIOD_TEXT.loadFailed });
+    const [lines, used] = await Promise.all([loadPlan(client, id), loadSpending(client, id)]);
+    if (lines && used) setChosen({ id, lines, spent: used });
+    else setMessage({ ok: false, text: HOME_TEXT.loadFailed });
     setPicking(false);
     setEditing(false);
     setBusy(false);
   }
 
-  const label = period ? periodLabel(period.startDate) : '';
-
   return (
     <View style={{ gap: 16 }}>
-      <View style={{ ...ROW, justifyContent: 'space-between' }}>
-        <Arrow glyph="‹" label={PERIOD_TEXT.previous} disabled={!older || busy} onPress={() => void choose(older)} />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${PERIOD_TEXT.choosePeriod}, ${label}`}
-          onPress={() => setPicking((open) => !open)}
-          style={{ minHeight: 44, justifyContent: 'center', flexShrink: 1 }}
-        >
-          <Text variant="lead" tone="ink" align="center">
-            {label}
-          </Text>
-        </Pressable>
-        <Arrow glyph="›" label={PERIOD_TEXT.next} disabled={!newer || busy} onPress={() => void choose(newer)} />
-      </View>
+      <HeaderBlock>
+        <View style={{ ...ROW, justifyContent: 'space-between' }}>
+          <Arrow glyph="‹" label={PERIOD_TEXT.previous} disabled={!older || busy} onPress={() => void choose(older)} />
+          <Chip
+            label={month}
+            accessibilityLabel={`${PERIOD_TEXT.choosePeriod}, ${month}`}
+            onPress={() => setPicking((open) => !open)}
+          />
+          <Arrow glyph="›" label={PERIOD_TEXT.next} disabled={!newer || busy} onPress={() => void choose(newer)} />
+        </View>
+        <Text variant="small" tone="soft">
+          {HOME_TEXT.leftToSpend}
+        </Text>
+        <Text variant="hero" tone="onDark" level={1}>
+          {left.over ? HOME_TEXT.over(money(left.amount)) : money(left.amount)}
+        </Text>
+        <Text variant="small" tone="soft">
+          {ofLine}
+        </Text>
+        <Bar share={usedShare(planned, spent)} track="mid" fill="accent" />
+      </HeaderBlock>
+      {budgetPicker}
       {picking ? (
         <View style={{ gap: 8 }}>
           {periods.map((p) => (
@@ -241,11 +318,12 @@ export function BudgetHome({ supabase }: { supabase: SupabaseClient }) {
         </View>
       ) : null}
       {banner}
-      <Text variant="section" level={2}>
-        {PERIOD_TEXT.plan}
-      </Text>
+      <RequestCard />
       {editing ? (
         <View style={{ gap: 12 }}>
+          <Text variant="section" level={2}>
+            {PERIOD_TEXT.plan}
+          </Text>
           <PlanFields
             rows={liveRows}
             currency={budget.currency}
@@ -264,7 +342,7 @@ export function BudgetHome({ supabase }: { supabase: SupabaseClient }) {
                   (lines) => savePlan(client, shown.id, lines),
                   async () => {
                     const lines = await loadPlan(client, shown.id);
-                    if (lines) setChosen({ id: shown.id, lines });
+                    if (lines) setChosen({ ...shown, lines });
                     setEditing(false);
                   },
                 )
@@ -275,21 +353,22 @@ export function BudgetHome({ supabase }: { supabase: SupabaseClient }) {
         </View>
       ) : (
         <Card>
-          {shown.lines.size === 0 ? (
+          <Text variant="section" level={2}>
+            {HOME_TEXT.categories}
+          </Text>
+          {spending.length === 0 ? (
             <Text tone="mid">{PERIOD_TEXT.noPlan}</Text>
           ) : (
-            rows
-              .filter((row) => row.amount !== null)
-              .map((row) => (
-                <View key={row.categoryId} style={{ ...ROW, justifyContent: 'space-between' }}>
+            spending.map((row) => (
+              <View key={row.key} style={{ gap: 6 }}>
+                <View style={{ ...ROW, justifyContent: 'space-between' }}>
                   <Text>{row.name}</Text>
-                  <Text tone="ink">{formatMoney(row.amount ?? 0, budget.currency)}</Text>
+                  <Text tone={row.spent > row.planned ? 'warn' : 'ink'}>{HOME_TEXT.spentOf(money(row.spent), money(row.planned))}</Text>
                 </View>
-              ))
+                <Bar share={usedShare(row.planned, row.spent)} track="track" fill={row.spent > row.planned ? 'warn' : 'accent'} />
+              </View>
+            ))
           )}
-          <Text variant="lead" tone="ink">
-            {PERIOD_TEXT.planned(formatMoney(planTotal(shown.lines), budget.currency))}
-          </Text>
         </Card>
       )}
       {budget.canEdit && !editing ? (
@@ -303,6 +382,92 @@ export function BudgetHome({ supabase }: { supabase: SupabaseClient }) {
           }}
         />
       ) : null}
+    </View>
+  );
+}
+
+/** "December" from a period's first day. */
+function monthOnly(startDate: string): string {
+  const date = new Date(`${startDate}T12:00:00`);
+  return Number.isNaN(date.getTime()) ? startDate : date.toLocaleDateString(undefined, { month: 'long' });
+}
+
+function BudgetPicker({
+  budgets,
+  shownId,
+  open,
+  onToggle,
+  onPick,
+}: {
+  budgets: readonly Budget[];
+  shownId: string;
+  open: boolean;
+  onToggle: () => void;
+  onPick: (id: string) => void;
+}) {
+  if (budgets.length < 2) return null;
+  const shown = budgets.find((b) => b.id === shownId);
+  const label = shown ? budgetLabel(shown) : HOME_TEXT.chooseBudget;
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ alignItems: 'flex-start' }}>
+        <Chip label={label} accessibilityLabel={`${HOME_TEXT.chooseBudget}, ${label}`} onPress={onToggle} light />
+      </View>
+      {open
+        ? budgets.map((b) => (
+            <Button
+              key={b.id}
+              label={budgetLabel(b)}
+              variant={b.id === shownId ? 'primary' : 'secondary'}
+              onPress={() => onPick(b.id)}
+            />
+          ))
+        : null}
+    </View>
+  );
+}
+
+function Chip({
+  label,
+  accessibilityLabel,
+  onPress,
+  light = false,
+}: {
+  label: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+  light?: boolean;
+}) {
+  const colors = useThemeColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={{
+        minHeight: 44,
+        flexShrink: 1,
+        justifyContent: 'center',
+        paddingHorizontal: 14,
+        borderRadius: 22,
+        borderWidth: 1,
+        borderColor: light ? colors.line : colors.mid,
+        backgroundColor: light ? colors.card : 'transparent',
+      }}
+    >
+      <Text variant="label" tone={light ? 'ink' : 'onDark'} align="center">
+        {`${label} ⌄`}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** A thin one-colour bar: share is from 0 to 1. */
+function Bar({ share, track, fill }: { share: number; track: ColorToken; fill: ColorToken }) {
+  const colors = useThemeColors();
+  return (
+    <View style={{ height: 6, borderRadius: 3, backgroundColor: colors[track], overflow: 'hidden' }}>
+      <View style={{ width: `${Math.round(share * 100)}%`, height: 6, borderRadius: 3, backgroundColor: colors[fill] }} />
     </View>
   );
 }
@@ -329,7 +494,7 @@ function Arrow({ glyph, label, disabled, onPress }: { glyph: string; label: stri
       onPress={onPress}
       style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}
     >
-      <Text variant="title" tone="ink">
+      <Text variant="title" tone="onDark">
         {glyph}
       </Text>
     </Pressable>
