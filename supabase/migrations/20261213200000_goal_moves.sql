@@ -99,6 +99,7 @@ begin
     where t.budget_id = new.budget_id
       and t.direction = 'expense'
       and t.deleted_at is null
+      and t.transfer_id is null
       and t.id <> new.id
       and (case when v_day = v_today then t.occurred_on >= v_today else t.occurred_on = v_day end);
 
@@ -107,7 +108,7 @@ begin
   end if;
   return new;
 end $$;
-comment on function private.set_transaction_approval() is 'Sets approval_status (never from the client), checks source rules and the daily limit (DIP-S2.3 D-7, D-8, D-9). Goal moves skip the daily limit (DIP-S6.8).';
+comment on function private.set_transaction_approval() is 'Sets approval_status (never from the client), checks source rules and the daily limit (DIP-S2.3 D-7, D-8, D-9). Goal moves skip the daily limit and are left out of the day''s total (DIP-S6.8).';
 
 -- 4. A move is not spending ----------------------------------------------------------------
 create or replace view public.period_spending with (security_invoker = true) as

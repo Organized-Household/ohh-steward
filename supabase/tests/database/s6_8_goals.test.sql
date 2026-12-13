@@ -14,7 +14,7 @@ begin
   end if;
 end $$;
 
-select plan(55);
+select plan(58);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -484,6 +484,30 @@ select is(pg_temp.error_as('Kit', format('update public.transactions set deleted
   'P0001 transfer_locked', 'nor can a client restore a half');
 select is(pg_temp.try_as('Kit', format('update public.transactions set deleted_at = now() where budget_id = %L and transfer_id is null', pg_temp.id('KitB'))),
   'ok:1', 'control: an ordinary entry can still be deleted');
+
+-- 7. Moves leave the daily limit's day total alone (review fix) -------------------------------
+-- A child with a 12 daily limit puts 10 into a goal, then spends 5: the 5 stays within the limit.
+select pg_temp.add_person('Elms', 'Mo', 'child', (current_date - interval '12 years')::date);
+insert into t_ids values ('MoB', pg_temp.budget_of('Mo'));
+select pg_temp.make_record('MoCash', pg_temp.id('MoB'), 'account', 50, null, true);
+select pg_temp.make_record('MoBox', pg_temp.id('MoB'), 'goal', 0, 100);
+insert into public.daily_limits (household_id, child_person_id, amount) values (pg_temp.id('Elms'), pg_temp.id('Mo'), 12);
+create function pg_temp.mo_spend_sql(p_amount numeric, p_description text) returns text
+language sql as $$
+  select format('insert into public.transactions (household_id, budget_id, balance_record_id, direction, amount, description, occurred_on)
+                 values (%L, %L, %L, %L, %s, %L, %L)',
+                pg_temp.id('Elms'), pg_temp.id('MoB'), pg_temp.id('MoCash'), 'expense', p_amount, p_description,
+                (now() at time zone (select time_zone from public.households where id = pg_temp.id('Elms')))::date)
+$$;
+select pg_temp.try_as('Mo', pg_temp.move_sql('MoBox', 'MoCash', 10, 'in'));
+select pg_temp.try_as('Mo', pg_temp.mo_spend_sql(5, 'Snack'));
+select is((select approval_status::text from public.transactions where budget_id = pg_temp.id('MoB') and description = 'Snack'),
+  'not_needed', 'a 5 expense after putting 10 into a goal stays within a 12 daily limit');
+select is((select count(*) from public.transactions where budget_id = pg_temp.id('MoB') and transfer_id is not null
+  and approval_status = 'not_needed'), 2::bigint, 'the move''s own halves are not marked either');
+select pg_temp.try_as('Mo', pg_temp.mo_spend_sql(8, 'Comic'));
+select is((select approval_status::text from public.transactions where budget_id = pg_temp.id('MoB') and description = 'Comic'),
+  'not_approved', 'control: real spending past the limit (5 + 8) is still marked');
 
 select * from finish();
 rollback;
