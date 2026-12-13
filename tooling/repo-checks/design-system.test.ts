@@ -177,3 +177,16 @@ describe('menu row, menu band and initials circle (DIP-UX4)', () => {
     expect(menu).not.toMatch(/insets\.top \+|insets\.bottom \+/);
   });
 });
+
+describe('menu panel top row (DIP-UX5)', () => {
+  const menu = read('apps/mobile/app/menu.tsx');
+
+  it('has no Steward title and puts the person in the close button row', () => {
+    expect(menu).not.toMatch(/>\s*Steward\s*</);
+    const name = menu.indexOf('{me.displayName}');
+    const close = menu.indexOf('<CloseButton');
+    expect(name).toBeGreaterThan(-1);
+    expect(close).toBeGreaterThan(name);
+    expect(menu.indexOf('accessibilityRole="menu"')).toBeGreaterThan(close);
+  });
+});
