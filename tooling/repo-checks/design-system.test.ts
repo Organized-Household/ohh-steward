@@ -190,3 +190,22 @@ describe('menu panel top row (DIP-UX5)', () => {
     expect(menu.indexOf('accessibilityRole="menu"')).toBeGreaterThan(close);
   });
 });
+
+describe('slim see-through title row (DIP-UX6)', () => {
+  const banner = read('apps/mobile/components/FamilyBanner.tsx');
+  const home = read('apps/mobile/app/home.tsx');
+
+  it('floats a slim row over the page, menu button left, title right', () => {
+    expect(banner).toMatch(/<MenuButton compact\b/);
+    expect(banner).toMatch(/TITLE_ROW_FILL_OPACITY/);
+    expect(banner).toMatch(/minHeight: TITLE_ROW_MIN_HEIGHT/);
+    expect(banner).toMatch(/position: 'absolute'/);
+    expect(banner).toMatch(/textAlign: 'right'/);
+    expect(banner.indexOf('{title}')).toBeGreaterThan(banner.indexOf('<MenuButton compact'));
+  });
+
+  it('gives the page the row height as top space', () => {
+    expect(banner).toMatch(/children\(rowHeight\)/);
+    expect(home).toMatch(/contentTopInset=\{topInset\}/);
+  });
+});

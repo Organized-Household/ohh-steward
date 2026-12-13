@@ -50,8 +50,9 @@ export default function Home() {
   if (state.status === 'loading') return <Screen state="loading" />;
   return (
     <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: colors.bg }}>
-      <FamilyBanner content={bannerContent(alias)} me={me} title={HOME_TITLE} onMenu={() => router.push('/menu')} />
-      <Screen />
+      <FamilyBanner content={bannerContent(alias)} me={me} title={HOME_TITLE} onMenu={() => router.push('/menu')}>
+        {(topInset) => <Screen contentTopInset={topInset} />}
+      </FamilyBanner>
       {/* S6.2 passes the budget being looked at. */}
       <AddSpendingButton bottom={insets.bottom} />
     </View>

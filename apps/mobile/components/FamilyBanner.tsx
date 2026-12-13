@@ -6,9 +6,13 @@
 // name wraps rather than being cut off, since no text in the app is cut (S1.4 AC4).
 // The bottom of the hairline is measured in window coordinates for the Menu panel, which opens just
 // below it (DIP-UX4 D-2); it is measured again whenever row 1 changes height.
+// DIP-UX6 (owner, Dec 13): row 2 is slim (29 tall at least, 65% of the old 44), floats over the page
+// with a page-coloured fill at 80% opacity so the page shows through, keeps the menu button at the left
+// and puts the title at the right. The page is passed in as a function of row 2's height, which it gets
+// as extra top space, so nothing starts hidden under the row.
 import { nativeFontFamilies, sizes } from '@ohh/shared';
-import { MenuButton, useThemeColors } from '@ohh/shared/ui';
-import { useCallback, useEffect, useRef } from 'react';
+import { MenuButton, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, useThemeColors } from '@ohh/shared/ui';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, Text as RNText, View, type HostInstance } from 'react-native';
 // The slot for the owner's logo; replacing this file is all it takes (ships by EAS Update).
 import STEWARD_LOGO from '../assets/steward-logo.png';
@@ -22,11 +26,14 @@ export function FamilyBanner({
   me,
   title,
   onMenu,
+  children,
 }: {
   content: BannerContent;
   me: Me | null;
   title: string;
   onMenu: () => void;
+  /** The page, given row 2's height as the space to leave above its content. */
+  children: (topInset: number) => ReactNode;
 }) {
   const colors = useThemeColors();
   const { setLineY } = useMenuBounds();
@@ -38,9 +45,10 @@ export function FamilyBanner({
     });
   }, [setLineY]);
   useEffect(() => () => setLineY(null), [setLineY]);
+  const [rowHeight, setRowHeight] = useState<number>(TITLE_ROW_MIN_HEIGHT);
 
   return (
-    <View style={{ backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View
         ref={rowRef}
         collapsable={false}
@@ -78,15 +86,38 @@ export function FamilyBanner({
         </View>
         <InitialsAvatar me={me} />
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 16 }}>
-        <MenuButton onPress={onMenu} />
-        <View style={{ flexShrink: 1 }}>
-          <RNText
-            accessibilityRole="header"
-            style={{ fontFamily: nativeFontFamilies.body[600], fontSize: 17, lineHeight: 24, color: colors.ink }}
-          >
-            {title}
-          </RNText>
+      <View style={{ flex: 1 }}>
+        {children(rowHeight)}
+        <View
+          onLayout={(event) => {
+            const next = Math.ceil(event.nativeEvent.layout.height);
+            if (Number.isFinite(next) && next > 0) setRowHeight(next);
+          }}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            minHeight: TITLE_ROW_MIN_HEIGHT,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            paddingHorizontal: 16,
+          }}
+        >
+          <View
+            pointerEvents="none"
+            style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.bg, opacity: TITLE_ROW_FILL_OPACITY }}
+          />
+          <MenuButton compact onPress={onMenu} />
+          <View style={{ flex: 1 }}>
+            <RNText
+              accessibilityRole="header"
+              style={{ fontFamily: nativeFontFamilies.body[600], fontSize: 17, lineHeight: 24, color: colors.ink, textAlign: 'right' }}
+            >
+              {title}
+            </RNText>
+          </View>
         </View>
       </View>
     </View>

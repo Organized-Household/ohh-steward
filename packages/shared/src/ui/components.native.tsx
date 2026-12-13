@@ -10,6 +10,7 @@ import {
   MENU_ICON_COLOR,
   MENU_ICON_SIZE,
   MENU_ICON_STROKE,
+  MENU_COMPACT_HIT_SLOP,
   PASSWORD_TOGGLE_ICON_COLOR,
   badgeSpecs,
   bannerSpecs,
@@ -17,6 +18,7 @@ import {
   cardSpec,
   headerSpec,
   inputSpec,
+  menuButtonCompactSpec,
   menuButtonSpec,
   passwordToggleLabel,
   screenSpec,
@@ -36,6 +38,8 @@ import {
   type ScreenProps,
   type TextProps,
 } from './types';
+
+export { TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT } from './specs';
 
 const ThemeContext = createContext<ThemeColors>(themeColors(DEFAULT_COLOR_PAIR));
 
@@ -161,14 +165,20 @@ export function Input({
   );
 }
 
-export function MenuButton({ label = MENU_LABEL, onPress }: MenuButtonProps) {
+export function MenuButton({ label = MENU_LABEL, onPress, compact = false }: MenuButtonProps) {
   const colors = useThemeColors();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={{ ...nativeBox(menuButtonSpec, colors), alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center' }}
+      hitSlop={compact ? MENU_COMPACT_HIT_SLOP : undefined}
+      style={{
+        ...nativeBox(compact ? menuButtonCompactSpec : menuButtonSpec, colors),
+        alignSelf: compact ? 'center' : 'flex-start',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
     >
       <Menu size={MENU_ICON_SIZE} strokeWidth={MENU_ICON_STROKE} color={colors[MENU_ICON_COLOR]} />
     </Pressable>
@@ -196,9 +206,11 @@ export function Banner({ title, message, tone = 'notice' }: BannerProps) {
   );
 }
 
-export function Screen({ state = 'ready', message, children }: ScreenProps) {
+export function Screen({ state = 'ready', message, contentTopInset = 0, children }: ScreenProps) {
   const colors = useThemeColors();
-  const box = nativeBox(screenSpec, colors);
+  const base = nativeBox(screenSpec, colors);
+  const top = base.paddingVertical ?? base.padding ?? 0;
+  const box = contentTopInset > 0 ? { ...base, paddingTop: top + contentTopInset } : base;
   let content: ReactNode = children;
   if (state === 'loading') {
     content = (
