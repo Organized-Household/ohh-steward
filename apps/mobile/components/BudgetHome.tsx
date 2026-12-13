@@ -1,0 +1,502 @@
+// Home's body (S6.5 AC1–AC4, S6.2; DIP-S6.5 B-1, D-3, D-4; DIP-S6.2 D-2 to D-6). Home shows one
+// budget, picked with the chip under the title row from every budget the person may see (the pick
+// is kept in memory only). With no period: first setup's three steps for someone who may edit, or a
+// plain line for someone who may not. With a period: the dark block with left to spend for the
+// month, the month picker, the request card's place (S7.5), the Categories card with each
+// category's spending against its plan, and Edit plan where allowed. The database is the real gate:
+// ensure_period makes new months, set_up_budget and save_plan refuse what the rules don't allow,
+// and period_spending returns only what the person may read.
+import type { ColorToken } from '@ohh/shared';
+import { Banner, Button, Card, HeaderBlock, Text, useThemeColors } from '@ohh/shared/ui';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { Pressable, View } from 'react-native';
+import { asAccountsClient, type Budget } from '../lib/accounts';
+import { addCategories, loadHouseholdId, STARTER_CATEGORIES } from '../lib/categories';
+import {
+  budgetLabel,
+  categoryRows,
+  daysToGo,
+  HOME_TEXT,
+  leftToSpend,
+  loadSpending,
+  todayIn,
+  totalSpent,
+  usedShare,
+  type Spending,
+} from '../lib/home';
+import { formatMoney } from '../lib/money';
+import {
+  asPeriodsClient,
+  linesFrom,
+  loadBudgetHome,
+  loadPlan,
+  PERIOD_TEXT,
+  periodLabel,
+  planRows,
+  planTotal,
+  savePlan,
+  setUpBudget,
+  setupSteps,
+  stepPeriod,
+  typedFrom,
+  type BudgetHome as Home,
+  type LineInput,
+  type PlanRow,
+  type SaveResult,
+} from '../lib/periods';
+import { AddAccountForm } from './AddAccountForm';
+import { PlanFields } from './PlanFields';
+import { RequestCard } from './RequestCard';
+
+type Message = { ok: boolean; text: string } | null;
+
+const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
+
+type Shown = { id: string; lines: Map<string, number>; spent: Spending };
+
+export function BudgetHome({ supabase, onShown }: { supabase: SupabaseClient; onShown?: (budget: Budget | null) => void }) {
+  const client = useMemo(() => asPeriodsClient(supabase), [supabase]);
+  const accounts = useMemo(() => asAccountsClient(supabase), [supabase]);
+  const router = useRouter();
+  const [home, setHome] = useState<Home | null>(null);
+  const [householdId, setHouseholdId] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<Shown | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [pickingBudget, setPickingBudget] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [fieldError, setFieldError] = useState<{ id: string; text: string } | null>(null);
+  const [message, setMessage] = useState<Message>(null);
+  const [busy, setBusy] = useState(false);
+
+  const show = useCallback(
+    (result: Home) => {
+      setHome(result);
+      setChosen(result.status === 'ok' ? { id: result.currentId, lines: result.lines, spent: result.spent } : null);
+      onShown?.('budget' in result ? result.budget : null);
+    },
+    [onShown],
+  );
+
+  const reload = useCallback(
+    async (budgetId: string | null = picked) => {
+      const result = await loadBudgetHome(client, budgetId);
+      show(result);
+      setEditing(false);
+      setPicking(false);
+      setPickingBudget(false);
+    },
+    [client, picked, show],
+  );
+
+  // Read again each time Home comes into view (D-6), for the budget picked.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void loadBudgetHome(client, picked).then((result) => {
+        if (active) show(result);
+      });
+      void loadHouseholdId(supabase).then((id) => {
+        if (active) setHouseholdId(id);
+      });
+      return () => {
+        active = false;
+      };
+    }, [client, supabase, picked, show]),
+  );
+
+  const banner = message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null;
+
+  if (home === null) return <Text tone="mid">…</Text>;
+  if (home.status === 'error') {
+    return (
+      <View style={{ gap: 12 }}>
+        <Banner tone="error" title={HOME_TEXT.loadFailed} />
+        <Button label={PERIOD_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
+      </View>
+    );
+  }
+  if (home.status === 'no-budget') return <Text tone="mid">{PERIOD_TEXT.noBudget}</Text>;
+
+  function pickBudget(id: string) {
+    if (busy) return;
+    setPickingBudget(false);
+    setMessage(null);
+    setPicked(id);
+  }
+
+  // The budget chip and its list (D-2); a person with one budget sees no chip.
+  const budgetPicker = (
+    <BudgetPicker
+      budgets={home.budgets}
+      shownId={home.budget.id}
+      open={pickingBudget}
+      onToggle={() => setPickingBudget((open) => !open)}
+      onPick={pickBudget}
+    />
+  );
+
+  if (home.status === 'not-set-up') {
+    return (
+      <View style={{ gap: 16 }}>
+        {budgetPicker}
+        <Text tone="mid">{PERIOD_TEXT.notSetUp}</Text>
+      </View>
+    );
+  }
+
+  function startTyping(rows: readonly PlanRow[]) {
+    setTyped(typedFrom(rows));
+    setFieldError(null);
+    setMessage(null);
+  }
+
+  function onType(id: string, text: string) {
+    setTyped((current) => ({ ...current, [id]: text }));
+    setFieldError(null);
+  }
+
+  // Checks the boxes, then saves; on success runs done, on a stale screen reads Home again.
+  async function run(rows: readonly PlanRow[], call: (lines: LineInput[]) => Promise<SaveResult>, done: () => Promise<void>) {
+    if (busy) return;
+    const checked = linesFrom(rows, typed);
+    if (!checked.ok) {
+      setFieldError({ id: checked.categoryId, text: checked.message });
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    const result = await call(checked.lines);
+    if (result.ok) await done();
+    else if (result.reload) await reload();
+    setMessage({ ok: result.ok, text: result.message });
+    setBusy(false);
+  }
+
+  // --- First setup (AC1) ---------------------------------------------------------------------
+  if (home.status === 'setup') {
+    const live = home.categories.filter((c) => !c.deleted);
+    const steps = setupSteps({ liveCategories: live.length, hasAccount: home.hasAccount, isParent: home.isParent });
+    const rows = planRows(live, new Map());
+    const { budget } = home;
+
+    async function useStarter() {
+      if (busy || !householdId) return;
+      setBusy(true);
+      setMessage(null);
+      const result = await addCategories(supabase, householdId, STARTER_CATEGORIES, [], true);
+      if (result.ok || result.reload) await reload();
+      setMessage({ ok: result.ok, text: result.message });
+      setBusy(false);
+    }
+
+    return (
+      <View style={{ gap: 16 }}>
+        {budgetPicker}
+        <Text variant="section" level={2}>
+          {PERIOD_TEXT.setupTitle}
+        </Text>
+        <Text tone="mid">{PERIOD_TEXT.setupHelp}</Text>
+        {banner}
+        <Step number={1} title={PERIOD_TEXT.stepCategories} state={steps.categories}>
+          {steps.categories === 'todo' ? (
+            <View style={{ gap: 12 }}>
+              <Text>{STARTER_CATEGORIES.join(', ')}</Text>
+              <View style={ROW}>
+                <Button label={PERIOD_TEXT.useStarter} onPress={() => void useStarter()} disabled={busy} />
+                <Button label={PERIOD_TEXT.editCategories} variant="secondary" onPress={() => router.push('/categories')} />
+              </View>
+            </View>
+          ) : steps.categories === 'ask-parent' ? (
+            <Text tone="mid">{PERIOD_TEXT.askParent}</Text>
+          ) : null}
+        </Step>
+        <Step number={2} title={PERIOD_TEXT.stepAccount} state={steps.account}>
+          {steps.account === 'todo' ? (
+            <View style={{ gap: 12 }}>
+              <Text tone="mid">{PERIOD_TEXT.addAccountHelp}</Text>
+              <AddAccountForm client={accounts} householdId={householdId} budget={budget} onAdded={() => void reload()} />
+            </View>
+          ) : null}
+        </Step>
+        <Step number={3} title={PERIOD_TEXT.stepAmounts} state={steps.amounts}>
+          {steps.amounts === 'todo' ? (
+            <View style={{ gap: 12 }}>
+              <Text tone="mid">{PERIOD_TEXT.amountsHelp}</Text>
+              <PlanFields
+                rows={rows}
+                currency={budget.currency}
+                typed={typed}
+                errorFor={fieldError?.id ?? null}
+                error={fieldError?.text ?? null}
+                onChange={onType}
+              />
+              <Button
+                label={PERIOD_TEXT.start}
+                disabled={busy}
+                onPress={() => void run(rows, (lines) => setUpBudget(client, budget.id, lines), () => reload())}
+              />
+            </View>
+          ) : null}
+        </Step>
+      </View>
+    );
+  }
+
+  // --- A month: left to spend, its categories and its plan (S6.5 AC2–AC4, S6.2) ---------------
+  const { budget, periods } = home;
+  const shown = chosen ?? { id: home.currentId, lines: home.lines, spent: home.spent };
+  const period = periods.find((p) => p.id === shown.id) ?? periods[0];
+  const rows = planRows(home.categories, shown.lines);
+  // Edit plan offers the live categories only; a deleted one keeps its old line until S6.3's rules.
+  const liveIds = new Set(home.categories.filter((c) => !c.deleted).map((c) => c.id));
+  const liveRows = rows.filter((r) => liveIds.has(r.categoryId));
+  const older = stepPeriod(periods, shown.id, -1);
+  const newer = stepPeriod(periods, shown.id, 1);
+  const planned = planTotal(shown.lines);
+  const spent = totalSpent(shown.spent);
+  const left = leftToSpend(planned, spent);
+  const money = (amount: number) => formatMoney(amount, budget.currency);
+  const days = period ? daysToGo(period, todayIn(home.timeZone)) : null;
+  const month = period ? periodLabel(period.startDate) : '';
+  const monthName = period ? monthOnly(period.startDate) : '';
+  const ofLine =
+    days === null
+      ? HOME_TEXT.ofMonth(money(planned), monthName)
+      : `${HOME_TEXT.ofThisMonth(money(planned))} · ${days === 0 ? HOME_TEXT.lastDay : HOME_TEXT.daysToGo(days)}`;
+  const spending = categoryRows(home.categories, shown.lines, shown.spent);
+
+  async function choose(id: string | null) {
+    if (!id || busy) return;
+    setBusy(true);
+    setMessage(null);
+    const [lines, used] = await Promise.all([loadPlan(client, id), loadSpending(client, id)]);
+    if (lines && used) setChosen({ id, lines, spent: used });
+    else setMessage({ ok: false, text: HOME_TEXT.loadFailed });
+    setPicking(false);
+    setEditing(false);
+    setBusy(false);
+  }
+
+  return (
+    <View style={{ gap: 16 }}>
+      <HeaderBlock>
+        <View style={{ ...ROW, justifyContent: 'space-between' }}>
+          <Arrow glyph="‹" label={PERIOD_TEXT.previous} disabled={!older || busy} onPress={() => void choose(older)} />
+          <Chip
+            label={month}
+            accessibilityLabel={`${PERIOD_TEXT.choosePeriod}, ${month}`}
+            onPress={() => setPicking((open) => !open)}
+          />
+          <Arrow glyph="›" label={PERIOD_TEXT.next} disabled={!newer || busy} onPress={() => void choose(newer)} />
+        </View>
+        <Text variant="small" tone="soft">
+          {HOME_TEXT.leftToSpend}
+        </Text>
+        <Text variant="hero" tone="onDark" level={1}>
+          {left.over ? HOME_TEXT.over(money(left.amount)) : money(left.amount)}
+        </Text>
+        <Text variant="small" tone="soft">
+          {ofLine}
+        </Text>
+        <Bar share={usedShare(planned, spent)} track="mid" fill="accent" />
+      </HeaderBlock>
+      {budgetPicker}
+      {picking ? (
+        <View style={{ gap: 8 }}>
+          {periods.map((p) => (
+            <Button
+              key={p.id}
+              label={periodLabel(p.startDate)}
+              variant={p.id === shown.id ? 'primary' : 'secondary'}
+              onPress={() => void choose(p.id)}
+            />
+          ))}
+        </View>
+      ) : null}
+      {banner}
+      <RequestCard />
+      {editing ? (
+        <View style={{ gap: 12 }}>
+          <Text variant="section" level={2}>
+            {PERIOD_TEXT.plan}
+          </Text>
+          <PlanFields
+            rows={liveRows}
+            currency={budget.currency}
+            typed={typed}
+            errorFor={fieldError?.id ?? null}
+            error={fieldError?.text ?? null}
+            onChange={onType}
+          />
+          <View style={ROW}>
+            <Button
+              label={PERIOD_TEXT.save}
+              disabled={busy}
+              onPress={() =>
+                void run(
+                  liveRows,
+                  (lines) => savePlan(client, shown.id, lines),
+                  async () => {
+                    const lines = await loadPlan(client, shown.id);
+                    if (lines) setChosen({ ...shown, lines });
+                    setEditing(false);
+                  },
+                )
+              }
+            />
+            <Button label={PERIOD_TEXT.cancel} variant="secondary" onPress={() => setEditing(false)} />
+          </View>
+        </View>
+      ) : (
+        <Card>
+          <Text variant="section" level={2}>
+            {HOME_TEXT.categories}
+          </Text>
+          {spending.length === 0 ? (
+            <Text tone="mid">{PERIOD_TEXT.noPlan}</Text>
+          ) : (
+            spending.map((row) => (
+              <View key={row.key} style={{ gap: 6 }}>
+                <View style={{ ...ROW, justifyContent: 'space-between' }}>
+                  <Text>{row.name}</Text>
+                  <Text tone={row.spent > row.planned ? 'warn' : 'ink'}>{HOME_TEXT.spentOf(money(row.spent), money(row.planned))}</Text>
+                </View>
+                <Bar share={usedShare(row.planned, row.spent)} track="track" fill={row.spent > row.planned ? 'warn' : 'accent'} />
+              </View>
+            ))
+          )}
+        </Card>
+      )}
+      {budget.canEdit && !editing ? (
+        <Button
+          label={PERIOD_TEXT.editPlan}
+          variant="secondary"
+          disabled={busy}
+          onPress={() => {
+            startTyping(liveRows);
+            setEditing(true);
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/** "December" from a period's first day. */
+function monthOnly(startDate: string): string {
+  const date = new Date(`${startDate}T12:00:00`);
+  return Number.isNaN(date.getTime()) ? startDate : date.toLocaleDateString(undefined, { month: 'long' });
+}
+
+function BudgetPicker({
+  budgets,
+  shownId,
+  open,
+  onToggle,
+  onPick,
+}: {
+  budgets: readonly Budget[];
+  shownId: string;
+  open: boolean;
+  onToggle: () => void;
+  onPick: (id: string) => void;
+}) {
+  if (budgets.length < 2) return null;
+  const shown = budgets.find((b) => b.id === shownId);
+  const label = shown ? budgetLabel(shown) : HOME_TEXT.chooseBudget;
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ alignItems: 'flex-start' }}>
+        <Chip label={label} accessibilityLabel={`${HOME_TEXT.chooseBudget}, ${label}`} onPress={onToggle} light />
+      </View>
+      {open
+        ? budgets.map((b) => (
+            <Button
+              key={b.id}
+              label={budgetLabel(b)}
+              variant={b.id === shownId ? 'primary' : 'secondary'}
+              onPress={() => onPick(b.id)}
+            />
+          ))
+        : null}
+    </View>
+  );
+}
+
+function Chip({
+  label,
+  accessibilityLabel,
+  onPress,
+  light = false,
+}: {
+  label: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+  light?: boolean;
+}) {
+  const colors = useThemeColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={{
+        minHeight: 44,
+        flexShrink: 1,
+        justifyContent: 'center',
+        paddingHorizontal: 14,
+        borderRadius: 22,
+        borderWidth: 1,
+        borderColor: light ? colors.line : colors.mid,
+        backgroundColor: light ? colors.card : 'transparent',
+      }}
+    >
+      <Text variant="label" tone={light ? 'ink' : 'onDark'} align="center">
+        {`${label} ⌄`}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** A thin one-colour bar: share is from 0 to 1. */
+function Bar({ share, track, fill }: { share: number; track: ColorToken; fill: ColorToken }) {
+  const colors = useThemeColors();
+  return (
+    <View style={{ height: 6, borderRadius: 3, backgroundColor: colors[track], overflow: 'hidden' }}>
+      <View style={{ width: `${Math.round(share * 100)}%`, height: 6, borderRadius: 3, backgroundColor: colors[fill] }} />
+    </View>
+  );
+}
+
+function Step({ number, title, state, children }: { number: number; title: string; state: string; children: ReactNode }) {
+  return (
+    <Card>
+      <View style={{ ...ROW, justifyContent: 'space-between' }}>
+        <Text variant="lead" tone={state === 'waiting' ? 'mid' : 'ink'}>{`${number}. ${title}`}</Text>
+        {state === 'done' ? <Text tone="mid">{PERIOD_TEXT.done}</Text> : null}
+      </View>
+      {state === 'done' || state === 'waiting' ? null : children}
+    </Card>
+  );
+}
+
+function Arrow({ glyph, label, disabled, onPress }: { glyph: string; label: string; disabled: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}
+    >
+      <Text variant="title" tone="onDark">
+        {glyph}
+      </Text>
+    </Pressable>
+  );
+}

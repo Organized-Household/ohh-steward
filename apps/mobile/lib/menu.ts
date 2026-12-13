@@ -3,8 +3,12 @@
 // convenience only: the database rules (S2.4, S2.5) refuse what a role may not do.
 // A row with no href is a screen from a later story: shown as "Coming soon", not pressable.
 // When that story lands it gives its row an href here.
+import { ACCOUNTS_PATH } from './accounts';
 import { ADD_SPENDING_PATH } from './add-spending';
+import { TRANSACTIONS_PATH } from './entries';
+import { GOALS_PATH } from './goals';
 import type { Me, PersonRole } from './me';
+import { PEOPLE_PATH } from './people';
 
 export interface MenuRowDef {
   label: string;
@@ -26,17 +30,19 @@ export const MENU_GROUPS: readonly MenuGroupDef[] = [
     title: 'Money',
     rows: [
       { label: 'My budget', href: '/home', roles: EVERYONE }, // S6.2, S7.1
+      { label: 'Accounts', href: ACCOUNTS_PATH, roles: EVERYONE }, // S6.7 (DIP-S6.7 B-1)
       { label: 'Household totals', href: null, roles: PARENTS }, // S6.6
       { label: 'Requests to approve', href: null, roles: PARENTS }, // S7.5
       { label: 'Add spending', href: ADD_SPENDING_PATH, roles: EVERYONE }, // S6.3
+      { label: 'Transactions', href: TRANSACTIONS_PATH, roles: EVERYONE }, // S6.4 (DIP-S6.4 D-5)
       { label: 'Ask to buy', href: null, roles: CHILDREN }, // S7.4
-      { label: 'Savings goals', href: null, roles: EVERYONE }, // S6.8
+      { label: 'Savings goals', href: GOALS_PATH, roles: EVERYONE }, // S6.8 (DIP-S6.8 D-5)
     ],
   },
   {
     title: 'Household',
     rows: [
-      { label: 'People and privacy', href: null, roles: PARENTS }, // S5.x
+      { label: 'People and privacy', href: PEOPLE_PATH, roles: PARENTS }, // S5.2 (DIP-S5.2 B-3)
       { label: 'Categories', href: '/categories', roles: PARENTS }, // S5.4
       { label: 'Allowance and limits', href: null, roles: PARENTS }, // S7.2, S7.3
       { label: 'History', href: null, roles: PARENTS }, // S11.2

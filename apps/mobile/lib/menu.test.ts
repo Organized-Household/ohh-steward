@@ -39,7 +39,7 @@ function labels(me: Me | null) {
 describe('menuFor', () => {
   it('gives a parent both groups in the mockup order', () => {
     const expected = [
-      { title: 'Money', rows: ['My budget', 'Household totals', 'Requests to approve', 'Add spending', 'Savings goals'] },
+      { title: 'Money', rows: ['My budget', 'Accounts', 'Household totals', 'Requests to approve', 'Add spending', 'Transactions', 'Savings goals'] },
       { title: 'Household', rows: ['People and privacy', 'Categories', 'Allowance and limits', 'History'] },
     ];
     expect(shape(owner)).toEqual(expected);
@@ -47,12 +47,12 @@ describe('menuFor', () => {
   });
 
   it('gives an other adult Money only, with no parent-only row', () => {
-    expect(shape(otherAdult)).toEqual([{ title: 'Money', rows: ['My budget', 'Add spending', 'Savings goals'] }]);
+    expect(shape(otherAdult)).toEqual([{ title: 'Money', rows: ['My budget', 'Accounts', 'Add spending', 'Transactions', 'Savings goals'] }]);
     for (const label of PARENT_ONLY) expect(labels(otherAdult)).not.toContain(label);
   });
 
   it('gives a child Money only, with Ask to buy and no parent-only row', () => {
-    expect(shape(child)).toEqual([{ title: 'Money', rows: ['My budget', 'Add spending', 'Ask to buy', 'Savings goals'] }]);
+    expect(shape(child)).toEqual([{ title: 'Money', rows: ['My budget', 'Accounts', 'Add spending', 'Transactions', 'Ask to buy', 'Savings goals'] }]);
     for (const label of PARENT_ONLY) expect(labels(child)).not.toContain(label);
   });
 
@@ -69,6 +69,24 @@ describe('menuFor', () => {
     expect(row(otherAdult)).toBeUndefined();
   });
 
+  it('opens People and privacy at /people for parents only (DIP-S5.2 B-3)', () => {
+    const row = (me: Me) => menuFor(me).flatMap((g) => g.rows).find((r) => r.label === 'People and privacy');
+    expect(row(owner)?.href).toBe('/people');
+    expect(row(parent)?.href).toBe('/people');
+    expect(row(child)).toBeUndefined();
+    expect(row(otherAdult)).toBeUndefined();
+  });
+
+  it('opens Accounts at /accounts for everyone, right after My budget (DIP-S6.7 B-1)', () => {
+    for (const me of [owner, parent, otherAdult, child]) {
+      const money = menuFor(me).find((g) => g.title === 'Money');
+      const rows = money?.rows ?? [];
+      const at = rows.findIndex((r) => r.label === 'Accounts');
+      expect(rows[at]?.href).toBe('/accounts');
+      expect(rows[at - 1]?.label).toBe('My budget');
+    }
+  });
+
   it('gives no rows at all when nobody is known', () => {
     expect(menuFor(null)).toEqual([]);
   });
@@ -80,7 +98,7 @@ describe('menuFor', () => {
       .map((f) => `/${f.replace(/\.tsx$/, '')}`);
     const all = MENU_GROUPS.flatMap((g) => g.rows);
     const ready = all.filter((r) => r.href !== null);
-    expect(ready.map((r) => r.label)).toEqual(['My budget', 'Add spending', 'Categories']);
+    expect(ready.map((r) => r.label)).toEqual(['My budget', 'Accounts', 'Add spending', 'Transactions', 'Savings goals', 'People and privacy', 'Categories']);
     for (const row of ready) expect(routes).toContain(row.href);
     for (const row of all.filter((r) => r.href === null)) expect(row.href).toBeNull();
   });

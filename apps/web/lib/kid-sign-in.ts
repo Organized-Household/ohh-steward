@@ -36,17 +36,20 @@ export function emptyResponse(status: number): Response {
   return new Response(null, { status, headers: HEADERS });
 }
 
-/** Reads a JSON body of at most MAX_KID_BODY_BYTES; ok false for anything else. */
-export async function readSmallJson(request: Request): Promise<{ ok: true; value: unknown } | { ok: false }> {
+/** Reads a JSON body of at most maxBytes (MAX_KID_BODY_BYTES unless given); ok false for anything else. */
+export async function readSmallJson(
+  request: Request,
+  maxBytes: number = MAX_KID_BODY_BYTES,
+): Promise<{ ok: true; value: unknown } | { ok: false }> {
   const declared = Number(request.headers.get('content-length') ?? '0');
-  if (Number.isFinite(declared) && declared > MAX_KID_BODY_BYTES) return { ok: false };
+  if (Number.isFinite(declared) && declared > maxBytes) return { ok: false };
   let text: string;
   try {
     text = await request.text();
   } catch {
     return { ok: false };
   }
-  if (new TextEncoder().encode(text).length > MAX_KID_BODY_BYTES) return { ok: false };
+  if (new TextEncoder().encode(text).length > maxBytes) return { ok: false };
   try {
     return { ok: true, value: JSON.parse(text) as unknown };
   } catch {

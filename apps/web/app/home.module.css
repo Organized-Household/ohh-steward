@@ -1,0 +1,683 @@
+/* S4.1 home page (DIP-S4.1). Colours only through the theme variables, so a later colour pair changes the
+   site too. Sizes in rem, so the browser's text size setting applies. Phones: one column below 760px. */
+
+.page {
+  min-height: 100%;
+  background: var(--ohh-card);
+  color: var(--ohh-muted);
+  font-family: var(--home-font-body);
+}
+
+.wrap {
+  max-width: 75rem;
+  margin: 0 auto;
+  padding-left: 2.5rem;
+  padding-right: 2.5rem;
+  box-sizing: border-box;
+}
+
+.display {
+  font-family: var(--home-font-display);
+  font-weight: 600;
+  color: var(--ohh-ink);
+}
+
+/* Top bar */
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+  padding-top: 1.375rem;
+  padding-bottom: 1.375rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  text-decoration: none;
+}
+
+.mark {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.625rem;
+  background: var(--ohh-dark);
+  color: var(--ohh-card);
+  font-family: var(--home-font-display);
+  font-weight: 600;
+  font-size: 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.brandName {
+  font-family: var(--home-font-display);
+  font-weight: 600;
+  font-size: 1.375rem;
+  color: var(--ohh-ink);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.navLink {
+  color: var(--ohh-mid);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  text-decoration: none;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+}
+
+/* Buttons and button-like links */
+.button,
+.buttonSecondary,
+.buttonSmall {
+  min-height: 2.75rem;
+  border-radius: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.button {
+  height: 3.375rem;
+  padding: 0 1.625rem;
+  background: var(--ohh-dark);
+  color: var(--ohh-card);
+  font-size: 1.0625rem;
+}
+
+.buttonSecondary {
+  height: 3.375rem;
+  padding: 0 1.625rem;
+  background: var(--ohh-card);
+  border: 1px solid var(--ohh-muted);
+  color: var(--ohh-ink);
+  font-size: 1.0625rem;
+}
+
+.buttonSmall {
+  padding: 0 1.25rem;
+  border-radius: 0.75rem;
+  background: var(--ohh-dark);
+  color: var(--ohh-card);
+  font-size: 0.9375rem;
+}
+
+.button:focus-visible,
+.buttonSecondary:focus-visible,
+.buttonSmall:focus-visible,
+.navLink:focus-visible,
+.storeButton:focus-visible {
+  outline: 3px solid var(--ohh-mid);
+  outline-offset: 2px;
+}
+
+/* Hero */
+.heroBand {
+  background: var(--ohh-bg);
+}
+
+.hero {
+  padding-top: 4.5rem;
+  padding-bottom: 4.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 3.5rem;
+  align-items: center;
+}
+
+.pill {
+  display: inline-block;
+  padding: 0.375rem 0.75rem;
+  border-radius: 999px;
+  background: var(--ohh-tint);
+  color: var(--ohh-dark);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.heroTitle {
+  margin: 1.125rem 0 0;
+  font-size: 3.75rem;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.heroTitleQuiet {
+  color: var(--ohh-dark);
+}
+
+.lead {
+  margin: 1.25rem 0 0;
+  font-size: 1.25rem;
+  line-height: 1.5;
+  max-width: 34rem;
+}
+
+.actions {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 1.875rem;
+  flex-wrap: wrap;
+}
+
+.fineprint {
+  margin: 0.875rem 0 0;
+  font-size: 0.875rem;
+}
+
+.phones {
+  display: flex;
+  justify-content: center;
+  gap: 1.25rem;
+}
+
+.phone {
+  width: 15.625rem;
+  border-radius: 2.125rem;
+  background: var(--ohh-dark);
+  padding: 0.625rem;
+  box-sizing: border-box;
+}
+
+.phoneSmall {
+  width: 13.125rem;
+  margin-top: 4.375rem;
+  border-radius: 1.875rem;
+  background: var(--ohh-dark);
+  padding: 0.5625rem;
+  box-sizing: border-box;
+}
+
+.screen {
+  border-radius: 1.625rem;
+  background: var(--ohh-bg);
+  padding: 1.25rem 1rem 1.375rem;
+}
+
+.screenLabel {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ohh-mid);
+}
+
+.screenMoney {
+  font-family: var(--home-font-display);
+  font-weight: 600;
+  font-size: 2.125rem;
+  color: var(--ohh-ink);
+}
+
+.track {
+  height: 0.5rem;
+  border-radius: 0.25rem;
+  background: var(--ohh-hair);
+  margin-top: 0.5rem;
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  background: var(--ohh-dark);
+}
+
+.fillMid {
+  height: 100%;
+  background: var(--ohh-mid);
+}
+
+.request {
+  margin-top: 0.875rem;
+  padding: 0.625rem;
+  border-radius: 0.75rem;
+  background: var(--ohh-accent-tint);
+  color: var(--ohh-accent-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.625rem;
+  font-size: 0.8125rem;
+}
+
+.rowName {
+  color: var(--ohh-ink);
+  font-weight: 600;
+}
+
+.kidMoney {
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 0.875rem;
+  background: var(--ohh-dark);
+  color: var(--ohh-card);
+}
+
+.kidMoneyLabel {
+  font-size: 0.6875rem;
+  color: var(--ohh-soft);
+}
+
+.kidMoneyValue {
+  font-family: var(--home-font-display);
+  font-weight: 600;
+  font-size: 1.5rem;
+}
+
+.small {
+  font-size: 0.6875rem;
+  margin-top: 0.25rem;
+}
+
+/* Sections */
+.section {
+  padding-top: 5.5rem;
+  padding-bottom: 2.5rem;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 2.5rem;
+  line-height: 1.1;
+}
+
+.sectionLead {
+  margin: 0.625rem 0 0;
+  font-size: 1.125rem;
+  color: var(--ohh-mid);
+  font-weight: 600;
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-top: 2rem;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  padding: 1.625rem;
+  border-radius: 1.25rem;
+  background: var(--ohh-bg);
+  border: 1px solid var(--ohh-hair);
+}
+
+.stepNumber {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  background: var(--ohh-tint);
+  color: var(--ohh-dark);
+  font-family: var(--home-font-display);
+  font-weight: 600;
+  font-size: 1.125rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stepTitle {
+  margin: 1rem 0 0;
+  font-size: 1.375rem;
+}
+
+.body {
+  margin: 0.5rem 0 0;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+/* For kids */
+.kidsOuter {
+  padding-top: 3.5rem;
+  padding-bottom: 3.5rem;
+}
+
+.kids {
+  border-radius: 1.75rem;
+  background: var(--ohh-dark);
+  padding: 3.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 3rem;
+  align-items: center;
+}
+
+.eyebrow {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ohh-accent);
+}
+
+.kidsTitle {
+  margin: 0.625rem 0 0;
+  font-family: var(--home-font-display);
+  font-weight: 600;
+  font-size: 2.5rem;
+  line-height: 1.1;
+  color: var(--ohh-card);
+}
+
+.kidsLead {
+  margin: 0.875rem 0 0;
+  font-size: 1.125rem;
+  line-height: 1.5;
+  color: var(--ohh-soft);
+}
+
+.kidPoints {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kidPoint {
+  padding: 1rem 1.125rem;
+  border-radius: 1rem;
+  background: var(--ohh-track);
+  display: flex;
+  gap: 0.875rem;
+  align-items: flex-start;
+}
+
+.dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 0.3125rem;
+  background: var(--ohh-accent);
+  margin-top: 0.4375rem;
+  flex: none;
+}
+
+.kidPointTitle {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--ohh-card);
+}
+
+.kidPointText {
+  font-size: 0.9375rem;
+  color: var(--ohh-soft);
+  margin-top: 0.125rem;
+}
+
+/* Privacy */
+.privacy {
+  padding-top: 2rem;
+  padding-bottom: 3.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 3rem;
+  align-items: center;
+}
+
+.privacyText {
+  margin: 0.875rem 0 0;
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+.privacyList {
+  margin: 0;
+  padding: 1.625rem;
+  border-radius: 1.25rem;
+  background: var(--ohh-bg);
+  border: 1px solid var(--ohh-hair);
+}
+
+.privacyRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--ohh-hair);
+}
+
+.privacyWho {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ohh-ink);
+}
+
+.privacyWhat {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ohh-mid);
+  text-align: end;
+}
+
+/* Pricing */
+.pricingBand {
+  background: var(--ohh-bg);
+}
+
+.pricing {
+  padding-top: 5rem;
+  padding-bottom: 5rem;
+  text-align: center;
+}
+
+.plans {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 21.25rem));
+  gap: 1.25rem;
+  justify-content: center;
+  margin-top: 2.25rem;
+  text-align: start;
+}
+
+.plan,
+.planFeatured {
+  padding: 1.875rem;
+  border-radius: 1.375rem;
+  background: var(--ohh-card);
+  border: 1px solid var(--ohh-hair);
+  display: flex;
+  flex-direction: column;
+}
+
+.planFeatured {
+  border: 2px solid var(--ohh-dark);
+  position: relative;
+}
+
+.planBadge {
+  position: absolute;
+  top: -0.875rem;
+  right: 1.5rem;
+  padding: 0.3125rem 0.75rem;
+  border-radius: 999px;
+  background: var(--ohh-dark);
+  color: var(--ohh-card);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.planName {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ohh-mid);
+}
+
+.planPrice {
+  margin-top: 0.5rem;
+}
+
+.price {
+  font-family: var(--home-font-display);
+  font-weight: 600;
+  font-size: 2.75rem;
+  color: var(--ohh-ink);
+}
+
+.per {
+  font-size: 1rem;
+}
+
+.planYearly {
+  margin: 0.25rem 0 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ohh-ink);
+}
+
+.planWho {
+  margin: 0.625rem 0 1.375rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  flex: 1;
+}
+
+.storeIntro {
+  margin: 1.75rem 0 0;
+  font-size: 0.9375rem;
+}
+
+.stores {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+}
+
+.storeButton {
+  min-height: 3.125rem;
+  padding: 0 1.25rem;
+  border-radius: 0.75rem;
+  background: var(--ohh-dark);
+  color: var(--ohh-card);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: start;
+  text-decoration: none;
+}
+
+.storeSoon {
+  min-height: 3.125rem;
+  padding: 0 1.25rem;
+  border-radius: 0.75rem;
+  background: var(--ohh-card);
+  border: 1px dashed var(--ohh-muted);
+  color: var(--ohh-ink);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: start;
+}
+
+.storeSmall {
+  font-size: 0.6875rem;
+}
+
+.storeButton .storeSmall {
+  color: var(--ohh-soft);
+}
+
+.storeName {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+/* Footer */
+.footer {
+  padding-top: 2.25rem;
+  padding-bottom: 3rem;
+  display: flex;
+  gap: 1.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 0.875rem;
+}
+
+.footerBrand {
+  font-family: var(--home-font-display);
+  font-weight: 600;
+  color: var(--ohh-ink);
+}
+
+@media (max-width: 760px) {
+  .wrap {
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+  }
+
+  .nav {
+    gap: 0.75rem;
+  }
+
+  .navLink {
+    display: none;
+  }
+
+  .hero,
+  .kids,
+  .privacy {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+  }
+
+  .hero {
+    padding-top: 2.5rem;
+    padding-bottom: 3rem;
+  }
+
+  .heroTitle {
+    font-size: 2.5rem;
+  }
+
+  .lead {
+    font-size: 1.125rem;
+  }
+
+  .phoneSmall {
+    display: none;
+  }
+
+  .section {
+    padding-top: 3.5rem;
+  }
+
+  .sectionTitle,
+  .kidsTitle {
+    font-size: 2rem;
+  }
+
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kids {
+    padding: 2rem 1.25rem;
+  }
+
+  .pricing {
+    padding-top: 3.5rem;
+    padding-bottom: 3.5rem;
+  }
+
+  .plans {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+  }
+}

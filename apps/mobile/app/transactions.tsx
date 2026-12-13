@@ -1,0 +1,297 @@
+import { sizes } from '@ohh/shared';
+import { Banner, Button, Card, Screen, Text, useThemeColors } from '@ohh/shared/ui';
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { Pressable, View } from 'react-native';
+import { Chip } from '../components/Chip';
+import { SafeTop } from '../components/SafeTop';
+import { TopRow } from '../components/TopRow';
+import { addSpendingHref, editEntryHref, readBudgetParam } from '../lib/add-spending';
+import {
+  accountChips,
+  amountLabel,
+  asListClient,
+  categoryLabel,
+  filterByAccount,
+  groupByDay,
+  LIST_TEXT,
+  loadList,
+  monthLabel,
+  monthName,
+  moveLabel,
+  splitDeleted,
+  stepMonth,
+  tagsFor,
+  type ListEntry,
+  type ListState,
+} from '../lib/entries';
+import { budgetLabel } from '../lib/home';
+import { useAuth } from '../lib/session';
+import { asEntryClient, setEntryDeleted } from '../lib/transactions';
+
+// Transactions (S6.4; DIP-S6.4 B-1 to B-4, D-1 to D-7). One budget, one calendar month, all accounts
+// or one, with who added and who changed each entry. A tap opens the entry on the Add spending
+// screen (read-only when the person can only view; Delete lives there). Deleted entries of the month
+// sit at the end with Restore, only for someone who can edit the budget. Savings goal moves (S6.8)
+// are listed but not opened, deleted or restored here.
+const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
+
+type OkState = Extract<ListState, { status: 'ok' }>;
+
+export default function Transactions() {
+  const { config, client: supabase, state } = useAuth();
+  const client = useMemo(() => (supabase ? asListClient(supabase) : null), [supabase]);
+  const entryClient = useMemo(() => (supabase ? asEntryClient(supabase) : null), [supabase]);
+  const router = useRouter();
+  const params = useLocalSearchParams<{ budget?: string | string[] }>();
+  const [budgetId, setBudgetId] = useState<string | null>(readBudgetParam(params.budget));
+  const [month, setMonth] = useState<string | null>(null);
+  const [accountId, setAccountId] = useState<string | null>(null);
+  const [list, setList] = useState<ListState | null>(null);
+  const [pickingBudget, setPickingBudget] = useState(false);
+  const [restoring, setRestoring] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!client) return;
+    setList(await loadList(client, { budgetId, month }));
+  }, [client, budgetId, month]);
+
+  // Read again each time the screen comes into view, so an edit or delete shows here.
+  useFocusEffect(
+    useCallback(() => {
+      if (state.status !== 'signed-in') return;
+      void load();
+    }, [load, state.status]),
+  );
+
+  if (!config.ok || !client) return <Redirect href="/" />;
+  if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
+  if (state.status === 'loading' || list === null) return <Screen state="loading" />;
+
+  if (list.status !== 'ok') {
+    return (
+      <SafeTop>
+        <Screen>
+          <TopRow title={LIST_TEXT.title} fallback="/home" />
+          {list.status === 'no-budget' ? <Text tone="mid">{LIST_TEXT.noBudget}</Text> : null}
+          {list.status === 'error' ? (
+            <>
+              <Banner tone="error" title={LIST_TEXT.loadFailed} />
+              <Button label={LIST_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+            </>
+          ) : null}
+        </Screen>
+      </SafeTop>
+    );
+  }
+
+  const ok = list;
+  const canEdit = ok.budget.canEdit && ok.budget.archivedAt === null;
+  const chosenAccount = ok.accounts.some((a) => a.id === accountId) ? accountId : null;
+  const { live, deleted } = splitDeleted(filterByAccount(ok.entries, chosenAccount), canEdit);
+  const days = groupByDay(live, ok.today);
+  const showAccount = chosenAccount === null && ok.accounts.length > 1;
+
+  function pickBudget(id: string) {
+    setPickingBudget(false);
+    setAccountId(null);
+    setMessage(null);
+    setBudgetId(id);
+  }
+
+  function step(months: number) {
+    setMessage(null);
+    setMonth(stepMonth(ok.month, months, ok.currentMonth));
+  }
+
+  async function restore(entry: ListEntry) {
+    if (!entryClient || restoring) return;
+    setRestoring(entry.id);
+    setMessage(null);
+    const result = await setEntryDeleted(entryClient, entry.id, false);
+    setRestoring(null);
+    if (!result.ok) setMessage(result.message);
+    await load();
+  }
+
+  return (
+    <SafeTop>
+      <Screen>
+        <TopRow title={LIST_TEXT.title} fallback="/home" />
+
+        <View style={{ gap: 8, alignItems: 'flex-start' }}>
+          {ok.budgets.length > 1 ? (
+            <Chip
+              label={`${budgetLabel(ok.budget)} ⌄`}
+              accessibilityLabel={`${LIST_TEXT.chooseBudget}, ${budgetLabel(ok.budget)}`}
+              selected={false}
+              onPress={() => setPickingBudget((open) => !open)}
+            />
+          ) : (
+            <Text tone="mid">{budgetLabel(ok.budget)}</Text>
+          )}
+          {pickingBudget
+            ? ok.budgets.map((b) => (
+                <Chip key={b.id} label={budgetLabel(b)} selected={b.id === ok.budget.id} onPress={() => pickBudget(b.id)} />
+              ))
+            : null}
+        </View>
+
+        <MonthStepper state={ok} onStep={step} />
+
+        {ok.accounts.length > 1 ? (
+          <View style={ROW}>
+            <Chip label={LIST_TEXT.allAccounts} selected={chosenAccount === null} onPress={() => setAccountId(null)} />
+            {accountChips(ok.accounts).map((a) => (
+              <Chip key={a.id} label={a.label} selected={chosenAccount === a.id} onPress={() => setAccountId(a.id)} />
+            ))}
+          </View>
+        ) : null}
+
+        {message ? <Banner tone="error" title={message} /> : null}
+
+        {days.length === 0 ? (
+          <View style={{ gap: 8 }}>
+            <Text tone="mid">{LIST_TEXT.empty(monthName(ok.month))}</Text>
+            {canEdit ? (
+              <Button label={LIST_TEXT.addSpending} variant="secondary" onPress={() => router.push(addSpendingHref(ok.budget.id))} />
+            ) : null}
+          </View>
+        ) : (
+          days.map((day) => (
+            <View key={day.day} style={{ gap: 8 }}>
+              <Text variant="section">{day.label}</Text>
+              {day.entries.map((entry) => (
+                <EntryRow
+                  key={entry.id}
+                  entry={entry}
+                  state={ok}
+                  showAccount={showAccount}
+                  onPress={entry.isMove ? undefined : () => router.push(editEntryHref(entry.id))}
+                />
+              ))}
+            </View>
+          ))
+        )}
+        {ok.capped ? <Text tone="mid">{LIST_TEXT.capped}</Text> : null}
+
+        {deleted.length > 0 ? (
+          <View style={{ gap: 8 }}>
+            <Text variant="section">{LIST_TEXT.deletedTitle}</Text>
+            {deleted.map((entry) => (
+              <EntryRow
+                key={entry.id}
+                entry={entry}
+                state={ok}
+                showAccount={showAccount}
+                action={
+                  entry.isMove ? undefined : (
+                  <Button
+                    label={restoring === entry.id ? LIST_TEXT.restoring : LIST_TEXT.restore}
+                    variant="secondary"
+                    disabled={restoring !== null}
+                    onPress={() => void restore(entry)}
+                  />
+                  )
+                }
+              />
+            ))}
+          </View>
+        ) : null}
+      </Screen>
+    </SafeTop>
+  );
+}
+
+function MonthStepper({ state, onStep }: { state: OkState; onStep: (months: number) => void }) {
+  const colors = useThemeColors();
+  const atCurrent = state.month >= state.currentMonth;
+  const arrow = (months: number, label: string, disabled: boolean) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={() => onStep(months)}
+      style={{ width: sizes.minTouch, height: sizes.minTouch, alignItems: 'center', justifyContent: 'center' }}
+    >
+      {months < 0 ? (
+        <ChevronLeft size={22} color={colors.ink} />
+      ) : (
+        <ChevronRight size={22} color={disabled ? colors.line : colors.ink} />
+      )}
+    </Pressable>
+  );
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {arrow(-1, LIST_TEXT.earlier, false)}
+      <View style={{ flex: 1 }}>
+        <Text variant="title" level={2} align="center">
+          {monthLabel(state.month)}
+        </Text>
+      </View>
+      {arrow(1, LIST_TEXT.later, atCurrent)}
+    </View>
+  );
+}
+
+function EntryRow({
+  entry,
+  state,
+  showAccount,
+  onPress,
+  action,
+}: {
+  entry: ListEntry;
+  state: OkState;
+  showAccount: boolean;
+  onPress?: () => void;
+  action?: ReactNode;
+}) {
+  const account = showAccount ? state.accounts.find((a) => a.id === entry.accountId) : undefined;
+  // A savings goal move (S6.8 D-4) names its account or goal and can't be opened or deleted here.
+  const details = entry.isMove
+    ? moveLabel(entry, state.accounts, state.goals)
+    : [categoryLabel(entry, state.categories), account?.name].filter(Boolean).join(' · ');
+  const isDeleted = entry.deletedAt !== null;
+  const body = (
+    <Card>
+      <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text tone={isDeleted ? 'mid' : 'ink'}>{entry.description}</Text>
+          <Text variant="small" tone="mid">
+            {details}
+          </Text>
+          {tagsFor(entry, state.people).map((tag) => (
+            <Text key={tag} variant="small" tone="mid">
+              {tag}
+            </Text>
+          ))}
+        </View>
+        <View style={{ alignItems: 'flex-end', gap: 2 }}>
+          <Text variant="label" tone={isDeleted ? 'mid' : 'ink'}>
+            {amountLabel(entry, state.budget.currency)}
+          </Text>
+          {entry.notApproved && !isDeleted ? (
+            <Text variant="small" tone="warn">
+              {LIST_TEXT.notApproved}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+      {action ? <View style={{ marginTop: 8 }}>{action}</View> : null}
+    </Card>
+  );
+  if (!onPress) return body;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${entry.description}, ${amountLabel(entry, state.budget.currency)}`}
+      onPress={onPress}
+    >
+      {body}
+    </Pressable>
+  );
+}
