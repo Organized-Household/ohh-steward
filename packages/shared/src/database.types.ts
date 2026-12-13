@@ -451,7 +451,12 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "kid_sign_in_begin":
+            "ensure_period":
+{ Args: { "p_budget_id": string }; Returns: {
+              "end_date": string,"id": string,"start_date": string
+            }[]
+                           },
+"kid_sign_in_begin":
 { Args: { "p_login_code": string,"p_username": string }; Returns: {
               "allowed": boolean,"email": string,"paused_until": string,"person_id": string
             }[]
@@ -480,11 +485,19 @@ isOneToOne: false
 "record_pin_reset":
 { Args: { "p_actor": string,"p_person_id": string }; Returns: undefined
                            },
+"save_plan":
+{ Args: { "p_lines": Json,"p_period_id": string }; Returns: undefined
+                           },
 "set_household_nickname":
 { Args: { "p_nickname": string }; Returns: string
                            },
 "set_my_idle_timeout":
 { Args: { "p_minutes": number }; Returns: number
+                           },
+"set_up_budget":
+{ Args: { "p_budget_id": string,"p_lines": Json }; Returns: {
+              "end_date": string,"id": string,"start_date": string
+            }[]
                            }
           }
           Enums: {

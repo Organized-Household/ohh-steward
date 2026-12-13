@@ -279,7 +279,8 @@ function toEntry(value: unknown): Entry | null {
 
 const RECORD_COLUMNS = 'id, household_id, budget_id, kind, name, currency, opening_balance, is_main_spending, archived_at, deleted_at';
 
-async function loadBudgets(client: AccountsClient): Promise<Budget[] | null> {
+/** The budgets my_budgets() returns for the caller; null when the answer can't be read. Also used by S6.5. */
+export async function loadBudgets(client: Pick<AccountsClient, 'rpc'>): Promise<Budget[] | null> {
   const { data, error } = await client.rpc('my_budgets');
   if (error || !Array.isArray(data)) return null;
   const budgets: Budget[] = [];
