@@ -2,7 +2,8 @@ name: CI
 
 on:
   pull_request:
-    branches: [dev, main]
+    # stories/family-testing: the holding branch for the family-testing stories (owner, Dec 13)
+    branches: [dev, main, stories/family-testing]
 
 permissions:
   contents: read
