@@ -8,6 +8,8 @@ export interface TextProps {
   tone?: ColorToken;
   /** Marks a heading: h1 to h3 on the web, the header role on the phone. */
   level?: 1 | 2 | 3;
+  /** Text alignment; start (left) unless set. */
+  align?: 'start' | 'center';
   children: ReactNode;
 }
 

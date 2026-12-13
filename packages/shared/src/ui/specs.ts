@@ -106,7 +106,7 @@ export const MENU_ICON_COLOR: ColorToken = 'onDark';
  * Every password and PIN field has a show/hide eye at its right side (owner rule, Dec 13, 2026;
  * DESIGN_DIRECTION "Password and PIN fields"). The eye is drawn in `mid` on the card background.
  */
-export const PASSWORD_TOGGLE_ICON_COLOR: ColorToken = 'mid';
+export const PASSWORD_TOGGLE_ICON_COLOR: ColorToken = 'muted';
 
 /** The eye button's own accessible name: "Show password" / "Hide password", or "… PIN" for a PIN field. */
 export function passwordToggleLabel(fieldLabel: string, shown: boolean): string {

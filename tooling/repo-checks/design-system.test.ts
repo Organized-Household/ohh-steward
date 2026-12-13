@@ -90,3 +90,18 @@ describe('packaging and fonts (S1.4)', () => {
     for (const file of files) expect(read(file), file).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
   });
 });
+
+describe('screen tops (DIP-UX1)', () => {
+  it('shows no expo-router header on any phone screen (D-1)', () => {
+    const layout = read('apps/mobile/app/_layout.tsx');
+    expect(layout).toMatch(/<Stack screenOptions=\{\{ headerShown: false \}\}>/);
+    for (const file of sourceFiles('apps/mobile/app')) {
+      expect(read(file), file).not.toMatch(/headerShown: true|headerTitle|options=\{\{ title:/);
+    }
+  });
+
+  it('uses Lucide\'s Eye and EyeOff for the password eye on both platforms (D-3)', () => {
+    expect(read('packages/shared/src/ui/components.native.tsx')).toMatch(/import \{ Eye, EyeOff \} from 'lucide-react-native';/);
+    expect(read('packages/shared/src/ui/password-toggle.web.tsx')).toMatch(/import \{ Eye, EyeOff \} from 'lucide-react';/);
+  });
+});

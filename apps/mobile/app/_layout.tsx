@@ -18,25 +18,22 @@ export default function RootLayout() {
   });
   if (!fontsLoaded && !fontError) return null;
 
-  // DIP-S6.1 D-7: Home and Menu draw their own top rows (mockups); Settings and Add spending get
-  // a plain title instead of the file name. Other screens keep their headers for now.
-  // The Menu is a side panel over the screen behind it; menu.tsx draws its own slide and dimming.
+  // DIP-UX1 D-1: no screen shows expo-router's header (owner: "the sign-in at the top, that should
+  // go away"). Each screen draws its own top: Home its family banner, Menu its panel, the others a
+  // Back button and title (D-5). The Menu is a side panel over the screen behind it; menu.tsx draws
+  // its own slide and dimming.
   return (
     <ThemeProvider pair={DEFAULT_COLOR_PAIR}>
       <AuthProvider>
-        <Stack>
-          <Stack.Screen name="home" options={{ headerShown: false }} />
+        <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen
             name="menu"
             options={{
-              headerShown: false,
               presentation: 'transparentModal',
               animation: 'none',
               contentStyle: { backgroundColor: 'transparent' },
             }}
           />
-          <Stack.Screen name="settings" options={{ title: 'Settings' }} />
-          <Stack.Screen name="add-spending" options={{ title: 'Add spending' }} />
         </Stack>
       </AuthProvider>
     </ThemeProvider>

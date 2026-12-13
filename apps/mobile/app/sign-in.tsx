@@ -1,10 +1,11 @@
 import { KID_MESSAGES, kidSignInMessage, kidSignInUrl } from '@ohh/shared';
-import { Button, Banner, HeaderBlock, Input, Screen, Text } from '@ohh/shared/ui';
+import { Button, Banner, Input, Screen, Text } from '@ohh/shared/ui';
 import { Link, Redirect } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { View } from 'react-native';
 import { EnvironmentLabel } from '../components/EnvironmentLabel';
-import { APP_NAME } from '../lib/app-name';
-import { designSampleEnabled } from '../lib/design-sample';
+import { PoweredByBlock } from '../components/PoweredByBlock';
+import { SafeTop } from '../components/SafeTop';
 import { signInWithEmail } from '../lib/auth-actions';
 import { readHouseholdCode, rememberHouseholdCode, signInWithUsername, type PhoneKidSignInResult } from '../lib/kid-sign-in';
 import { useAuth } from '../lib/session';
@@ -28,6 +29,8 @@ function phoneMessage(result: PhoneKidSignInResult): string | null {
   }
 }
 
+// DIP-UX1 D-2: the FlockPulse layout. Environment label (non-production only), "Powered by:" and
+// the wordmark, the fields, Sign in, "Forgot password?", then the switch to the other sign-in.
 export default function SignIn() {
   const { config, client, state } = useAuth();
   const [mode, setMode] = useState<Mode>('email');
@@ -93,23 +96,22 @@ export default function SignIn() {
   }
 
   return (
+    <SafeTop>
     <Screen>
       <EnvironmentLabel label={config.label} />
-      <HeaderBlock>
-        <Text variant="hero" tone="onDark" level={1}>
-          {APP_NAME}
-        </Text>
-      </HeaderBlock>
+      <PoweredByBlock />
       {mode === 'email' ? (
         <>
           <Input id="sign-in-email" label="Email" type="email" value={email} onChangeText={setEmail} />
           <Input id="sign-in-password" label="Password" type="password" value={password} onChangeText={setPassword} />
           {message ? <Banner tone="error" title={message} /> : null}
           <Button label={busy ? 'Signing in…' : 'Sign in'} onPress={onEmailSignIn} disabled={busy} />
+          <View style={{ alignItems: 'center' }}>
+            <Link href="/forgot-password" style={{ paddingVertical: 12 }}>
+              <Text tone="mid">Forgot password?</Text>
+            </Link>
+          </View>
           <Button label="Sign in with a username instead" variant="secondary" onPress={() => switchMode('username')} />
-          <Link href="/forgot-password">
-            <Text>Forgot password?</Text>
-          </Link>
         </>
       ) : (
         <>
@@ -144,11 +146,7 @@ export default function SignIn() {
           <Button label="Sign in with email instead" variant="secondary" onPress={() => switchMode('email')} />
         </>
       )}
-      {designSampleEnabled() ? (
-        <Link href="/design">
-          <Text>Design sample</Text>
-        </Link>
-      ) : null}
     </Screen>
+    </SafeTop>
   );
 }
