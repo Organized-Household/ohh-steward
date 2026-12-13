@@ -233,18 +233,6 @@ begin
   return v_spent;
 end $$;
 
--- Rows of the view an anonymous caller gets.
-create function pg_temp.anon_rows() returns bigint
-language plpgsql as $$
-declare
-  v_count bigint;
-begin
-  set local role anon;
-  select count(*) into v_count from public.period_spending;
-  reset role;
-  return v_count;
-end $$;
-
 create function pg_temp.rows_as(p_person text, p_budget uuid) returns bigint
 language sql as $$
   select pg_temp.count_as(p_person, format('select count(*) from public.period_spending where budget_id = %L', p_budget))
@@ -317,7 +305,7 @@ select is(pg_temp.rows_as('Pat', pg_temp.budget_of('Pat')), 1::bigint, 'Pat stil
 select is(pg_temp.rows_as('Pat', pg_temp.budget_of('Ada')), 0::bigint,
   'AC3: a parent gets no row for an other adult''s budget');
 select is(pg_temp.rows_as('Ada', pg_temp.budget_of('Ada')), 1::bigint, 'an other adult sees their own');
-select is(pg_temp.anon_rows(), 0::bigint, 'AC3: anon gets no row');
+select ok(not has_table_privilege('anon', 'public.period_spending', 'select'), 'AC3: anon can''t read it at all');
 
 -- 3. Archived budgets (reviewer note) -----------------------------------------------------
 update public.budgets set archived_at = now() where id = pg_temp.budget_of('Ada');

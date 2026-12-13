@@ -23,7 +23,6 @@ join public.transactions t
 group by p.id, p.budget_id, t.category_id;
 comment on view public.period_spending is 'Expenses per period and category (null category = none), deleted transactions and archived budgets left out. Runs with the caller''s rights.';
 
--- Same grant pattern as balance_record_totals (20261212070500): select only; anon gets no row
--- because every read policy is for authenticated.
+-- Select only, and only for signed-in people (review of PR 39): anon has no grant at all.
 revoke all on table public.period_spending from anon, authenticated;
-grant select on table public.period_spending to anon, authenticated;
+grant select on table public.period_spending to authenticated;
