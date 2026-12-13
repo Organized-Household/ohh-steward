@@ -91,16 +91,20 @@ export const inputSpec = {
   error: textSpec('small', 'warn'),
 } as const;
 
-/** The round menu button on the dark header. Icon bars are drawn in `onDark`. */
+/**
+ * The menu button: a three-line menu icon with no circle or outline (owner, Dec 13, 2026; DIP-UX3
+ * D-1). It keeps a 44 by 44 touch target. The icon is drawn in `ink` on the page colour.
+ */
 export const menuButtonSpec: BoxSpec = {
   minHeight: sizes.minTouch,
   minWidth: sizes.minTouch,
-  radius: sizes.minTouch / 2,
-  border: 'line',
-  borderWidth: 1,
 };
 
-export const MENU_ICON_COLOR: ColorToken = 'onDark';
+export const MENU_ICON_COLOR: ColorToken = 'ink';
+
+/** The menu icon's size and line weight (Lucide's Menu icon). */
+export const MENU_ICON_SIZE = 24;
+export const MENU_ICON_STROKE = 2;
 
 /**
  * Every password and PIN field has a show/hide eye at its right side (owner rule, Dec 13, 2026;

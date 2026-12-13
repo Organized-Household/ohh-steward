@@ -1,10 +1,13 @@
 // Web entry point (DOM). No hooks and no event wiring of its own, so it renders in server components too;
 // the password field's show/hide eye is the one client component (password-toggle.web.tsx).
+import { Menu } from 'lucide-react';
 import { createElement } from 'react';
 import { sizes, space } from '../tokens';
 import {
   LOADING_TEXT,
   MENU_ICON_COLOR,
+  MENU_ICON_SIZE,
+  MENU_ICON_STROKE,
   badgeSpecs,
   bannerSpecs,
   buttonSpecs,
@@ -118,9 +121,6 @@ export function Input({
 }
 
 export function MenuButton({ label = MENU_LABEL, onPress }: MenuButtonProps) {
-  const bar = (width: number) => (
-    <span aria-hidden="true" style={{ display: 'block', width: rem(width), borderTop: `2px solid ${cssColors[MENU_ICON_COLOR]}` }} />
-  );
   return (
     <button
       type="button"
@@ -129,17 +129,15 @@ export function MenuButton({ label = MENU_LABEL, onPress }: MenuButtonProps) {
       style={{
         ...webBox(menuButtonSpec),
         background: 'transparent',
+        border: 'none',
+        padding: 0,
         cursor: 'pointer',
         display: 'inline-flex',
-        flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: rem(4),
       }}
     >
-      {bar(16)}
-      {bar(16)}
-      {bar(10)}
+      <Menu aria-hidden="true" size={MENU_ICON_SIZE} strokeWidth={MENU_ICON_STROKE} color={cssColors[MENU_ICON_COLOR]} />
     </button>
   );
 }

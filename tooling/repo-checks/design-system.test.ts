@@ -105,3 +105,48 @@ describe('screen tops (DIP-UX1)', () => {
     expect(read('packages/shared/src/ui/password-toggle.web.tsx')).toMatch(/import \{ Eye, EyeOff \} from 'lucide-react';/);
   });
 });
+
+// DIP-UX3 (owner, Dec 13): the environment label is at the footer only, drawn once by the root
+// layout in the normal layout (never over a screen); the banner's emblem is the Steward logo file;
+// the change needs no new build (app.json names no image).
+describe('menu, footer and emblem (DIP-UX3)', () => {
+  const layout = read('apps/mobile/app/_layout.tsx');
+  const footer = read('apps/mobile/components/EnvironmentFooter.tsx');
+  const banner = read('apps/mobile/components/FamilyBanner.tsx');
+
+  it('shows the environment label at the top of no screen', () => {
+    const screens = [...sourceFiles('apps/mobile/app'), ...sourceFiles('apps/mobile/components')].filter(
+      (file) => !file.endsWith('EnvironmentFooter.tsx') && !file.endsWith('_layout.tsx'),
+    );
+    for (const file of screens) {
+      const source = read(file);
+      expect(source, file).not.toMatch(/EnvironmentLabel|EnvironmentFooter|config\.label/);
+    }
+  });
+
+  it('draws the footer once, in the root layout, under the screens', () => {
+    expect(layout.match(/<EnvironmentFooter\b/g)).toHaveLength(1);
+    expect(layout.indexOf('</SafeAreaInsetsContext.Provider>')).toBeLessThan(layout.indexOf('<EnvironmentFooter'));
+    expect(layout).toMatch(/footerLayout\(config\.label, insets\)/);
+  });
+
+  it('never lays the footer over a screen', () => {
+    expect(footer).not.toMatch(/position:\s*'absolute'|absoluteFill/);
+  });
+
+  it('uses the Steward logo file as the emblem, with no letter', () => {
+    expect(banner).toMatch(/from '\.\.\/assets\/steward-logo\.png'/);
+    expect(existsSync(path.join(repoRoot, 'apps/mobile/assets/steward-logo.png'))).toBe(true);
+    expect(banner).not.toMatch(/emblemLetter/);
+  });
+
+  it('puts the menu button below the banner row', () => {
+    const hairline = banner.indexOf('borderBottomWidth');
+    expect(hairline).toBeGreaterThan(-1);
+    expect(banner.indexOf('<MenuButton')).toBeGreaterThan(banner.indexOf('Powered by Steward'));
+  });
+
+  it('names no image in app.json, so the change ships as an update', () => {
+    expect(read('apps/mobile/app.json')).not.toMatch(/\.png|steward-logo/);
+  });
+});

@@ -5,7 +5,6 @@ import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddSpendingButton } from '../components/AddSpendingButton';
-import { EnvironmentLabel } from '../components/EnvironmentLabel';
 import { FamilyBanner } from '../components/FamilyBanner';
 import { bannerContent } from '../lib/banner';
 import { loadHouseholdAlias, type AliasResult } from '../lib/household';
@@ -46,7 +45,6 @@ export default function Home() {
     <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: colors.bg }}>
       <FamilyBanner content={bannerContent(alias)} onMenu={() => router.push('/menu')} />
       <Screen>
-        <EnvironmentLabel label={config.label} />
         <Text>{email && !isHiddenChildEmail(email) ? `Signed in as ${email}` : "You're signed in."}</Text>
       </Screen>
       {/* S6.2 passes the budget being looked at. */}

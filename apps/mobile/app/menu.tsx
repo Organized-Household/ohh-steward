@@ -3,9 +3,9 @@ import { Banner, Button, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CloseButton } from '../components/CloseButton';
 import { MenuRow } from '../components/MenuRow';
+import { useDeviceInsets } from '../lib/device-insets';
 import { loadMe, type MeResult } from '../lib/me';
 import { MENU_BACKDROP_OPACITY, MENU_SLIDE_MS, MENU_TEXT, initialOf, menuFor, menuPanelWidth, roleLine } from '../lib/menu';
 import { useAuth } from '../lib/session';
@@ -19,7 +19,8 @@ export default function Menu() {
   const { config, client, state } = useAuth();
   const colors = useThemeColors();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
+  // The panel can cover the whole window, footer included, so it uses the phone's real insets.
+  const insets = useDeviceInsets();
   const [result, setResult] = useState<MeResult | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [signingOut, setSigningOut] = useState(false);

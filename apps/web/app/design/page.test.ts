@@ -37,6 +37,14 @@ describe('web components', () => {
     expect(html).toContain('min-width:2.75rem');
   });
 
+  it('shows a three-line menu icon with no circle (DIP-UX3 D-1)', () => {
+    const html = render(createElement(MenuButton));
+    const button = html.match(/<button[^>]*>/)?.[0] ?? '';
+    expect(button).not.toMatch(/border-radius/);
+    expect(button).toContain('border:none');
+    expect(html).toMatch(/<svg[^>]*lucide-menu/);
+  });
+
   it('ties the input label and error to the field', () => {
     const html = render(createElement(Input, { id: 'pin', label: 'PIN', error: 'Wrong PIN' }));
     expect(html).toContain('for="pin"');
