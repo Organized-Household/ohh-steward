@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { PLANS, PLAN_CURRENCY, formatPrice, isPlanId } from './plans';
+
+// DIP-S4.1 B-1 and OC-3: the owner's prices and limits.
+describe('plans', () => {
+  it('prices Family at $4.99 a month or $54.89 a year', () => {
+    expect(formatPrice(PLANS.family.monthlyCents)).toBe('$4.99');
+    expect(formatPrice(PLANS.family.yearlyCents)).toBe('$54.89');
+  });
+
+  it('prices Individual at $1.99 a month or $21.89 a year', () => {
+    expect(formatPrice(PLANS.individual.monthlyCents)).toBe('$1.99');
+    expect(formatPrice(PLANS.individual.yearlyCents)).toBe('$21.89');
+  });
+
+  it('charges 11 months for a year on both plans', () => {
+    for (const plan of Object.values(PLANS)) expect(plan.yearlyCents).toBe(plan.monthlyCents * 11);
+  });
+
+  it('is in US dollars', () => {
+    expect(PLAN_CURRENCY).toBe('USD');
+  });
+
+  it('gives Family 5 people and 6 budgets, and Individual 1 person and 1 budget', () => {
+    expect(PLANS.family.maxPeople).toBe(5);
+    expect(PLANS.family.maxPersonalBudgets + PLANS.family.sharedBudgets).toBe(6);
+    expect(PLANS.individual.maxPeople).toBe(1);
+    expect(PLANS.individual.maxPersonalBudgets + PLANS.individual.sharedBudgets).toBe(1);
+  });
+
+  it('knows its plan ids', () => {
+    expect(isPlanId('family')).toBe(true);
+    expect(isPlanId('individual')).toBe(true);
+    expect(isPlanId('team')).toBe(false);
+    expect(isPlanId(undefined)).toBe(false);
+  });
+});
