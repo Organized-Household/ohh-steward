@@ -120,6 +120,28 @@ export const MENU_COMPACT_HIT_SLOP = { top: 8, bottom: 8, left: 0, right: 0 } as
 
 export const MENU_ICON_COLOR: ColorToken = 'ink';
 
+/**
+ * The count on the menu button's top-right corner (S5.6; DIP-S5.6 D-3): unread notices, and pending
+ * purchase requests once S7.5 adds them. Same colours as the primary button, so the pair is already
+ * in the contrast test. It shows a state and is not a tap target.
+ */
+export const menuCountSpec: PressableSpec = {
+  box: { radius: 10, minWidth: 20, paddingHorizontal: 5, background: 'dark' },
+  text: textSpec('small', 'onDark'),
+};
+
+/** The count as the menu button shows it: nothing at 0, "9+" above 9. */
+export function menuCountText(count: number | undefined): string | null {
+  if (count === undefined || !(count > 0) || !Number.isFinite(count)) return null;
+  return count > 9 ? '9+' : String(Math.floor(count));
+}
+
+/** The menu button's spoken label with the count: "Open menu, 2 new". */
+export function menuCountLabel(label: string, count: number | undefined): string {
+  const text = menuCountText(count);
+  return text === null ? label : `${label}, ${text === '9+' ? 'more than 9' : text} new`;
+}
+
 /** The menu icon's size and line weight (Lucide's Menu icon). */
 export const MENU_ICON_SIZE = 24;
 export const MENU_ICON_STROKE = 2;
@@ -177,6 +199,7 @@ export function componentTextPairs(): [ColorToken, ColorToken][] {
   const pairs: [ColorToken, ColorToken][] = [];
   for (const spec of Object.values(buttonSpecs)) pairs.push([spec.text.tone, spec.box.background ?? 'bg']);
   for (const spec of Object.values(badgeSpecs)) pairs.push([spec.text.tone, spec.box.background ?? 'bg']);
+  pairs.push([menuCountSpec.text.tone, menuCountSpec.box.background ?? 'bg']);
   for (const spec of Object.values(bannerSpecs)) {
     pairs.push([spec.title.tone, spec.box.background ?? 'bg'], [spec.body.tone, spec.box.background ?? 'bg']);
   }
@@ -195,6 +218,7 @@ export function allBoxSpecs(): Record<string, BoxSpec> {
     inputContainer: inputSpec.container,
     inputField: inputSpec.field,
     menuButton: menuButtonSpec,
+    menuCount: menuCountSpec.box,
   };
   for (const [name, spec] of Object.entries(buttonSpecs)) boxes[`button.${name}`] = spec.box;
   for (const [name, spec] of Object.entries(badgeSpecs)) boxes[`badge.${name}`] = spec.box;
