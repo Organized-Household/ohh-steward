@@ -459,17 +459,38 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "create_child":
+            "accept_invite":
+{ Args: { "p_auth_user_id": string,"p_token_hash": string }; Returns: string
+                           },
+"cancel_invite":
+{ Args: { "p_invite_id": string }; Returns: undefined
+                           },
+"create_child":
 { Args: { "p_actor": string,"p_auth_user_id": string,"p_birth_date": string,"p_display_name": string,"p_sign_in_type": Database["public"]['Enums']["sign_in_type"],"p_username": string }; Returns: string
+                           },
+"create_invite":
+{ Args: { "p_birth_date": string,"p_display_name": string,"p_email": string,"p_role": Database["public"]['Enums']["person_role"] }; Returns: {
+              "expires_at": string,"invite_id": string,"token": string
+            }[]
                            },
 "ensure_period":
 { Args: { "p_budget_id": string }; Returns: {
               "end_date": string,"id": string,"start_date": string
             }[]
                            },
+"household_invites":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "display_name": string,"email": string,"expires_at": string,"id": string,"role": Database["public"]['Enums']["person_role"]
+            }[]
+                           },
 "household_people":
 { Args: Record<PropertyKey, never>; Returns: {
               "display_name": string,"id": string,"is_owner": boolean,"role": Database["public"]['Enums']["person_role"],"sign_in_type": Database["public"]['Enums']["sign_in_type"],"username": string
+            }[]
+                           },
+"invite_lookup":
+{ Args: { "p_token_hash": string }; Returns: {
+              "display_name": string,"email": string,"expires_at": string,"household_name": string,"invite_id": string,"inviter_name": string,"role": Database["public"]['Enums']["person_role"]
             }[]
                            },
 "kid_sign_in_begin":
@@ -509,6 +530,11 @@ isOneToOne: false
                            },
 "register_household":
 { Args: { "p_auth_user_id": string,"p_billing_period": Database["public"]['Enums']["billing_period"],"p_first_name": string,"p_last_name": string,"p_plan": Database["public"]['Enums']["plan_kind"],"p_time_zone": string }; Returns: string
+                           },
+"renew_invite_token":
+{ Args: { "p_invite_id": string }; Returns: {
+              "expires_at": string,"token": string
+            }[]
                            },
 "save_plan":
 { Args: { "p_lines": Json,"p_period_id": string }; Returns: undefined
