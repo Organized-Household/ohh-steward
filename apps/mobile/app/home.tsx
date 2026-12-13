@@ -1,5 +1,4 @@
-import { isHiddenChildEmail } from '@ohh/shared';
-import { Screen, Text, useThemeColors } from '@ohh/shared/ui';
+import { Screen, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
@@ -8,20 +7,26 @@ import { AddSpendingButton } from '../components/AddSpendingButton';
 import { FamilyBanner } from '../components/FamilyBanner';
 import { bannerContent } from '../lib/banner';
 import { loadHouseholdAlias, type AliasResult } from '../lib/household';
+import { loadMe, type Me } from '../lib/me';
 import { useAuth } from '../lib/session';
 
 // Placeholder Home (DIP-S3.1 D-7, DIP-S3.2 D-9, DIP-S3.3 D-6, DIP-S6.1 D-8): later stories fill it.
 // DIP-UX1 D-4: the family banner (menu button, emblem, the household's name, "Powered by Steward")
 // replaces the big app-name block. DIP-UX2 D-5: the banner shows the family nickname when set, else
 // the household name, and is read again each time Home comes into view, so a nickname saved in
-// Settings shows straight away. While the first read loads the line stays empty. The menu button opens the Menu; "+" opens Add spending. A child's hidden address is
-// never shown.
+// Settings shows straight away. While the first read loads the line stays empty. The menu button opens the Menu; "+" opens Add spending.
+// DIP-UX4: the signed-in line with the email is gone (owner, Dec 13); the banner shows the person's initials circle
+// instead, read with my_person each time Home comes into view, and the slim row under the hairline
+// shows the screen's title, "Home" (S6.2 passes the budget's name). The body stays empty until S6.2.
+const HOME_TITLE = 'Home';
+
 export default function Home() {
   const { config, client, state } = useAuth();
   const colors = useThemeColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [alias, setAlias] = useState<AliasResult | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const signedIn = state.status === 'signed-in';
 
   useFocusEffect(
@@ -30,6 +35,9 @@ export default function Home() {
       let active = true;
       void loadHouseholdAlias(client).then((result) => {
         if (active) setAlias(result);
+      });
+      void loadMe(client).then((result) => {
+        if (active) setMe(result.status === 'ok' ? result.me : null);
       });
       return () => {
         active = false;
@@ -40,13 +48,10 @@ export default function Home() {
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
   if (state.status === 'loading') return <Screen state="loading" />;
-  const email = state.session.user.email;
   return (
     <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: colors.bg }}>
-      <FamilyBanner content={bannerContent(alias)} onMenu={() => router.push('/menu')} />
-      <Screen>
-        <Text>{email && !isHiddenChildEmail(email) ? `Signed in as ${email}` : "You're signed in."}</Text>
-      </Screen>
+      <FamilyBanner content={bannerContent(alias)} me={me} title={HOME_TITLE} onMenu={() => router.push('/menu')} />
+      <Screen />
       {/* S6.2 passes the budget being looked at. */}
       <AddSpendingButton bottom={insets.bottom} />
     </View>

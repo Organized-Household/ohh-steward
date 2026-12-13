@@ -41,3 +41,17 @@ export async function loadMe(client: RpcClient): Promise<MeResult> {
     return { status: 'error' };
   }
 }
+
+/**
+ * The initials for Home's circle (DIP-UX4 AC5, D-5): the first character of the first word and of
+ * the last word, upper-cased; one word gives one character; "?" for no name. A whole emoji or an
+ * accented letter counts as one character. Outer and repeated spaces are ignored.
+ */
+export function initialsOf(name: string): string {
+  const words = name.trim().split(/\s+/).filter((word) => word !== '');
+  const firstChar = (word: string | undefined) => (word ? (Array.from(word)[0] ?? '') : '');
+  if (words.length === 0) return '?';
+  const first = firstChar(words[0]);
+  const last = words.length > 1 ? firstChar(words[words.length - 1]) : '';
+  return (first + last).toUpperCase();
+}

@@ -8,6 +8,7 @@ import {
   MENU_PANEL_SHARE,
   MENU_TEXT,
   initialOf,
+  menuBand,
   menuFor,
   menuPanelWidth,
   roleLine,
@@ -144,5 +145,33 @@ describe('menu panel size', () => {
     expect(menuPanelWidth(0)).toBe(0);
     expect(menuPanelWidth(-10)).toBe(0);
     expect(menuPanelWidth(Number.NaN)).toBe(0);
+  });
+});
+
+// DIP-UX4 D-2 (owner, Dec 13): the panel stays between the banner's hairline and the footer line.
+describe('menuBand', () => {
+  const insets = { top: 47, bottom: 34 };
+
+  it('runs from the hairline to the footer line when the Menu covers the whole window', () => {
+    expect(menuBand({ rootTop: 0, rootHeight: 844, lineY: 160, footerTop: 790, insets })).toEqual({ top: 160, bottom: 790 });
+  });
+
+  it('stops at the bottom safe-area edge with no footer (production)', () => {
+    expect(menuBand({ rootTop: 0, rootHeight: 844, lineY: 160, footerTop: null, insets })).toEqual({ top: 160, bottom: 810 });
+  });
+
+  it('turns window lines into the Menu screen\'s own when it starts lower or ends at the footer', () => {
+    // Android: the Menu screen starts 24 down and ends at the footer's top line.
+    expect(menuBand({ rootTop: 24, rootHeight: 766, lineY: 160, footerTop: 790, insets })).toEqual({ top: 136, bottom: 766 });
+  });
+
+  it('uses the top safe inset until Home has measured the hairline', () => {
+    expect(menuBand({ rootTop: 0, rootHeight: 844, lineY: null, footerTop: 790, insets })).toEqual({ top: 47, bottom: 790 });
+  });
+
+  it('is never negative, never past the screen, and bottom is never above top', () => {
+    expect(menuBand({ rootTop: 500, rootHeight: 300, lineY: 100, footerTop: 2000, insets })).toEqual({ top: 0, bottom: 300 });
+    expect(menuBand({ rootTop: 0, rootHeight: 844, lineY: 700, footerTop: 600, insets })).toEqual({ top: 700, bottom: 700 });
+    expect(menuBand({ rootTop: Number.NaN, rootHeight: Number.NaN, lineY: Number.NaN, footerTop: null, insets })).toEqual({ top: 0, bottom: 0 });
   });
 });

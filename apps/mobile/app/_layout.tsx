@@ -4,33 +4,48 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { DEFAULT_COLOR_PAIR } from '@ohh/shared';
 import { ThemeProvider, useThemeColors } from '@ohh/shared/ui';
-import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { View, type HostInstance } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EnvironmentFooter } from '../components/EnvironmentFooter';
 import { DeviceInsetsContext } from '../lib/device-insets';
 import { footerLayout } from '../lib/footer';
+import { MenuBoundsContext } from '../lib/menu-bounds';
 import { AuthProvider, useAuth } from '../lib/session';
 
 // DIP-UX3 D-3: the screens fill the space above the environment footer, and the footer sits under
 // them in the normal layout, so no screen content can be behind it. While the footer shows it takes
 // the home-bar space, so the screens get a bottom inset of 0 (footerLayout). With no label
 // (production) there is no footer and nothing changes.
+// DIP-UX4 D-2: it also keeps the two lines the Menu panel stays between: Home's banner hairline (set
+// by FamilyBanner) and the footer's top line (measured here; null with no footer).
 function WithFooter({ children }: { children: ReactNode }) {
   const { config } = useAuth();
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const layout = footerLayout(config.label, insets);
+  const [lineY, setLineY] = useState<number | null>(null);
+  const [measuredFooterTop, setFooterTop] = useState<number | null>(null);
+  const footerRef = useRef<HostInstance>(null);
+  const measureFooter = useCallback(() => {
+    footerRef.current?.measureInWindow((_x, y) => setFooterTop(Number.isFinite(y) ? y : null));
+  }, []);
+  const footerTop = layout.show ? measuredFooterTop : null;
+  const bounds = useMemo(() => ({ lineY, footerTop, setLineY }), [lineY, footerTop]);
   return (
     <DeviceInsetsContext.Provider value={insets}>
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
-        <SafeAreaInsetsContext.Provider value={layout.screenInsets}>
-          <View style={{ flex: 1 }}>{children}</View>
-        </SafeAreaInsetsContext.Provider>
-        {layout.show ? (
-          <EnvironmentFooter label={layout.label} paddingTop={layout.paddingTop} paddingBottom={layout.paddingBottom} />
-        ) : null}
-      </View>
+      <MenuBoundsContext.Provider value={bounds}>
+        <View style={{ flex: 1, backgroundColor: colors.bg }}>
+          <SafeAreaInsetsContext.Provider value={layout.screenInsets}>
+            <View style={{ flex: 1 }}>{children}</View>
+          </SafeAreaInsetsContext.Provider>
+          {layout.show ? (
+            <View ref={footerRef} collapsable={false} onLayout={measureFooter}>
+              <EnvironmentFooter label={layout.label} paddingTop={layout.paddingTop} paddingBottom={layout.paddingBottom} />
+            </View>
+          ) : null}
+        </View>
+      </MenuBoundsContext.Provider>
     </DeviceInsetsContext.Provider>
   );
 }

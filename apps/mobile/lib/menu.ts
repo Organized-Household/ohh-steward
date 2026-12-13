@@ -91,3 +91,33 @@ export function menuPanelWidth(windowWidth: number): number {
   if (!Number.isFinite(windowWidth) || windowWidth <= 0) return 0;
   return Math.round(windowWidth * MENU_PANEL_SHARE);
 }
+
+export interface MenuBandInput {
+  /** The Menu screen's own top edge, in window coordinates. */
+  rootTop: number;
+  /** The Menu screen's own height. */
+  rootHeight: number;
+  /** The bottom of the hairline under "Powered by Steward", in window coordinates; null until Home measured it. */
+  lineY: number | null;
+  /** The footer's top line, in window coordinates; null when there is no footer (production). */
+  footerTop: number | null;
+  /** The phone's real safe-area insets. */
+  insets: { top: number; bottom: number };
+}
+
+/**
+ * Where the open Menu panel sits inside the Menu screen (DIP-UX4 D-2, owner Dec 13: not above the line
+ * under "Powered by Steward", not below the footer line). Top is the hairline (the top safe inset until
+ * Home has measured it); bottom is the footer's top line, or the bottom safe-area edge with no footer.
+ * Window coordinates are turned into the Menu screen's own, so it is right whether the screen covers
+ * the whole window or only the part above the footer. Never negative; bottom is never above top.
+ */
+export function menuBand({ rootTop, rootHeight, lineY, footerTop, insets }: MenuBandInput): { top: number; bottom: number } {
+  const finite = (n: number | null): n is number => typeof n === 'number' && Number.isFinite(n);
+  const height = finite(rootHeight) && rootHeight > 0 ? rootHeight : 0;
+  const origin = finite(rootTop) ? rootTop : 0;
+  const clamp = (n: number) => Math.min(Math.max(Math.round(n), 0), height);
+  const top = clamp(finite(lineY) ? lineY - origin : Math.max(insets.top, 0));
+  const bottom = clamp(finite(footerTop) ? footerTop - origin : height - Math.max(insets.bottom, 0));
+  return { top, bottom: Math.max(bottom, top) };
+}
