@@ -92,8 +92,10 @@ describe('menuFor', () => {
   });
 
   it('marks only built screens ready, each with a route that exists', () => {
+    // DIP-UX8 D-1: the signed-in pages sit in app/(app)/; the brackets keep the folder out of the address.
     const appDir = join(__dirname, '..', 'app');
-    const routes = readdirSync(appDir)
+    const routes = [appDir, join(appDir, '(app)')]
+      .flatMap((dir) => readdirSync(dir))
       .filter((f) => f.endsWith('.tsx') && !f.startsWith('_'))
       .map((f) => `/${f.replace(/\.tsx$/, '')}`);
     const all = MENU_GROUPS.flatMap((g) => g.rows);

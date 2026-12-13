@@ -2,8 +2,8 @@ import { Banner, Button, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { AccountCard } from '../components/AccountCard';
-import { AppShell } from '../components/AppShell';
+import { AccountCard } from '../../components/AccountCard';
+import { ShellPage } from '../../components/ShellPage';
 import {
   ACCOUNT_KINDS,
   ACCOUNT_NAME_MAX,
@@ -14,9 +14,9 @@ import {
   loadAccounts,
   type AccountKind,
   type Section,
-} from '../lib/accounts';
-import { loadHouseholdId } from '../lib/categories';
-import { useAuth } from '../lib/session';
+} from '../../lib/accounts';
+import { loadHouseholdId } from '../../lib/categories';
+import { useAuth } from '../../lib/session';
 
 // Accounts (S6.7 AC1–AC3; DIP-S6.7 D-2, D-3). One section per budget the person may view, their own
 // first. Add account shows only where my_budgets() says the person may edit; the database refuses
@@ -64,14 +64,14 @@ export default function Accounts() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || sections === null) return <AppShell title={ACCOUNT_TEXT.title} back="/home" state="loading" />;
+  if (state.status === 'loading' || sections === null) return <ShellPage title={ACCOUNT_TEXT.title} back="/home" state="loading" />;
 
   if (sections === 'error') {
     return (
-      <AppShell title={ACCOUNT_TEXT.title} back="/home">
+      <ShellPage title={ACCOUNT_TEXT.title} back="/home">
         <Banner tone="error" title={ACCOUNT_TEXT.loadFailed} />
         <Button label={ACCOUNT_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
-      </AppShell>
+      </ShellPage>
     );
   }
 
@@ -109,7 +109,7 @@ export default function Accounts() {
   const open = (id: string) => router.push({ pathname: '/account', params: { id } });
 
   return (
-    <AppShell title={ACCOUNT_TEXT.title} back="/home">
+    <ShellPage title={ACCOUNT_TEXT.title} back="/home">
       {addingTo === null ? banner : null}
       {sections.map((section) => {
         const { budget } = section;
@@ -189,6 +189,6 @@ export default function Accounts() {
           </View>
         );
       })}
-    </AppShell>
+    </ShellPage>
   );
 }

@@ -2,7 +2,7 @@ import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import { Redirect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { AppShell } from '../components/AppShell';
+import { ShellPage } from '../../components/ShellPage';
 import {
   addCategories,
   CATEGORY_MESSAGES,
@@ -16,9 +16,9 @@ import {
   STARTER_CATEGORIES,
   type Category,
   type SaveResult,
-} from '../lib/categories';
-import { loadMe, type MeResult } from '../lib/me';
-import { useAuth } from '../lib/session';
+} from '../../lib/categories';
+import { loadMe, type MeResult } from '../../lib/me';
+import { useAuth } from '../../lib/session';
 
 // Categories (S5.4 AC1–AC4; DIP-S5.4 D-4, D-5). One list for the household, used by every budget.
 // Parents add, rename and delete (delete only hides the category; past spending keeps its label).
@@ -67,7 +67,7 @@ export default function Categories() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || list === null || me === null) return <AppShell title={CATEGORY_TEXT.title} back="/home" state="loading" />;
+  if (state.status === 'loading' || list === null || me === null) return <ShellPage title={CATEGORY_TEXT.title} back="/home" state="loading" />;
 
   const isParent = me.status === 'ok' && me.me.role === 'parent';
   const live = list === 'error' ? [] : list;
@@ -124,16 +124,16 @@ export default function Categories() {
 
   if (list === 'error') {
     return (
-      <AppShell title={CATEGORY_TEXT.title} back="/home">
+      <ShellPage title={CATEGORY_TEXT.title} back="/home">
         <Banner tone="error" title={CATEGORY_TEXT.loadFailed} />
         <Button label={CATEGORY_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
-      </AppShell>
+      </ShellPage>
     );
   }
 
   if (showSuggestion(isParent, live, dismissed)) {
     return (
-      <AppShell title={CATEGORY_TEXT.title} back="/home">
+      <ShellPage title={CATEGORY_TEXT.title} back="/home">
         <Text variant="section" level={2}>
           {CATEGORY_TEXT.suggestedTitle}
         </Text>
@@ -166,12 +166,12 @@ export default function Categories() {
             setMessage(null);
           }}
         />
-      </AppShell>
+      </ShellPage>
     );
   }
 
   return (
-    <AppShell title={CATEGORY_TEXT.title} back="/home">
+    <ShellPage title={CATEGORY_TEXT.title} back="/home">
       {isParent ? (
         <>
           <Input
@@ -259,6 +259,6 @@ export default function Categories() {
           })}
         </Card>
       ) : null}
-    </AppShell>
+    </ShellPage>
   );
 }

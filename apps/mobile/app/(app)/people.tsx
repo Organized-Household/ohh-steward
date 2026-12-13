@@ -3,12 +3,12 @@ import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { AppShell } from '../components/AppShell';
-import { InviteActions } from '../components/InviteActions';
-import { loadHouseholdAlias, type HouseholdTableClient } from '../lib/household';
-import type { RpcClient } from '../lib/idle-settings';
-import { cancelInvite, INVITE_ADULT_SCREEN_PATH, INVITE_TEXT, invitedLine, loadInvites, placesUsed, type OpenInvite } from '../lib/invites';
-import { loadMe, type PersonRole } from '../lib/me';
+import { ShellPage } from '../../components/ShellPage';
+import { InviteActions } from '../../components/InviteActions';
+import { loadHouseholdAlias, type HouseholdTableClient } from '../../lib/household';
+import type { RpcClient } from '../../lib/idle-settings';
+import { cancelInvite, INVITE_ADULT_SCREEN_PATH, INVITE_TEXT, invitedLine, loadInvites, placesUsed, type OpenInvite } from '../../lib/invites';
+import { loadMe, type PersonRole } from '../../lib/me';
 import {
   ADD_CHILD_SCREEN_PATH,
   canAddChild,
@@ -22,8 +22,8 @@ import {
   type PeopleClient,
   type PeopleState,
   type PersonRow,
-} from '../lib/people';
-import { useAuth } from '../lib/session';
+} from '../../lib/people';
+import { useAuth } from '../../lib/session';
 
 // People (S5.2; DIP-S5.2 B-3, B-6, R-3; S5.1 DIP-S5.1 B-1, B-8). Everyone active in the household
 // with their role, open invites (each holds a place), the plan's places, "Add a child" and "Invite an
@@ -76,14 +76,14 @@ export default function People() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || list === null || viewerRole === 'loading') return <AppShell title={PEOPLE_TEXT.title} back="/home" state="loading" />;
+  if (state.status === 'loading' || list === null || viewerRole === 'loading') return <ShellPage title={PEOPLE_TEXT.title} back="/home" state="loading" />;
 
   if (list.status !== 'ok') {
     return (
-      <AppShell title={PEOPLE_TEXT.title} back="/home">
+      <ShellPage title={PEOPLE_TEXT.title} back="/home">
         <Banner tone="error" title={PEOPLE_TEXT.loadFailed} />
         <Button label={PEOPLE_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
-      </AppShell>
+      </ShellPage>
     );
   }
 
@@ -127,7 +127,7 @@ export default function People() {
   const placeFree = canAddChild(viewerRole, used, ok.maxPlaces);
 
   return (
-    <AppShell title={PEOPLE_TEXT.title} back="/home">
+    <ShellPage title={PEOPLE_TEXT.title} back="/home">
       <Text tone="mid">{placesLine(used, ok.maxPlaces)}</Text>
       {message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null}
       <Card>
@@ -204,6 +204,6 @@ export default function People() {
       ) : (
         <Text tone="mid">{PEOPLE_TEXT.parentsOnly}</Text>
       )}
-    </AppShell>
+    </ShellPage>
   );
 }

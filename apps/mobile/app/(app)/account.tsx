@@ -2,7 +2,7 @@ import { Badge, Banner, Button, Card, Text } from '@ohh/shared/ui';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { AppShell } from '../components/AppShell';
+import { ShellPage } from '../../components/ShellPage';
 import {
   ACCOUNT_TEXT,
   asAccountsClient,
@@ -12,9 +12,9 @@ import {
   loadAccount,
   setArchived,
   type AccountDetail,
-} from '../lib/accounts';
-import { formatMoney, formatSigned } from '../lib/money';
-import { useAuth } from '../lib/session';
+} from '../../lib/accounts';
+import { formatMoney, formatSigned } from '../../lib/money';
+import { useAuth } from '../../lib/session';
 
 // One account (S6.7 AC1, AC2; DIP-S6.7 D-4; pattern: Goal history): current and opening balance,
 // the latest entries, and Archive or Restore where the person may edit. Archive asks in place first.
@@ -51,11 +51,11 @@ export default function AccountScreen() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || detail === null) return <AppShell title={ACCOUNT_TEXT.title} back="/accounts" state="loading" />;
+  if (state.status === 'loading' || detail === null) return <ShellPage title={ACCOUNT_TEXT.title} back="/accounts" state="loading" />;
 
   if (detail.status !== 'ok') {
     return (
-      <AppShell title={ACCOUNT_TEXT.title} back="/accounts">
+      <ShellPage title={ACCOUNT_TEXT.title} back="/accounts">
         {detail.status === 'unavailable' ? (
           <Text>{ACCOUNT_TEXT.unavailable}</Text>
         ) : (
@@ -64,7 +64,7 @@ export default function AccountScreen() {
             <Button label={ACCOUNT_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
           </>
         )}
-      </AppShell>
+      </ShellPage>
     );
   }
 
@@ -83,7 +83,7 @@ export default function AccountScreen() {
   }
 
   return (
-    <AppShell title={account.name} back="/accounts">
+    <ShellPage title={account.name} back="/accounts">
       <View style={ROW}>
         <Text tone="mid">{KIND_LABELS[account.kind]}</Text>
         {isSpendingMoney(account) ? <Badge label={ACCOUNT_TEXT.spendingMoney} tone="accent" /> : null}
@@ -138,6 +138,6 @@ export default function AccountScreen() {
           ))}
         </Card>
       )}
-    </AppShell>
+    </ShellPage>
   );
 }

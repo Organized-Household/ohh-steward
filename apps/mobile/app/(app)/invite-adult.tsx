@@ -3,11 +3,11 @@ import { Banner, Button, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Chip } from '../components/Chip';
-import { InviteActions } from '../components/InviteActions';
-import { AppShell } from '../components/AppShell';
-import { loadHouseholdAlias } from '../lib/household';
-import type { RpcClient } from '../lib/idle-settings';
+import { Chip } from '../../components/Chip';
+import { InviteActions } from '../../components/InviteActions';
+import { ShellPage } from '../../components/ShellPage';
+import { loadHouseholdAlias } from '../../lib/household';
+import type { RpcClient } from '../../lib/idle-settings';
 import {
   INVITE_TEXT,
   checkAdultInviteForm,
@@ -15,10 +15,10 @@ import {
   type AdultInviteForm,
   type InviteErrors,
   type MadeLink,
-} from '../lib/invites';
-import { loadMe } from '../lib/me';
-import { PEOPLE_PATH, PEOPLE_TEXT } from '../lib/people';
-import { useAuth } from '../lib/session';
+} from '../../lib/invites';
+import { loadMe } from '../../lib/me';
+import { PEOPLE_PATH, PEOPLE_TEXT } from '../../lib/people';
+import { useAuth } from '../../lib/session';
 
 // Invite an adult (S5.1 AC1, AC3, AC4; DIP-S5.1 B-5, D-3). Name, email and role, then a check of the
 // email before the invite is made, then Send invite email or Share link. Parents only; the database
@@ -53,13 +53,13 @@ export default function InviteAdult() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || me === null) return <AppShell title={INVITE_TEXT.title} back={PEOPLE_PATH} state="loading" />;
+  if (state.status === 'loading' || me === null) return <ShellPage title={INVITE_TEXT.title} back={PEOPLE_PATH} state="loading" />;
 
   if (!me.isParent) {
     return (
-      <AppShell title={INVITE_TEXT.title} back={PEOPLE_PATH}>
+      <ShellPage title={INVITE_TEXT.title} back={PEOPLE_PATH}>
         <Text>{PEOPLE_TEXT.parentsOnly}</Text>
-      </AppShell>
+      </ShellPage>
     );
   }
 
@@ -99,7 +99,7 @@ export default function InviteAdult() {
 
   if (made) {
     return (
-      <AppShell title={INVITE_TEXT.title} back={PEOPLE_PATH}>
+      <ShellPage title={INVITE_TEXT.title} back={PEOPLE_PATH}>
         <Text variant="section" level={2}>
           {INVITE_TEXT.ready(made.displayName)}
         </Text>
@@ -115,25 +115,25 @@ export default function InviteAdult() {
           householdName={householdName}
         />
         <Button label={INVITE_TEXT.done} variant="secondary" onPress={leave} />
-      </AppShell>
+      </ShellPage>
     );
   }
 
   if (step === 'check' && checked.ok) {
     return (
-      <AppShell title={INVITE_TEXT.title} back={PEOPLE_PATH}>
+      <ShellPage title={INVITE_TEXT.title} back={PEOPLE_PATH}>
         <Text variant="section" level={2}>
           {INVITE_TEXT.checkEmail(checked.input.email)}
         </Text>
         <Text tone="mid">{INVITE_TEXT.checkNote}</Text>
         <Button label={busy ? INVITE_TEXT.creating : INVITE_TEXT.create} onPress={() => void create()} disabled={busy} />
         <Button label={INVITE_TEXT.edit} variant="secondary" onPress={() => setStep('form')} disabled={busy} />
-      </AppShell>
+      </ShellPage>
     );
   }
 
   return (
-    <AppShell title={INVITE_TEXT.title} back={PEOPLE_PATH}>
+    <ShellPage title={INVITE_TEXT.title} back={PEOPLE_PATH}>
       <Input
         id="invite-name"
         label={INVITE_TEXT.nameLabel}
@@ -160,6 +160,6 @@ export default function InviteAdult() {
       <Text tone="mid">{form.role === 'parent' ? INVITE_TEXT.parentHelp : INVITE_TEXT.otherAdultHelp}</Text>
       {message && !Object.values(errors).includes(message) ? <Banner tone="error" title={message} /> : null}
       <Button label={INVITE_TEXT.next} onPress={next} />
-    </AppShell>
+    </ShellPage>
   );
 }

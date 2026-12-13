@@ -1,9 +1,29 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_SHELL, HOME_PATH, PAGES_WITHOUT_SHELL, goBack, loadShellData, openFromMenu, shellDataFor, type ShellClient, type ShellRouter } from './shell';
+import {
+  EMPTY_SHELL,
+  HOME_PATH,
+  PAGES_WITHOUT_SHELL,
+  SHELL_FOLDER,
+  TITLE_FADE_MS,
+  goBack,
+  keepGoodData,
+  loadShellData,
+  nextShownKeys,
+  openFromMenu,
+  shellDataFor,
+  shownEntry,
+  titleChange,
+  titleListeners,
+  type ShellClient,
+  type ShellData,
+  type ShellRouter,
+} from './shell';
 
 const APP_DIR = join(__dirname, '..', 'app');
+const SHELL_DIR = join(APP_DIR, SHELL_FOLDER);
+const COMPONENTS_DIR = join(__dirname, '..', 'components');
 
 function fakeRouter(canGoBack: boolean): ShellRouter & { calls: string[] } {
   const calls: string[] = [];
@@ -31,38 +51,65 @@ function fakeClient(names: unknown, person: unknown, failPerson = false): ShellC
   };
 }
 
-describe('every signed-in page sits in the app shell (DIP-UX7 D-1)', () => {
-  const pages = readdirSync(APP_DIR).filter((file) => file.endsWith('.tsx'));
-  const inShell = pages.filter((file) => !(PAGES_WITHOUT_SHELL as readonly string[]).includes(file));
+describe('every signed-in page sits in the shell, drawn once above them (DIP-UX7 D-1, DIP-UX8 D-1)', () => {
+  const pages = readdirSync(SHELL_DIR).filter((file) => file.endsWith('.tsx') && file !== '_layout.tsx');
+  const layout = readFileSync(join(SHELL_DIR, '_layout.tsx'), 'utf8');
 
-  it('finds the pages', () => {
-    expect(inShell.length).toBeGreaterThanOrEqual(14);
-    expect(inShell).toContain('home.tsx');
-    expect(inShell).toContain('accounts.tsx');
-    expect(inShell).toContain('design.tsx');
+  it('finds the pages in the shell folder', () => {
+    expect(pages.length).toBeGreaterThanOrEqual(14);
+    expect(pages).toContain('home.tsx');
+    expect(pages).toContain('accounts.tsx');
+    expect(pages).toContain('design.tsx');
   });
 
-  it.each(inShell)('%s draws AppShell and not its own top', (file) => {
-    const source = readFileSync(join(APP_DIR, file), 'utf8');
-    expect(source).toContain('<AppShell');
+  it('keeps only the pages before sign-in, the Menu and the shell folder outside it', () => {
+    const outside = readdirSync(APP_DIR).filter((name) => name !== SHELL_FOLDER);
+    expect(outside.sort()).toEqual([...PAGES_WITHOUT_SHELL].sort());
+  });
+
+  it('draws the banner once, in the shell layout, over the pages navigator', () => {
+    expect(layout.match(/<FamilyBanner\b/g)).toHaveLength(1);
+    expect(layout).toMatch(/<Stack\b[^>]*screenListeners=\{listeners\}/s);
+    expect(layout.indexOf('<FamilyBanner')).toBeLessThan(layout.indexOf('<Stack'));
+    expect(layout).toContain('<ShellProvider>');
+  });
+
+  it('draws the banner nowhere else', () => {
+    const elsewhere = [
+      ...readdirSync(APP_DIR).filter((name) => name.endsWith('.tsx')).map((name) => join(APP_DIR, name)),
+      ...pages.map((name) => join(SHELL_DIR, name)),
+      ...readdirSync(COMPONENTS_DIR).filter((name) => name.endsWith('.tsx') && name !== 'FamilyBanner.tsx').map((name) => join(COMPONENTS_DIR, name)),
+    ];
+    for (const file of elsewhere) expect(readFileSync(file, 'utf8'), file).not.toMatch(/<FamilyBanner\b/);
+  });
+
+  it.each(pages)('%s renders its body in ShellPage and draws no top of its own', (file) => {
+    const source = readFileSync(join(SHELL_DIR, file), 'utf8');
+    expect(source).toContain('<ShellPage');
+    expect(source).not.toMatch(/\bAppShell\b/);
     expect(source).not.toMatch(/\bSafeTop\b/);
     expect(source).not.toMatch(/\bTopRow\b/);
     expect(source).not.toMatch(/<Screen\b/);
   });
 
-  it.each(inShell)('%s shows Back on every page but My budget', (file) => {
-    const source = readFileSync(join(APP_DIR, file), 'utf8');
-    const tags = source.match(/<AppShell\b[^>]*?\/?>/gs) ?? [];
+  it.each(pages)('%s gives a title, and Back on every page but My budget', (file) => {
+    const source = readFileSync(join(SHELL_DIR, file), 'utf8');
+    const tags = source.match(/<ShellPage\b[^>]*?\/?>/gs) ?? [];
     expect(tags.length).toBeGreaterThan(0);
     for (const tag of tags) {
+      expect(tag).toMatch(/\btitle=/);
       if (file === 'home.tsx') expect(tag).not.toMatch(/\bback=/);
       else expect(tag).toMatch(/\bback=/);
     }
   });
 
+  it('gives each page its title through the shell (ShellPage calls useShellPage)', () => {
+    expect(readFileSync(join(COMPONENTS_DIR, 'ShellPage.tsx'), 'utf8')).toMatch(/useShellPage\(/);
+  });
+
   it('keeps the pages before sign-in and the Menu panel out of the shell', () => {
     for (const file of ['sign-in.tsx', 'forgot-password.tsx', 'index.tsx', 'menu.tsx']) {
-      expect(readFileSync(join(APP_DIR, file), 'utf8')).not.toContain('<AppShell');
+      expect(readFileSync(join(APP_DIR, file), 'utf8')).not.toMatch(/<ShellPage\b|<FamilyBanner\b/);
     }
   });
 });
@@ -81,17 +128,104 @@ describe('goBack', () => {
   });
 });
 
-describe('openFromMenu (DIP-UX7 D-5)', () => {
+describe('openFromMenu (DIP-UX7 D-5, DIP-UX8 D-4)', () => {
   it('returns to the Home already open for My budget', () => {
     const router = fakeRouter(true);
     openFromMenu(router, HOME_PATH);
     expect(router.calls).toEqual(['dismissTo /home']);
   });
 
-  it('opens every other row as before', () => {
+  it('opens every other row inside the shell behind the Menu, never a second shell', () => {
     const router = fakeRouter(true);
     openFromMenu(router, '/accounts');
-    expect(router.calls).toEqual(['replace /accounts']);
+    expect(router.calls).toEqual(['dismissTo /accounts']);
+    expect(router.calls.some((call) => call.startsWith('replace'))).toBe(false);
+  });
+});
+
+describe('row 2 follows the page coming into view (DIP-UX8 D-2)', () => {
+  const pages = { home: { title: 'My budget' }, accounts: { title: 'Accounts', back: '/home' } };
+
+  it('shows the page as soon as it starts to come in, and on focus', () => {
+    const shown: string[] = [];
+    const listeners = titleListeners('accounts', (key) => shown.push(key));
+    listeners.transitionStart({ data: { closing: false } });
+    listeners.focus();
+    expect(shown).toEqual(['accounts', 'accounts']);
+  });
+
+  it('does not show a page that is closing, so a swipe-back fades to the page underneath in step', () => {
+    const shown: string[] = [];
+    titleListeners('accounts', (key) => shown.push(key)).transitionStart({ data: { closing: true } });
+    titleListeners('home', (key) => shown.push(key)).transitionStart({ data: { closing: false } });
+    expect(shown).toEqual(['home']);
+  });
+
+  it('goes back to the page that stayed when a swipe-back is given up', () => {
+    const shown: string[] = [];
+    titleListeners('accounts', (key) => shown.push(key)).gestureCancel();
+    expect(shown).toEqual(['accounts']);
+  });
+
+  it("shows the page's title and Back, and My budget has no Back", () => {
+    expect(shownEntry(pages, { key: 'accounts', previous: 'home' })).toEqual({ title: 'Accounts', back: '/home' });
+    expect(shownEntry(pages, { key: 'home', previous: 'accounts' })).toEqual({ title: 'My budget' });
+  });
+
+  it('keeps the title it showed until a new page gives its own, so the row never goes blank', () => {
+    expect(shownEntry(pages, { key: 'goals', previous: 'home' })).toEqual({ title: 'My budget' });
+    expect(shownEntry({}, { key: null, previous: null })).toBeNull();
+  });
+
+  it('remembers the page it showed before when the page changes', () => {
+    const first = nextShownKeys({ key: null, previous: null }, 'home');
+    expect(first).toEqual({ key: 'home', previous: null });
+    const second = nextShownKeys(first, 'accounts');
+    expect(second).toEqual({ key: 'accounts', previous: 'home' });
+    expect(nextShownKeys(second, 'accounts')).toBe(second);
+  });
+});
+
+describe('the title fade (DIP-UX8 B-1 a)', () => {
+  it('takes 150 ms in all', () => {
+    expect(TITLE_FADE_MS).toBe(150);
+  });
+
+  it('fades when the title or Back changes, and does nothing when neither does', () => {
+    expect(titleChange({ title: 'My budget', hasBack: false }, { title: 'Accounts', hasBack: true })).toBe('fade');
+    expect(titleChange({ title: 'Accounts', hasBack: true }, { title: 'Accounts', hasBack: false })).toBe('fade');
+    expect(titleChange({ title: 'Accounts', hasBack: true }, { title: 'Accounts', hasBack: true })).toBe('none');
+  });
+
+  it('shows the very first title at once', () => {
+    expect(titleChange({ title: '', hasBack: false }, { title: 'My budget', hasBack: false })).toBe('set');
+  });
+});
+
+describe('keepGoodData (DIP-UX8 D-3)', () => {
+  const good: ShellData = { alias: { status: 'ok', alias: 'Saving Punzalans' }, me: { displayName: 'Joseph', role: 'parent', isOwner: true } };
+
+  it('takes a new good read, such as a nickname changed in Settings', () => {
+    const next: ShellData = { alias: { status: 'ok', alias: 'The Punzalans' }, me: good.me };
+    expect(keepGoodData(good, next)).toEqual(next);
+  });
+
+  it('keeps the last good name and initials when a read fails', () => {
+    expect(keepGoodData(good, { alias: { status: 'none' }, me: null })).toBe(good);
+  });
+
+  it('keeps the name when only the person read fails, and the other way round', () => {
+    const renamed: ShellData = { alias: { status: 'ok', alias: 'The Punzalans' }, me: null };
+    expect(keepGoodData(good, renamed)).toEqual({ alias: renamed.alias, me: good.me });
+    expect(keepGoodData(good, { alias: { status: 'none' }, me: good.me })).toBe(good);
+  });
+
+  it('shows what the first read found when nothing good was read before', () => {
+    expect(keepGoodData(EMPTY_SHELL, { alias: { status: 'none' }, me: null })).toEqual({ alias: { status: 'none' }, me: null });
+  });
+
+  it('still shows nothing once signed out, whatever was kept', () => {
+    expect(shellDataFor(false, keepGoodData(good, { alias: { status: 'none' }, me: null }))).toEqual(EMPTY_SHELL);
   });
 });
 

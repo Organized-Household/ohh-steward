@@ -2,10 +2,10 @@ import { Badge, Banner, Button, Card, Text } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Chip } from '../components/Chip';
-import { GoalBar } from '../components/GoalBar';
-import { AppShell } from '../components/AppShell';
-import { readBudgetParam } from '../lib/add-spending';
+import { Chip } from '../../components/Chip';
+import { GoalBar } from '../../components/GoalBar';
+import { ShellPage } from '../../components/ShellPage';
+import { readBudgetParam } from '../../lib/add-spending';
 import {
   asGoalsClient,
   GOAL_TEXT,
@@ -15,10 +15,10 @@ import {
   progress,
   type Goal,
   type GoalsState,
-} from '../lib/goals';
-import { budgetLabel } from '../lib/home';
-import { formatMoney } from '../lib/money';
-import { useAuth } from '../lib/session';
+} from '../../lib/goals';
+import { budgetLabel } from '../../lib/home';
+import { formatMoney } from '../../lib/money';
+import { useAuth } from '../../lib/session';
 
 // Savings goals (S6.8 AC1, AC3; DIP-S6.8 B-4, D-1). One budget's live goals: name, how much is saved
 // of the target, a thin bar and a "Reached" badge; not reached first, then by name. A tap opens the
@@ -47,11 +47,11 @@ export default function Goals() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || list === null) return <AppShell title={GOAL_TEXT.title} back="/home" state="loading" />;
+  if (state.status === 'loading' || list === null) return <ShellPage title={GOAL_TEXT.title} back="/home" state="loading" />;
 
   if (list.status !== 'ok') {
     return (
-      <AppShell title={GOAL_TEXT.title} back="/home">
+      <ShellPage title={GOAL_TEXT.title} back="/home">
         {list.status === 'no-budget' ? <Text tone="mid">{GOAL_TEXT.noBudget}</Text> : null}
         {list.status === 'error' ? (
           <>
@@ -59,7 +59,7 @@ export default function Goals() {
             <Button label={GOAL_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
           </>
         ) : null}
-      </AppShell>
+      </ShellPage>
     );
   }
 
@@ -71,7 +71,7 @@ export default function Goals() {
   }
 
   return (
-    <AppShell title={GOAL_TEXT.title} back="/home">
+    <ShellPage title={GOAL_TEXT.title} back="/home">
 
       <View style={{ gap: 8, alignItems: 'flex-start' }}>
         {ok.budgets.length > 1 ? (
@@ -97,7 +97,7 @@ export default function Goals() {
       ))}
 
       {ok.canEdit ? <Button label={GOAL_TEXT.newGoal} onPress={() => router.push(newGoalHref(ok.budget.id))} /> : null}
-    </AppShell>
+    </ShellPage>
   );
 }
 

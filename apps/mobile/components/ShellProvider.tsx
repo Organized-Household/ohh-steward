@@ -2,8 +2,10 @@
 // family name and initials without each page reading them (DIP-UX7 D-2). Read again whenever a page in
 // the shell comes into view, so a nickname changed in Settings shows on the next page. Signing out
 // clears it, so the next person never sees the last one's family.
+// DIP-UX8 D-3: it lives in the shell's layout (app/(app)/_layout.tsx), and a read in flight or a read
+// that fails never blanks the banner: the last good name and initials stay (keepGoodData).
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { EMPTY_SHELL, loadShellData, shellDataFor, type ShellClient, type ShellData } from '../lib/shell';
+import { EMPTY_SHELL, keepGoodData, loadShellData, shellDataFor, type ShellClient, type ShellData } from '../lib/shell';
 import { useAuth } from '../lib/session';
 
 interface ShellContextValue {
@@ -32,7 +34,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     if (!client || !signedIn) return;
     const mine = ++latest.current;
     void loadShellData(client as unknown as ShellClient).then((next) => {
-      if (mine === latest.current) setData(next);
+      if (mine === latest.current) setData((previous) => keepGoodData(previous, next));
     });
   }, [client, signedIn]);
 

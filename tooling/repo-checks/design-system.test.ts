@@ -55,7 +55,7 @@ describe('design tokens match DESIGN_DIRECTION.md (S1.4 TC-1.4-1, adapted)', () 
 describe('screen code (S1.4 AC1, AC4)', () => {
   it('finds the component and sample files', () => {
     expect(SCREEN_CODE).toContain(path.join('apps', 'web', 'app', 'design', 'page.tsx'));
-    expect(SCREEN_CODE).toContain(path.join('apps', 'mobile', 'app', 'design.tsx'));
+    expect(SCREEN_CODE).toContain(path.join('apps', 'mobile', 'app', '(app)', 'design.tsx'));
   });
 
   it.each(SCREEN_CODE)('%s has no colour literals', (file) => {
@@ -152,15 +152,16 @@ describe('menu, footer and emblem (DIP-UX3)', () => {
 });
 
 describe('menu row, menu band and initials circle (DIP-UX4)', () => {
-  const home = read('apps/mobile/app/home.tsx');
-  const shell = read('apps/mobile/components/AppShell.tsx');
+  const home = read('apps/mobile/app/(app)/home.tsx');
+  const shell = read('apps/mobile/app/(app)/_layout.tsx');
   const banner = read('apps/mobile/components/FamilyBanner.tsx');
   const menu = read('apps/mobile/app/menu.tsx');
 
   it('drops the signed-in line from Home', () => {
     expect(home).not.toMatch(/Signed in as|You're signed in|isHiddenChildEmail/);
-    // DIP-UX7: Home draws the banner through AppShell, which passes the person and the title.
-    expect(home).toMatch(/<AppShell\b/);
+    // DIP-UX8: the shell's layout draws the banner once and passes the person and the showing
+    // page's title; Home gives its title through ShellPage.
+    expect(home).toMatch(/<ShellPage\b/);
     expect(shell).toMatch(/<FamilyBanner[^>]*\bme=\{data\.me\}[^>]*\btitle=/);
   });
 
@@ -170,7 +171,8 @@ describe('menu row, menu band and initials circle (DIP-UX4)', () => {
     const button = banner.indexOf('<MenuButton');
     expect(avatar).toBeGreaterThan(banner.indexOf('Powered by Steward'));
     expect(button).toBeGreaterThan(avatar);
-    expect(banner.indexOf('{title}')).toBeGreaterThan(button);
+    // DIP-UX8: row 2 shows the title through its fade (row.title).
+    expect(banner.indexOf('{row.title}')).toBeGreaterThan(button);
     expect(hairline).toBeGreaterThan(-1);
   });
 
@@ -196,7 +198,8 @@ describe('menu panel top row (DIP-UX5)', () => {
 
 describe('slim see-through title row (DIP-UX6)', () => {
   const banner = read('apps/mobile/components/FamilyBanner.tsx');
-  const shell = read('apps/mobile/components/AppShell.tsx');
+  const page = read('apps/mobile/components/ShellPage.tsx');
+  const shell = read('apps/mobile/app/(app)/_layout.tsx');
 
   it('floats a slim row over the page, menu button left, title right', () => {
     expect(banner).toMatch(/<MenuButton compact\b/);
@@ -204,12 +207,14 @@ describe('slim see-through title row (DIP-UX6)', () => {
     expect(banner).toMatch(/minHeight: TITLE_ROW_MIN_HEIGHT/);
     expect(banner).toMatch(/position: 'absolute'/);
     expect(banner).toMatch(/textAlign: 'right'/);
-    expect(banner.indexOf('{title}')).toBeGreaterThan(banner.indexOf('<MenuButton compact'));
+    expect(banner.indexOf('{row.title}')).toBeGreaterThan(banner.indexOf('<MenuButton compact'));
   });
 
   it('gives the page the row height as top space', () => {
     expect(banner).toMatch(/children\(rowHeight\)/);
-    // DIP-UX7: every page's Screen gets it through AppShell, Home's included.
-    expect(shell).toMatch(/contentTopInset=\{topInset\}/);
+    // DIP-UX8: the shell hands row 2's height to every page, and each page's Screen leaves it as top
+    // space through ShellPage, Home's included.
+    expect(shell).toMatch(/<ShellInsetContext\.Provider value=\{topInset\}>/);
+    expect(page).toMatch(/contentTopInset=\{topInset\}/);
   });
 });

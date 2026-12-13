@@ -3,13 +3,13 @@ import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Chip } from '../components/Chip';
-import { InviteActions } from '../components/InviteActions';
-import { AppShell } from '../components/AppShell';
-import { loadHouseholdAlias, type HouseholdTableClient } from '../lib/household';
-import type { RpcClient } from '../lib/idle-settings';
-import { checkChildInviteForm, createInvite, INVITE_TEXT, type MadeLink } from '../lib/invites';
-import { loadMe } from '../lib/me';
+import { Chip } from '../../components/Chip';
+import { InviteActions } from '../../components/InviteActions';
+import { ShellPage } from '../../components/ShellPage';
+import { loadHouseholdAlias, type HouseholdTableClient } from '../../lib/household';
+import type { RpcClient } from '../../lib/idle-settings';
+import { checkChildInviteForm, createInvite, INVITE_TEXT, type MadeLink } from '../../lib/invites';
+import { loadMe } from '../../lib/me';
 import {
   ADD_CHILD_TEXT,
   addChild,
@@ -19,8 +19,8 @@ import {
   PEOPLE_TEXT,
   type FieldErrors,
   type PeopleClient,
-} from '../lib/people';
-import { useAuth } from '../lib/session';
+} from '../../lib/people';
+import { useAuth } from '../../lib/session';
 
 // Add a child (S5.2 AC1 to AC5; DIP-S5.2 B-1, B-5, D-2, D-3). Name, birth date as three number
 // fields (no date-picker module, so the runtime fingerprint stays the same), and how they sign in:
@@ -66,13 +66,13 @@ export default function AddChild() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || isParent === null) return <AppShell title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH} state="loading" />;
+  if (state.status === 'loading' || isParent === null) return <ShellPage title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH} state="loading" />;
 
   if (!isParent) {
     return (
-      <AppShell title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH}>
+      <ShellPage title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH}>
         <Text>{PEOPLE_TEXT.parentsOnly}</Text>
-      </AppShell>
+      </ShellPage>
     );
   }
 
@@ -142,7 +142,7 @@ export default function AddChild() {
 
   if (invited) {
     return (
-      <AppShell title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH}>
+      <ShellPage title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH}>
         <Text variant="section" level={2}>
           {INVITE_TEXT.ready(invited.name)}
         </Text>
@@ -158,13 +158,13 @@ export default function AddChild() {
           householdName={names.household}
         />
         <Button label={INVITE_TEXT.done} variant="secondary" onPress={() => (router.canGoBack() ? router.back() : router.replace(PEOPLE_PATH))} />
-      </AppShell>
+      </ShellPage>
     );
   }
 
   if (done) {
     return (
-      <AppShell title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH}>
+      <ShellPage title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH}>
         {done.username ? (
           <>
             <Text variant="section" level={2}>
@@ -188,12 +188,12 @@ export default function AddChild() {
           <Text>{ADD_CHILD_TEXT.addedNoAccess(done.name)}</Text>
         )}
         <Button label={ADD_CHILD_TEXT.done} onPress={() => (router.canGoBack() ? router.back() : router.replace(PEOPLE_PATH))} />
-      </AppShell>
+      </ShellPage>
     );
   }
 
   return (
-    <AppShell title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH}>
+    <ShellPage title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH}>
       <Input
         id="add-child-name"
         label={ADD_CHILD_TEXT.nameLabel}
@@ -327,6 +327,6 @@ export default function AddChild() {
       )}
       {message && !Object.values(errors).includes(message) && message !== emailError ? <Banner tone="error" title={message} /> : null}
       <Button label={busy ? ADD_CHILD_TEXT.saving : signInType === 'email' ? INVITE_TEXT.childInvite : ADD_CHILD_TEXT.save} onPress={() => void save()} disabled={busy} />
-    </AppShell>
+    </ShellPage>
   );
 }

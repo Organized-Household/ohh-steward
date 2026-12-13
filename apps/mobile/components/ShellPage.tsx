@@ -1,0 +1,50 @@
+// The body of every signed-in page (DIP-UX8 D-2). The banner, the menu row with Back and the title,
+// and the footer are drawn once by the shell (app/(app)/_layout.tsx) and stay still; this is the part
+// that slides when a page opens or closes. It gives the shell the page's title and where Back goes,
+// reads the banner again when the page comes into view (DIP-UX7 D-2), and leaves the menu row's height
+// as top space so nothing starts hidden under it (DIP-UX6). Loading, error and empty states show in it
+// too, under the same banner.
+import { Screen, type ScreenState } from '@ohh/shared/ui';
+import { useFocusEffect } from 'expo-router';
+import { createContext, useCallback, useContext, type ReactNode } from 'react';
+import { View } from 'react-native';
+import { useShell } from './ShellProvider';
+import { useShellPage } from './ShellTitle';
+
+/** Row 2's height, which the shell measures; every page leaves it as top space. */
+export const ShellInsetContext = createContext(0);
+
+export function ShellPage({
+  title,
+  back,
+  state,
+  message,
+  after,
+  children,
+}: {
+  title: string;
+  /** Where Back goes when there is no previous page. Left out on My budget only, which has no Back. */
+  back?: string;
+  state?: ScreenState;
+  message?: string;
+  /** Drawn over the page, outside its scrolling area (My budget's "+" button). */
+  after?: ReactNode;
+  children?: ReactNode;
+}) {
+  useShellPage(back === undefined ? { title } : { title, back });
+  const { refresh } = useShell();
+  useFocusEffect(
+    useCallback(() => {
+      refresh();
+    }, [refresh]),
+  );
+  const topInset = useContext(ShellInsetContext);
+  return (
+    <View style={{ flex: 1 }}>
+      <Screen state={state} message={message} contentTopInset={topInset}>
+        {children}
+      </Screen>
+      {after}
+    </View>
+  );
+}
