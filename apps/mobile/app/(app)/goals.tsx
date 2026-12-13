@@ -1,12 +1,11 @@
-import { Badge, Banner, Button, Card, Screen, Text } from '@ohh/shared/ui';
+import { Badge, Banner, Button, Card, Text } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Chip } from '../components/Chip';
-import { GoalBar } from '../components/GoalBar';
-import { SafeTop } from '../components/SafeTop';
-import { TopRow } from '../components/TopRow';
-import { readBudgetParam } from '../lib/add-spending';
+import { Chip } from '../../components/Chip';
+import { GoalBar } from '../../components/GoalBar';
+import { ShellPage } from '../../components/ShellPage';
+import { readBudgetParam } from '../../lib/add-spending';
 import {
   asGoalsClient,
   GOAL_TEXT,
@@ -16,10 +15,10 @@ import {
   progress,
   type Goal,
   type GoalsState,
-} from '../lib/goals';
-import { budgetLabel } from '../lib/home';
-import { formatMoney } from '../lib/money';
-import { useAuth } from '../lib/session';
+} from '../../lib/goals';
+import { budgetLabel } from '../../lib/home';
+import { formatMoney } from '../../lib/money';
+import { useAuth } from '../../lib/session';
 
 // Savings goals (S6.8 AC1, AC3; DIP-S6.8 B-4, D-1). One budget's live goals: name, how much is saved
 // of the target, a thin bar and a "Reached" badge; not reached first, then by name. A tap opens the
@@ -48,22 +47,19 @@ export default function Goals() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || list === null) return <Screen state="loading" />;
+  if (state.status === 'loading' || list === null) return <ShellPage title={GOAL_TEXT.title} back="/home" state="loading" />;
 
   if (list.status !== 'ok') {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={GOAL_TEXT.title} fallback="/home" />
-          {list.status === 'no-budget' ? <Text tone="mid">{GOAL_TEXT.noBudget}</Text> : null}
-          {list.status === 'error' ? (
-            <>
-              <Banner tone="error" title={GOAL_TEXT.loadFailed} />
-              <Button label={GOAL_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
-            </>
-          ) : null}
-        </Screen>
-      </SafeTop>
+      <ShellPage title={GOAL_TEXT.title} back="/home">
+        {list.status === 'no-budget' ? <Text tone="mid">{GOAL_TEXT.noBudget}</Text> : null}
+        {list.status === 'error' ? (
+          <>
+            <Banner tone="error" title={GOAL_TEXT.loadFailed} />
+            <Button label={GOAL_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+          </>
+        ) : null}
+      </ShellPage>
     );
   }
 
@@ -75,36 +71,33 @@ export default function Goals() {
   }
 
   return (
-    <SafeTop>
-      <Screen>
-        <TopRow title={GOAL_TEXT.title} fallback="/home" />
+    <ShellPage title={GOAL_TEXT.title} back="/home">
 
-        <View style={{ gap: 8, alignItems: 'flex-start' }}>
-          {ok.budgets.length > 1 ? (
-            <Chip
-              label={`${budgetLabel(ok.budget)} ⌄`}
-              accessibilityLabel={`${GOAL_TEXT.chooseBudget}, ${budgetLabel(ok.budget)}`}
-              selected={false}
-              onPress={() => setPicking((open) => !open)}
-            />
-          ) : (
-            <Text tone="mid">{budgetLabel(ok.budget)}</Text>
-          )}
-          {picking
-            ? ok.budgets.map((b) => (
-                <Chip key={b.id} label={budgetLabel(b)} selected={b.id === ok.budget.id} onPress={() => pickBudget(b.id)} />
-              ))
-            : null}
-        </View>
+      <View style={{ gap: 8, alignItems: 'flex-start' }}>
+        {ok.budgets.length > 1 ? (
+          <Chip
+            label={`${budgetLabel(ok.budget)} ⌄`}
+            accessibilityLabel={`${GOAL_TEXT.chooseBudget}, ${budgetLabel(ok.budget)}`}
+            selected={false}
+            onPress={() => setPicking((open) => !open)}
+          />
+        ) : (
+          <Text tone="mid">{budgetLabel(ok.budget)}</Text>
+        )}
+        {picking
+          ? ok.budgets.map((b) => (
+              <Chip key={b.id} label={budgetLabel(b)} selected={b.id === ok.budget.id} onPress={() => pickBudget(b.id)} />
+            ))
+          : null}
+      </View>
 
-        {ok.goals.length === 0 ? <Text tone="mid">{GOAL_TEXT.empty}</Text> : null}
-        {ok.goals.map((goal) => (
-          <GoalCard key={goal.id} goal={goal} onPress={() => router.push(goalHref(goal.id))} />
-        ))}
+      {ok.goals.length === 0 ? <Text tone="mid">{GOAL_TEXT.empty}</Text> : null}
+      {ok.goals.map((goal) => (
+        <GoalCard key={goal.id} goal={goal} onPress={() => router.push(goalHref(goal.id))} />
+      ))}
 
-        {ok.canEdit ? <Button label={GOAL_TEXT.newGoal} onPress={() => router.push(newGoalHref(ok.budget.id))} /> : null}
-      </Screen>
-    </SafeTop>
+      {ok.canEdit ? <Button label={GOAL_TEXT.newGoal} onPress={() => router.push(newGoalHref(ok.budget.id))} /> : null}
+    </ShellPage>
   );
 }
 

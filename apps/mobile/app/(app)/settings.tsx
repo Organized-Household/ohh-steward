@@ -1,15 +1,14 @@
 import { IDLE_TIMEOUT_MINUTES } from '@ohh/shared';
-import { Banner, Button, Input, Screen, Text } from '@ohh/shared/ui';
+import { Banner, Button, Input, Text } from '@ohh/shared/ui';
 import { Link, Redirect } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { SafeTop } from '../components/SafeTop';
-import { TopRow } from '../components/TopRow';
-import { settingsDeveloperLinks } from '../lib/design-sample';
-import { loadHouseholdNames, NICKNAME_MAX, type HouseholdNames } from '../lib/household';
-import { loadIdleMinutes, saveIdleMinutes } from '../lib/idle-settings';
-import { loadMe, type MeResult } from '../lib/me';
-import { canEditNickname, saveNickname } from '../lib/nickname';
-import { useAuth } from '../lib/session';
+import { ShellPage } from '../../components/ShellPage';
+import { settingsDeveloperLinks } from '../../lib/design-sample';
+import { loadHouseholdNames, NICKNAME_MAX, type HouseholdNames } from '../../lib/household';
+import { loadIdleMinutes, saveIdleMinutes } from '../../lib/idle-settings';
+import { loadMe, type MeResult } from '../../lib/me';
+import { canEditNickname, saveNickname } from '../../lib/nickname';
+import { useAuth } from '../../lib/session';
 
 // Settings (S3.3 AC3, AC4; DIP-S3.3 D-6). For now it holds the idle timeout only; later
 // stories add password, sign out and account deletion to this menu. DIP-UX1: Back and the title on
@@ -49,7 +48,7 @@ export default function Settings() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading') return <Screen state="loading" />;
+  if (state.status === 'loading') return <ShellPage title="Settings" back="/home" state="loading" />;
 
   async function save() {
     if (busy || !client) return;
@@ -76,9 +75,7 @@ export default function Settings() {
   }
 
   return (
-    <SafeTop>
-    <Screen>
-      <TopRow title="Settings" fallback="/home" />
+    <ShellPage title="Settings" back="/home">
       <Input
         id="idle-timeout"
         label={`Sign me out after this many minutes without use (${IDLE_TIMEOUT_MINUTES.min} to ${IDLE_TIMEOUT_MINUTES.max})`}
@@ -127,7 +124,6 @@ export default function Settings() {
           <Text tone="mid">{link.label}</Text>
         </Link>
       ))}
-    </Screen>
-    </SafeTop>
+    </ShellPage>
   );
 }

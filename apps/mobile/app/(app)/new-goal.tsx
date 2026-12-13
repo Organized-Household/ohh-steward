@@ -1,13 +1,12 @@
 import { sizes } from '@ohh/shared';
-import { Banner, Button, Input, Screen, Text, useThemeColors } from '@ohh/shared/ui';
+import { Banner, Button, Input, Text, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { SafeTop } from '../components/SafeTop';
-import { TopRow } from '../components/TopRow';
-import { ACCOUNT_NAME_MAX } from '../lib/accounts';
-import { readBudgetParam } from '../lib/add-spending';
+import { ShellPage } from '../../components/ShellPage';
+import { ACCOUNT_NAME_MAX } from '../../lib/accounts';
+import { readBudgetParam } from '../../lib/add-spending';
 import {
   addGoal,
   addMonths,
@@ -21,8 +20,8 @@ import {
   longDate,
   stepTargetDate,
   type NewGoalState,
-} from '../lib/goals';
-import { useAuth } from '../lib/session';
+} from '../../lib/goals';
+import { useAuth } from '../../lib/session';
 
 // New goal (S6.8 AC1; DIP-S6.8 D-2): a name, a target and an optional date. "Add a date" starts a
 // month from today; the arrows step a month at a time and never go before today. Saving adds the
@@ -53,16 +52,13 @@ export default function NewGoal() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || form === null) return <Screen state="loading" />;
+  if (state.status === 'loading' || form === null) return <ShellPage title={GOAL_TEXT.newGoal} back={GOALS_PATH} state="loading" />;
 
   if (form.status !== 'ok') {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={GOAL_TEXT.newGoal} fallback={GOALS_PATH} />
-          {form.status === 'not-allowed' ? <Text>{GOAL_TEXT.cantAdd}</Text> : <Banner tone="error" title={GOAL_TEXT.loadFailed} />}
-        </Screen>
-      </SafeTop>
+      <ShellPage title={GOAL_TEXT.newGoal} back={GOALS_PATH}>
+        {form.status === 'not-allowed' ? <Text>{GOAL_TEXT.cantAdd}</Text> : <Banner tone="error" title={GOAL_TEXT.loadFailed} />}
+      </ShellPage>
     );
   }
 
@@ -79,47 +75,44 @@ export default function NewGoal() {
   }
 
   return (
-    <SafeTop>
-      <Screen>
-        <TopRow title={GOAL_TEXT.newGoal} fallback={goalsHref(ok.budget.id)} />
-        <Input
-          id="new-goal-name"
-          label={GOAL_TEXT.nameLabel}
-          maxLength={ACCOUNT_NAME_MAX * 2}
-          value={name}
-          onChangeText={(text) => {
-            setName(text);
-            setError(null);
-          }}
-        />
-        <Input
-          id="new-goal-target"
-          label={GOAL_TEXT.targetLabel(ok.budget.currency)}
-          keyboard="decimal-pad"
-          maxLength={12}
-          value={target}
-          onChangeText={(text) => {
-            setTarget(text);
-            setError(null);
-          }}
-        />
-        <Text variant="label">{GOAL_TEXT.dateLabel}</Text>
-        {date === null ? (
-          <Button label={GOAL_TEXT.addDate} variant="secondary" onPress={() => setDate(addMonths(ok.today, 1))} />
-        ) : (
-          <View style={{ gap: 8 }}>
-            <DateStepper
-              date={date}
-              canGoEarlier={canStepEarlier(date, ok.today)}
-              onStep={(months) => setDate(stepTargetDate(date, months, ok.today))}
-            />
-            <Button label={GOAL_TEXT.removeDate} variant="secondary" onPress={() => setDate(null)} />
-          </View>
-        )}
-        {error ? <Banner tone="error" title={error} /> : null}
-        <Button label={busy ? GOAL_TEXT.saving : GOAL_TEXT.save} onPress={() => void save()} disabled={busy} />
-      </Screen>
-    </SafeTop>
+    <ShellPage title={GOAL_TEXT.newGoal} back={goalsHref(ok.budget.id)}>
+      <Input
+        id="new-goal-name"
+        label={GOAL_TEXT.nameLabel}
+        maxLength={ACCOUNT_NAME_MAX * 2}
+        value={name}
+        onChangeText={(text) => {
+          setName(text);
+          setError(null);
+        }}
+      />
+      <Input
+        id="new-goal-target"
+        label={GOAL_TEXT.targetLabel(ok.budget.currency)}
+        keyboard="decimal-pad"
+        maxLength={12}
+        value={target}
+        onChangeText={(text) => {
+          setTarget(text);
+          setError(null);
+        }}
+      />
+      <Text variant="label">{GOAL_TEXT.dateLabel}</Text>
+      {date === null ? (
+        <Button label={GOAL_TEXT.addDate} variant="secondary" onPress={() => setDate(addMonths(ok.today, 1))} />
+      ) : (
+        <View style={{ gap: 8 }}>
+          <DateStepper
+            date={date}
+            canGoEarlier={canStepEarlier(date, ok.today)}
+            onStep={(months) => setDate(stepTargetDate(date, months, ok.today))}
+          />
+          <Button label={GOAL_TEXT.removeDate} variant="secondary" onPress={() => setDate(null)} />
+        </View>
+      )}
+      {error ? <Banner tone="error" title={error} /> : null}
+      <Button label={busy ? GOAL_TEXT.saving : GOAL_TEXT.save} onPress={() => void save()} disabled={busy} />
+    </ShellPage>
   );
 }
 

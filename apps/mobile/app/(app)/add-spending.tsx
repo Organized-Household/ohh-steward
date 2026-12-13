@@ -1,17 +1,16 @@
 import { sizes } from '@ohh/shared';
-import { Banner, Button, Card, Input, Screen, Text, useThemeColors } from '@ohh/shared/ui';
+import { Banner, Button, Card, Input, Text, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Chip } from '../components/Chip';
-import { SafeTop } from '../components/SafeTop';
-import { TopRow } from '../components/TopRow';
-import { ACCOUNTS_PATH } from '../lib/accounts';
-import { readBudgetParam, readEntryParam } from '../lib/add-spending';
-import { budgetLabel } from '../lib/home';
-import { formatMoney } from '../lib/money';
-import { useAuth } from '../lib/session';
+import { Chip } from '../../components/Chip';
+import { ShellPage } from '../../components/ShellPage';
+import { ACCOUNTS_PATH } from '../../lib/accounts';
+import { readBudgetParam, readEntryParam } from '../../lib/add-spending';
+import { budgetLabel } from '../../lib/home';
+import { formatMoney } from '../../lib/money';
+import { useAuth } from '../../lib/session';
 import {
   accountsFor,
   addEntry,
@@ -32,7 +31,7 @@ import {
   type FormField,
   type FormInput,
   type FormState,
-} from '../lib/transactions';
+} from '../../lib/transactions';
 
 // Add spending, and edit one entry (S6.3; DIP-S6.3 D-1 to D-6; pattern: AddSpending). "+" opens it
 // with the budget being looked at; `?entry=<id>` opens one entry to change (B-2). Who added and who
@@ -74,26 +73,22 @@ export default function AddSpending() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || form === null) return <Screen state="loading" />;
-
   const title = entryParam ? ENTRY_TEXT.editTitle : ENTRY_TEXT.addTitle;
+  if (state.status === 'loading' || form === null) return <ShellPage title={title} back="/home" state="loading" />;
 
   if (form.status !== 'ok' || input === null) {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={title} fallback="/home" />
-          {form.status === 'unavailable' ? <Text>{ENTRY_TEXT.unavailable}</Text> : null}
-          {form.status === 'deleted' ? <Text>{ENTRY_TEXT.deleted}</Text> : null}
-          {form.status === 'no-budget' ? <Text>{ENTRY_TEXT.noBudget}</Text> : null}
-          {form.status === 'error' ? (
-            <>
-              <Banner tone="error" title={ENTRY_TEXT.loadFailed} />
-              <Button label={ENTRY_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
-            </>
-          ) : null}
-        </Screen>
-      </SafeTop>
+      <ShellPage title={title} back="/home">
+        {form.status === 'unavailable' ? <Text>{ENTRY_TEXT.unavailable}</Text> : null}
+        {form.status === 'deleted' ? <Text>{ENTRY_TEXT.deleted}</Text> : null}
+        {form.status === 'no-budget' ? <Text>{ENTRY_TEXT.noBudget}</Text> : null}
+        {form.status === 'error' ? (
+          <>
+            <Banner tone="error" title={ENTRY_TEXT.loadFailed} />
+            <Button label={ENTRY_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+          </>
+        ) : null}
+      </ShellPage>
     );
   }
 
@@ -104,13 +99,10 @@ export default function AddSpending() {
 
   if (ok.readOnly && ok.entry) {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={title} fallback="/home" />
-          <Text tone="mid">{ENTRY_TEXT.readOnly}</Text>
-          <ReadOnlyEntry state={ok} currency={budget.currency} />
-        </Screen>
-      </SafeTop>
+      <ShellPage title={title} back="/home">
+        <Text tone="mid">{ENTRY_TEXT.readOnly}</Text>
+        <ReadOnlyEntry state={ok} currency={budget.currency} />
+      </ShellPage>
     );
   }
 
@@ -175,115 +167,112 @@ export default function AddSpending() {
   const entryCategoryGone = ok.entry !== null && ok.entry.categoryId !== null && input.categoryId === null;
 
   return (
-    <SafeTop>
-      <Screen>
-        <TopRow title={title} fallback="/home" />
-        <View style={{ gap: 8, alignItems: 'flex-start' }}>
-          {ok.budgets.length > 1 && !ok.entry ? (
-            <Chip
-              label={`${budgetChipLabel(budget, input.occurredOn)} ⌄`}
-              accessibilityLabel={`${ENTRY_TEXT.chooseBudget}, ${budgetLabel(budget)}`}
-              selected={false}
-              onPress={() => setPickingBudget((open) => !open)}
-            />
-          ) : (
-            <Text tone="mid">{budgetChipLabel(budget, input.occurredOn)}</Text>
-          )}
-          {pickingBudget
-            ? ok.budgets.map((b) => (
-                <Chip key={b.id} label={budgetLabel(b)} selected={b.id === budget.id} onPress={() => pickBudget(b.id)} />
-              ))
-            : null}
-        </View>
-
-        <DirectionSwitch value={input.direction} onChange={(direction) => change({ direction })} />
-
-        {offered.length === 0 && !ok.entry ? (
-          <View style={{ gap: 8 }}>
-            <Text>{ENTRY_TEXT.noAccount}</Text>
-            <Button label={ENTRY_TEXT.openAccounts} variant="secondary" onPress={() => router.push(ACCOUNTS_PATH)} />
-          </View>
+    <ShellPage title={title} back="/home">
+      <View style={{ gap: 8, alignItems: 'flex-start' }}>
+        {ok.budgets.length > 1 && !ok.entry ? (
+          <Chip
+            label={`${budgetChipLabel(budget, input.occurredOn)} ⌄`}
+            accessibilityLabel={`${ENTRY_TEXT.chooseBudget}, ${budgetLabel(budget)}`}
+            selected={false}
+            onPress={() => setPickingBudget((open) => !open)}
+          />
         ) : (
-          <>
-            <Input
-              id="entry-amount"
-              label={ENTRY_TEXT.amount(currencySymbol(budget.currency))}
-              keyboard="decimal-pad"
-              value={input.amountText}
-              onChangeText={(amountText) => change({ amountText })}
-              error={fieldError?.field === 'amount' ? fieldError.message : undefined}
-            />
-            <Input
-              id="entry-description"
-              label={ENTRY_TEXT.whatWasIt}
-              value={input.description}
-              maxLength={DESCRIPTION_MAX}
-              onChangeText={(description) => change({ description })}
-              error={fieldError?.field === 'description' ? fieldError.message : undefined}
-            />
-
-            <Text variant="label">{ENTRY_TEXT.category}</Text>
-            {entryCategoryGone ? <Text tone="mid">{ENTRY_TEXT.categoryRemoved}</Text> : null}
-            <View style={ROW}>
-              {ok.categories.map((c) => (
-                <Chip key={c.id} label={c.name} selected={input.categoryId === c.id} onPress={() => change({ categoryId: c.id })} />
-              ))}
-              <Chip label={ENTRY_TEXT.noCategory} selected={input.categoryId === null} onPress={() => change({ categoryId: null })} />
-            </View>
-
-            <View style={{ flexDirection: 'row', gap: 12 }}>
-              <Tile
-                label={moneyIn ? ENTRY_TEXT.into : ENTRY_TEXT.paidFrom}
-                value={account?.name ?? ENTRY_TEXT.pickAccount}
-                onPress={() => setPickingAccount((open) => !open)}
-              />
-              <DateTile
-                date={input.occurredOn}
-                today={ok.today}
-                onStep={(days) => change({ occurredOn: stepDate(input.occurredOn, days, ok.today) })}
-              />
-            </View>
-            {entryAccountGone ? <Text tone="mid">{ENTRY_TEXT.accountRemoved}</Text> : null}
-            {fieldError?.field === 'account' ? <Text tone="warn">{fieldError.message}</Text> : null}
-            {pickingAccount ? (
-              <View style={ROW}>
-                {offered.map((a) => (
-                  <Chip
-                    key={a.id}
-                    label={a.name}
-                    selected={a.id === input.accountId}
-                    onPress={() => {
-                      change({ accountId: a.id });
-                      setPickingAccount(false);
-                    }}
-                  />
-                ))}
-              </View>
-            ) : null}
-
-            {message ? <Banner tone="error" title={message} /> : null}
-            <Button label={busy ? ENTRY_TEXT.saving : ENTRY_TEXT.save} disabled={busy} onPress={() => void save()} />
-            {ok.entry && !confirmingDelete ? (
-              <Button label={ENTRY_TEXT.delete} variant="secondary" disabled={busy} onPress={() => setConfirmingDelete(true)} />
-            ) : null}
-            {ok.entry && confirmingDelete ? (
-              <Card>
-                <View style={{ gap: 8 }}>
-                  <Text>{ENTRY_TEXT.confirmDelete}</Text>
-                  <Button
-                    label={busy ? ENTRY_TEXT.deleting : ENTRY_TEXT.deleteYes}
-                    variant="accent"
-                    disabled={busy}
-                    onPress={() => void remove()}
-                  />
-                  <Button label={ENTRY_TEXT.keep} variant="secondary" disabled={busy} onPress={() => setConfirmingDelete(false)} />
-                </View>
-              </Card>
-            ) : null}
-          </>
+          <Text tone="mid">{budgetChipLabel(budget, input.occurredOn)}</Text>
         )}
-      </Screen>
-    </SafeTop>
+        {pickingBudget
+          ? ok.budgets.map((b) => (
+              <Chip key={b.id} label={budgetLabel(b)} selected={b.id === budget.id} onPress={() => pickBudget(b.id)} />
+            ))
+          : null}
+      </View>
+
+      <DirectionSwitch value={input.direction} onChange={(direction) => change({ direction })} />
+
+      {offered.length === 0 && !ok.entry ? (
+        <View style={{ gap: 8 }}>
+          <Text>{ENTRY_TEXT.noAccount}</Text>
+          <Button label={ENTRY_TEXT.openAccounts} variant="secondary" onPress={() => router.push(ACCOUNTS_PATH)} />
+        </View>
+      ) : (
+        <>
+          <Input
+            id="entry-amount"
+            label={ENTRY_TEXT.amount(currencySymbol(budget.currency))}
+            keyboard="decimal-pad"
+            value={input.amountText}
+            onChangeText={(amountText) => change({ amountText })}
+            error={fieldError?.field === 'amount' ? fieldError.message : undefined}
+          />
+          <Input
+            id="entry-description"
+            label={ENTRY_TEXT.whatWasIt}
+            value={input.description}
+            maxLength={DESCRIPTION_MAX}
+            onChangeText={(description) => change({ description })}
+            error={fieldError?.field === 'description' ? fieldError.message : undefined}
+          />
+
+          <Text variant="label">{ENTRY_TEXT.category}</Text>
+          {entryCategoryGone ? <Text tone="mid">{ENTRY_TEXT.categoryRemoved}</Text> : null}
+          <View style={ROW}>
+            {ok.categories.map((c) => (
+              <Chip key={c.id} label={c.name} selected={input.categoryId === c.id} onPress={() => change({ categoryId: c.id })} />
+            ))}
+            <Chip label={ENTRY_TEXT.noCategory} selected={input.categoryId === null} onPress={() => change({ categoryId: null })} />
+          </View>
+
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <Tile
+              label={moneyIn ? ENTRY_TEXT.into : ENTRY_TEXT.paidFrom}
+              value={account?.name ?? ENTRY_TEXT.pickAccount}
+              onPress={() => setPickingAccount((open) => !open)}
+            />
+            <DateTile
+              date={input.occurredOn}
+              today={ok.today}
+              onStep={(days) => change({ occurredOn: stepDate(input.occurredOn, days, ok.today) })}
+            />
+          </View>
+          {entryAccountGone ? <Text tone="mid">{ENTRY_TEXT.accountRemoved}</Text> : null}
+          {fieldError?.field === 'account' ? <Text tone="warn">{fieldError.message}</Text> : null}
+          {pickingAccount ? (
+            <View style={ROW}>
+              {offered.map((a) => (
+                <Chip
+                  key={a.id}
+                  label={a.name}
+                  selected={a.id === input.accountId}
+                  onPress={() => {
+                    change({ accountId: a.id });
+                    setPickingAccount(false);
+                  }}
+                />
+              ))}
+            </View>
+          ) : null}
+
+          {message ? <Banner tone="error" title={message} /> : null}
+          <Button label={busy ? ENTRY_TEXT.saving : ENTRY_TEXT.save} disabled={busy} onPress={() => void save()} />
+          {ok.entry && !confirmingDelete ? (
+            <Button label={ENTRY_TEXT.delete} variant="secondary" disabled={busy} onPress={() => setConfirmingDelete(true)} />
+          ) : null}
+          {ok.entry && confirmingDelete ? (
+            <Card>
+              <View style={{ gap: 8 }}>
+                <Text>{ENTRY_TEXT.confirmDelete}</Text>
+                <Button
+                  label={busy ? ENTRY_TEXT.deleting : ENTRY_TEXT.deleteYes}
+                  variant="accent"
+                  disabled={busy}
+                  onPress={() => void remove()}
+                />
+                <Button label={ENTRY_TEXT.keep} variant="secondary" disabled={busy} onPress={() => setConfirmingDelete(false)} />
+              </View>
+            </Card>
+          ) : null}
+        </>
+      )}
+    </ShellPage>
   );
 }
 
