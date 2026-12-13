@@ -37,7 +37,7 @@ export const MENU_GROUPS: readonly MenuGroupDef[] = [
     title: 'Household',
     rows: [
       { label: 'People and privacy', href: null, roles: PARENTS }, // S5.x
-      { label: 'Categories', href: null, roles: PARENTS }, // S5.4
+      { label: 'Categories', href: '/categories', roles: PARENTS }, // S5.4
       { label: 'Allowance and limits', href: null, roles: PARENTS }, // S7.2, S7.3
       { label: 'History', href: null, roles: PARENTS }, // S11.2
     ],

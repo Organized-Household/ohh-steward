@@ -60,6 +60,14 @@ describe('menuFor', () => {
     expect(labels(otherAdult)).not.toContain('Ask to buy');
   });
 
+  it('opens Categories at /categories for parents only (DIP-S5.4 D-4)', () => {
+    const row = (me: Me) => menuFor(me).flatMap((g) => g.rows).find((r) => r.label === 'Categories');
+    expect(row(owner)?.href).toBe('/categories');
+    expect(row(parent)?.href).toBe('/categories');
+    expect(row(child)).toBeUndefined();
+    expect(row(otherAdult)).toBeUndefined();
+  });
+
   it('gives no rows at all when nobody is known', () => {
     expect(menuFor(null)).toEqual([]);
   });
@@ -71,7 +79,7 @@ describe('menuFor', () => {
       .map((f) => `/${f.replace(/\.tsx$/, '')}`);
     const all = MENU_GROUPS.flatMap((g) => g.rows);
     const ready = all.filter((r) => r.href !== null);
-    expect(ready.map((r) => r.label)).toEqual(['My budget', 'Add spending']);
+    expect(ready.map((r) => r.label)).toEqual(['My budget', 'Add spending', 'Categories']);
     for (const row of ready) expect(routes).toContain(row.href);
     for (const row of all.filter((r) => r.href === null)) expect(row.href).toBeNull();
   });
