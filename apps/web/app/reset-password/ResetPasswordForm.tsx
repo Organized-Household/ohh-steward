@@ -1,5 +1,6 @@
 'use client';
 
+import { Input } from '@ohh/shared/ui';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useRef, useState } from 'react';
 import { changePassword, openRecoveryLink } from './reset-flow';
@@ -47,14 +48,22 @@ export function ResetPasswordForm({ supabaseUrl, publishableKey }: { supabaseUrl
   if (view.step !== 'form') return <p role="status">{view.message}</p>;
   return (
     <form onSubmit={onSubmit}>
-      <label>
-        New password
-        <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-      </label>
-      <label>
-        Type it again
-        <input type="password" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
-      </label>
+      <Input
+        id="new-password"
+        label="New password"
+        type="password"
+        autoComplete="new-password"
+        value={password}
+        onChangeText={setPassword}
+      />
+      <Input
+        id="repeat-password"
+        label="Type it again"
+        type="password"
+        autoComplete="new-password"
+        value={repeat}
+        onChangeText={setRepeat}
+      />
       {message ? <p role="alert">{message}</p> : null}
       <button type="submit" disabled={busy}>
         {busy ? 'Saving…' : 'Save new password'}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COLOR_PAIR_NAMES, sizes, themeColors, typeScale, type TypeVariant } from '../tokens';
-import { PRESSABLE_BOXES, allBoxSpecs, buttonSpecs, inputSpec, textSpec } from './specs';
+import { PRESSABLE_BOXES, allBoxSpecs, buttonSpecs, inputSpec, passwordToggleLabel, textSpec } from './specs';
 import { nativeBox, nativeText } from './style-native';
 import { webBox, webText } from './style-web';
 
@@ -43,5 +43,19 @@ describe('component specs', () => {
     expect(style.fontSize).toBe('1rem');
     expect(style.color).toBe('var(--ohh-ink)');
     expect(webBox(buttonSpecs.primary.box).minHeight).toBe('3.25rem');
+  });
+});
+
+// Owner rule, Dec 13: the show/hide eye has its own label, which names a PIN when the field is one.
+describe('password toggle label', () => {
+  it('says show or hide password', () => {
+    expect(passwordToggleLabel('Password', false)).toBe('Show password');
+    expect(passwordToggleLabel('New password', true)).toBe('Hide password');
+  });
+
+  it('says PIN for a PIN field', () => {
+    expect(passwordToggleLabel('PIN', false)).toBe('Show PIN');
+    expect(passwordToggleLabel('Your PIN', true)).toBe('Hide PIN');
+    expect(passwordToggleLabel('Spinner', false)).toBe('Show password');
   });
 });

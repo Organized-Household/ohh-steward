@@ -45,6 +45,26 @@ describe('web components', () => {
     expect(html).toContain('role="alert"');
   });
 
+  it('gives a password field a show/hide button at its right side (owner rule, Dec 13)', () => {
+    const html = render(createElement(Input, { id: 'pw', label: 'Password', type: 'password', autoComplete: 'current-password' }));
+    expect(html).toMatch(/<input[^>]*id="pw"[^>]*type="password"|<input[^>]*type="password"[^>]*id="pw"/);
+    expect(html).toMatch(/autocomplete="current-password"/i);
+    expect(html).toContain('<button type="button"');
+    expect(html).toContain('aria-label="Show password"');
+    expect(html).toContain('aria-controls="pw"');
+    expect(html).toContain('for="pw"');
+  });
+
+  it('names a PIN in the toggle label', () => {
+    const html = render(createElement(Input, { id: 'pin', label: 'PIN', type: 'password', keyboard: 'number-pad' }));
+    expect(html).toContain('aria-label="Show PIN"');
+    expect(html).toMatch(/inputmode="numeric"/i);
+  });
+
+  it('gives a text field no toggle', () => {
+    expect(render(createElement(Input, { id: 'name', label: 'Name' }))).not.toContain('<button');
+  });
+
   it('marks a disabled button', () => {
     expect(render(createElement(Button, { label: 'Save', disabled: true }))).toContain('disabled=""');
   });
