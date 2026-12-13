@@ -267,7 +267,7 @@ select is(pg_temp.listed('Ava'), 'Bea B:other_adult:bea@example.invalid', 'R-2: 
 select is(pg_temp.call_as('Ava', format('select public.cancel_invite(%L)::text', pg_temp.invite_id('bea2'))), '',
           'a parent cancels the invite');
 select is(pg_temp.places('Elm'), 4, 'the cancelled invite frees its place');
-select is(pg_temp.accept('bea2', pg_temp.new_user('bea@example.invalid')), 'error:P0001:invite_closed', 'a cancelled link can''t be used');
+select is(pg_temp.accept('bea2', pg_temp.new_user('bea.cancelled@example.invalid')), 'error:P0001:invite_closed', 'a cancelled link can''t be used');
 
 -- An expired invite frees its place by itself.
 select is(pg_temp.invite('Ava', 'Cal', 'other_adult', null, 'cal@example.invalid', 'cal'), 'ok', 'Ava invites Cal');
@@ -288,7 +288,7 @@ select is((select p.display_name || ':' || p.role || ':' || p.sign_in_type || ':
           'Bea:parent:email:active', 'AC2: Bea joins Elm as a parent who signs in by email');
 select is((select count(*)::int from public.budgets b join public.people p on p.id = b.owner_person_id
            where p.auth_user_id = pg_temp.id('bea-user') and b.kind = 'personal'), 1, 'AC2: with her personal budget');
-select is(pg_temp.accept('bea3', pg_temp.new_user('bea@example.invalid')), 'error:P0001:invite_closed', 'single use: the link works once');
+select is(pg_temp.accept('bea3', pg_temp.new_user('bea.again@example.invalid')), 'error:P0001:invite_closed', 'single use: the link works once');
 select is(pg_temp.listed('Ava'), '', 'the accepted invite leaves the list');
 -- Free a place in Elm: Kit leaves.
 update public.people set status = 'removed' where id = pg_temp.id('Kit');
