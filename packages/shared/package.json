@@ -31,17 +31,32 @@
     "@types/node": "24.19.5",
     "@types/react": "19.3.3",
     "eslint": "9.39.5",
+    "lucide-react": "1.89.0",
+    "lucide-react-native": "1.89.0",
     "react": "19.3.0",
     "react-native": "0.88.2",
+    "react-native-svg": "15.16.0",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   },
   "peerDependencies": {
+    "lucide-react": "^1.89.0",
+    "lucide-react-native": "^1.89.0",
     "react": "^19.3.0",
-    "react-native": "^0.88.2"
+    "react-native": "^0.88.2",
+    "react-native-svg": "^15.16.0"
   },
   "peerDependenciesMeta": {
+    "lucide-react": {
+      "optional": true
+    },
+    "lucide-react-native": {
+      "optional": true
+    },
     "react-native": {
+      "optional": true
+    },
+    "react-native-svg": {
       "optional": true
     }
   }

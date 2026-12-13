@@ -34,9 +34,10 @@ import {
 
 const column = { display: 'flex', flexDirection: 'column' } as const;
 
-export function Text({ variant = 'body', tone, level, children }: TextProps) {
+export function Text({ variant = 'body', tone, level, align = 'start', children }: TextProps) {
   const tag = level ? `h${level}` : 'p';
-  return createElement(tag, { style: webText(textSpec(variant, tone)) }, children);
+  const style = webText(textSpec(variant, tone));
+  return createElement(tag, { style: align === 'center' ? { ...style, textAlign: 'center' } : style }, children);
 }
 
 export function Card({ children }: CardProps) {

@@ -55,6 +55,13 @@ describe('web components', () => {
     expect(html).toContain('for="pw"');
   });
 
+  it('draws the eye with Lucide, as FlockPulse does: Eye while the password is hidden (DIP-UX1 D-3)', () => {
+    const html = render(createElement(Input, { id: 'pw', label: 'Password', type: 'password' }));
+    expect(html).toMatch(/class="lucide lucide-eye"/);
+    expect(html).not.toContain('lucide-eye-off');
+    expect(html).toMatch(/<svg[^>]*width="20"[^>]*height="20"/);
+  });
+
   it('names a PIN in the toggle label', () => {
     const html = render(createElement(Input, { id: 'pin', label: 'PIN', type: 'password', keyboard: 'number-pad' }));
     expect(html).toContain('aria-label="Show PIN"');

@@ -7,3 +7,13 @@ export function showDesignSample(appEnv: string | undefined): boolean {
 export function designSampleEnabled(): boolean {
   return showDesignSample(process.env.EXPO_PUBLIC_APP_ENV);
 }
+
+// DIP-UX1 D-2: the link moved from Sign in to the bottom of Settings, still dev and preview only.
+export interface SettingsLink {
+  label: string;
+  href: '/design';
+}
+
+export function settingsDeveloperLinks(appEnv: string | undefined): SettingsLink[] {
+  return showDesignSample(appEnv) ? [{ label: 'Design sample', href: '/design' }] : [];
+}

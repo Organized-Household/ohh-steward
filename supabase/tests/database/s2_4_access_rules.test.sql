@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(121);
+select plan(123);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -291,6 +291,10 @@ select is((select count(*) from pg_proc p join pg_namespace n on n.oid = p.prona
 select is(pg_temp.split_as('owner', t, 'h1'), '1/0', 'owner sees only their own household in ' || t)
   from (values ('households')) v(t);
 select is(pg_temp.split_as('owner', 'people', 'h1'), '6/0', 'owner sees only their own household''s people');
+-- DIP-UX1 D-4: children see Home too, and its banner reads the household's name.
+select is(pg_temp.split_as('kid', 'households', 'h1'), '1/0', 'a child sees only their own household row');
+select is(pg_temp.count_as('kid', 'select count(*) from public.households where length(btrim(name)) between 1 and 60'),
+          1::bigint, 'a child reads their household''s name');
 select ok(split_part(pg_temp.split_as('owner', t, 'h1'), '/', 1)::int > 0
           and split_part(pg_temp.split_as('owner', t, 'h1'), '/', 2) = '0',
           'owner sees rows of their own household only in ' || t)

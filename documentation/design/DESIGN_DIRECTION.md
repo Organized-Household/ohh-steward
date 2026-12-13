@@ -72,7 +72,7 @@ Rules for S1.4 and later screens:
 - Never put `accent` text on `card` or `bg`; use `accentInk`.
 - Never put `muted` text on `dark`; use `soft`.
 - Add a contrast test that runs every pair's token pairs above, so the picker story inherits it.
-- Every password and PIN field has a show/hide eye at the right side of the field (owner rule, Dec 13, 2026). The shared `Input` adds it to every `type="password"` field, so later screens get it by using `Input`. The eye is drawn in `mid` on `card`, has a 44px target, and its own label: "Show password" / "Hide password", or "Show PIN" / "Hide PIN" when the field's label names a PIN. The field keeps its own label.
+- Every password and PIN field has a show/hide eye at the right side of the field (owner rule, Dec 13, 2026). The shared `Input` adds it to every `type="password"` field, so later screens get it by using `Input`. The eye is Lucide's `Eye` (password hidden) / `EyeOff` (password shown) at 20px, the icon FlockPulse uses, drawn in `muted` on `card`, with a 44px target, and its own label: "Show password" / "Hide password", or "Show PIN" / "Hide PIN" when the field's label names a PIN. The field keeps its own label.
 
 ## Not decided here
 
