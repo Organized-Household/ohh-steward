@@ -126,7 +126,7 @@ export function MenuButton({ label = MENU_LABEL, onPress }: MenuButtonProps) {
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={{ ...nativeBox(menuButtonSpec, colors), alignItems: 'center', justifyContent: 'center', gap: 4 }}
+      style={{ ...nativeBox(menuButtonSpec, colors), alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center', gap: 4 }}
     >
       {bar(16)}
       {bar(16)}

@@ -20,12 +20,21 @@ export default function RootLayout() {
 
   // DIP-S6.1 D-7: Home and Menu draw their own top rows (mockups); Settings and Add spending get
   // a plain title instead of the file name. Other screens keep their headers for now.
+  // The Menu is a side panel over the screen behind it; menu.tsx draws its own slide and dimming.
   return (
     <ThemeProvider pair={DEFAULT_COLOR_PAIR}>
       <AuthProvider>
         <Stack>
           <Stack.Screen name="home" options={{ headerShown: false }} />
-          <Stack.Screen name="menu" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
+          <Stack.Screen
+            name="menu"
+            options={{
+              headerShown: false,
+              presentation: 'transparentModal',
+              animation: 'none',
+              contentStyle: { backgroundColor: 'transparent' },
+            }}
+          />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
           <Stack.Screen name="add-spending" options={{ title: 'Add spending' }} />
         </Stack>

@@ -1,18 +1,20 @@
 import { nativeFontFamilies, space, typeScale } from '@ohh/shared';
 import { Banner, Button, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CloseButton } from '../components/CloseButton';
 import { MenuRow } from '../components/MenuRow';
 import { loadMe, type MeResult } from '../lib/me';
-import { MENU_TEXT, initialOf, menuFor, roleLine } from '../lib/menu';
+import { MENU_BACKDROP_OPACITY, MENU_SLIDE_MS, MENU_TEXT, initialOf, menuFor, menuPanelWidth, roleLine } from '../lib/menu';
 import { useAuth } from '../lib/session';
 
 // Menu (S6.1 AC1, AC3; DIP-S6.1 D-2 to D-4; EverMenu mockup). Rows come from menuFor, which
 // gives no rows unless the person's own row was read and checked (fail closed). The database
 // rules still decide what each person may see and do behind every screen.
+// The Menu is a panel 75% of the screen wide that slides in from the left over the screen
+// behind, which stays partly visible and dimmed; tapping the dimmed part closes the Menu.
 export default function Menu() {
   const { config, client, state } = useAuth();
   const colors = useThemeColors();
@@ -21,6 +23,14 @@ export default function Menu() {
   const [result, setResult] = useState<MeResult | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
+  const { width } = useWindowDimensions();
+  const panelWidth = menuPanelWidth(width);
+  const progress = useRef(new Animated.Value(0)).current;
+  const closing = useRef(false);
+
+  useEffect(() => {
+    Animated.timing(progress, { toValue: 1, duration: MENU_SLIDE_MS, useNativeDriver: true }).start();
+  }, [progress]);
 
   useEffect(() => {
     if (!client || state.status !== 'signed-in') return;
@@ -40,7 +50,14 @@ export default function Menu() {
   const me = result?.status === 'ok' ? result.me : null;
   const groups = menuFor(me);
   const open = (href: string) => router.replace(href);
-  const close = () => (router.canGoBack() ? router.back() : router.replace('/home'));
+  // Slides the panel out, then leaves the Menu. A second tap while it slides does nothing.
+  const close = () => {
+    if (closing.current) return;
+    closing.current = true;
+    Animated.timing(progress, { toValue: 0, duration: MENU_SLIDE_MS, useNativeDriver: true }).start(() =>
+      router.canGoBack() ? router.back() : router.replace('/home'),
+    );
+  };
   async function signOut() {
     if (signingOut || !client) return;
     setSigningOut(true);
@@ -55,8 +72,28 @@ export default function Menu() {
   });
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.dark }}>
-      <ScrollView
+    <View style={{ flex: 1 }}>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            backgroundColor: colors.ink,
+            opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0, MENU_BACKDROP_OPACITY] }),
+          },
+        ]}
+      />
+      <Pressable accessibilityRole="button" accessibilityLabel={MENU_TEXT.close} onPress={close} style={StyleSheet.absoluteFill} />
+      <Animated.View
+        accessibilityViewIsModal
+        style={{
+          width: panelWidth,
+          height: '100%',
+          backgroundColor: colors.dark,
+          transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-panelWidth, 0] }) }],
+        }}
+      >
+        <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
           paddingTop: insets.top + 14,
@@ -178,7 +215,8 @@ export default function Menu() {
             <Text style={body(400, 15, 22, colors.soft)}>{MENU_TEXT.settings}</Text>
           </Pressable>
         </View>
-      </ScrollView>
+        </ScrollView>
+      </Animated.View>
     </View>
   );
 }
