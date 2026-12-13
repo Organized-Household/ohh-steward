@@ -90,7 +90,7 @@ describe('menuFor', () => {
       .map((f) => `/${f.replace(/\.tsx$/, '')}`);
     const all = MENU_GROUPS.flatMap((g) => g.rows);
     const ready = all.filter((r) => r.href !== null);
-    expect(ready.map((r) => r.label)).toEqual(['My budget', 'Accounts', 'Add spending', 'Transactions', 'Categories']);
+    expect(ready.map((r) => r.label)).toEqual(['My budget', 'Accounts', 'Add spending', 'Transactions', 'Savings goals', 'Categories']);
     for (const row of ready) expect(routes).toContain(row.href);
     for (const row of all.filter((r) => r.href === null)) expect(row.href).toBeNull();
   });

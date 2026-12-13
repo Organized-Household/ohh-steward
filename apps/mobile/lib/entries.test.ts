@@ -12,6 +12,7 @@ import {
   monthName,
   monthOf,
   monthRange,
+  moveLabel,
   nameOf,
   splitDeleted,
   stepMonth,
@@ -68,6 +69,7 @@ const entry = (over: Partial<ListEntry> = {}): ListEntry => ({
   updatedBy: 'p-kit',
   deletedAt: null,
   notApproved: false,
+  isMove: false,
   ...over,
 });
 const entryRow = (over: Record<string, unknown> = {}) => ({
@@ -84,6 +86,7 @@ const entryRow = (over: Record<string, unknown> = {}) => ({
   updated_by: 'p-kit',
   deleted_at: null,
   approval_status: 'not_needed',
+  transfer_id: null,
   ...over,
 });
 const budgetRow = (over: Record<string, unknown> = {}) => ({
@@ -194,6 +197,11 @@ describe('reading rows', () => {
     expect(toListEntry(entryRow({ approval_status: 'not_approved' }))?.notApproved).toBe(true);
     expect(toListEntry(entryRow({ deleted_at: '2026-12-13T10:00:00Z' }))?.deletedAt).toBe('2026-12-13T10:00:00Z');
   });
+  it('marks savings goal moves (S6.8 D-4)', () => {
+    expect(toListEntry(entryRow({ transfer_id: 't1' }))?.isMove).toBe(true);
+    expect(toListEntry(entryRow({ transfer_id: undefined }))?.isMove).toBe(false);
+    expect(toListEntry(entryRow({ transfer_id: 5 }))).toBeNull();
+  });
   it('turns away rows of an unexpected shape', () => {
     expect(toListEntry(entryRow({ direction: 'sideways' }))).toBeNull();
     expect(toListEntry(entryRow({ amount: 'x' }))).toBeNull();
@@ -204,6 +212,16 @@ describe('reading rows', () => {
     expect(transactionsHref('0b3f5c1e-2a4d-4e6f-8a9b-1c2d3e4f5a6b')).toBe('/transactions?budget=0b3f5c1e-2a4d-4e6f-8a9b-1c2d3e4f5a6b');
     expect(transactionsHref('../x')).toBe('/transactions');
     expect(transactionsHref(null)).toBe('/transactions');
+  });
+});
+
+describe('moveLabel (S6.8 D-4)', () => {
+  const accounts = [{ id: 'a1', name: 'Wallet', isMainSpending: true, archived: false }];
+  const goals = new Map([['g1', 'Bike']]);
+  it('names the account or goal the half is on', () => {
+    expect(moveLabel(entry({ isMove: true }), accounts, goals)).toBe('Savings goal move · Wallet');
+    expect(moveLabel(entry({ isMove: true, accountId: 'g1' }), accounts, goals)).toBe('Savings goal move · Bike');
+    expect(moveLabel(entry({ isMove: true, accountId: 'x' }), accounts, goals)).toBe('Savings goal move');
   });
 });
 
@@ -236,6 +254,7 @@ describe('loadList', () => {
       ['a1', false],
       ['a3', true],
     ]);
+    expect(list.goals.get('g1')).toBe('Bike');
     expect(list.people.get('p-pat')).toBe('Dad');
     expect(list.entries.map((e) => e.id)).toEqual(['e1']);
     expect(list.capped).toBe(false);

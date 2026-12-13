@@ -6,6 +6,7 @@
 import { ACCOUNTS_PATH } from './accounts';
 import { ADD_SPENDING_PATH } from './add-spending';
 import { TRANSACTIONS_PATH } from './entries';
+import { GOALS_PATH } from './goals';
 import type { Me, PersonRole } from './me';
 
 export interface MenuRowDef {
@@ -34,7 +35,7 @@ export const MENU_GROUPS: readonly MenuGroupDef[] = [
       { label: 'Add spending', href: ADD_SPENDING_PATH, roles: EVERYONE }, // S6.3
       { label: 'Transactions', href: TRANSACTIONS_PATH, roles: EVERYONE }, // S6.4 (DIP-S6.4 D-5)
       { label: 'Ask to buy', href: null, roles: CHILDREN }, // S7.4
-      { label: 'Savings goals', href: null, roles: EVERYONE }, // S6.8
+      { label: 'Savings goals', href: GOALS_PATH, roles: EVERYONE }, // S6.8 (DIP-S6.8 D-5)
     ],
   },
   {

@@ -30,6 +30,7 @@ export const LIST_TEXT = {
   noCategory: 'No category',
   removedCategory: 'Removed category',
   notApproved: 'Not approved',
+  move: 'Savings goal move',
   addedBy: (name: string) => `Added by ${name}`,
   changedBy: (name: string) => `Changed by ${name}`,
   deletedBy: (name: string) => `Deleted by ${name}`,
@@ -54,6 +55,8 @@ export interface ListEntry {
   updatedBy: string | null;
   deletedAt: string | null;
   notApproved: boolean;
+  /** One half of money moved between an account and a savings goal (S6.8): shown, never opened. */
+  isMove: boolean;
 }
 
 /** An account or savings record the filter can offer (B-3); archived ones stay so old entries can be found. */
@@ -168,6 +171,14 @@ export function categoryLabel(entry: ListEntry, categories: readonly Category[])
   return categories.find((c) => c.id === entry.categoryId)?.name ?? LIST_TEXT.removedCategory;
 }
 
+/**
+ * A move's middle line (DIP-S6.8 D-4): "Savings goal move · {the account or goal this half is on}".
+ */
+export function moveLabel(entry: ListEntry, accounts: readonly ListAccount[], goals: ReadonlyMap<string, string>): string {
+  const name = accounts.find((a) => a.id === entry.accountId)?.name ?? goals.get(entry.accountId);
+  return name ? `${LIST_TEXT.move} · ${name}` : LIST_TEXT.move;
+}
+
 /** A person's name for a tag; someone no longer in the household reads as "someone who left". */
 export function nameOf(people: People, id: string | null): string {
   return (id ? people.get(id) : undefined) ?? LIST_TEXT.someoneWhoLeft;
@@ -226,6 +237,7 @@ export function toListEntry(value: unknown): ListEntry | null {
   if (r.direction !== 'expense' && r.direction !== 'income') return null;
   if (amount === null || typeof r.description !== 'string' || !str(r.occurred_on) || !str(r.created_at)) return null;
   if (!strOrNull(r.created_by) || !strOrNull(r.updated_by) || !strOrNull(r.deleted_at)) return null;
+  if (r.transfer_id !== undefined && !strOrNull(r.transfer_id)) return null;
   return {
     id: r.id,
     budgetId: r.budget_id,
@@ -240,7 +252,15 @@ export function toListEntry(value: unknown): ListEntry | null {
     updatedBy: r.updated_by === '' ? null : r.updated_by,
     deletedAt: r.deleted_at === '' ? null : r.deleted_at,
     notApproved: r.approval_status === 'not_approved',
+    isMove: str(r.transfer_id),
   };
+}
+
+/** A savings goal's id and name (S6.8), so a move's goal half can say which goal it went to. */
+function toGoalName(value: unknown): [string, string] | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const r = value as Record<string, unknown>;
+  return r.kind === 'goal' && str(r.id) && typeof r.name === 'string' ? [r.id, r.name] : null;
 }
 
 function toListAccount(value: unknown): ListAccount | 'skip' | null {
@@ -274,6 +294,8 @@ export type ListState =
       budgets: Budget[];
       budget: Budget;
       accounts: ListAccount[];
+      /** Savings goals of this budget by id (S6.8), for a move's middle line. */
+      goals: Map<string, string>;
       categories: Category[];
       people: Map<string, string>;
       today: string;
@@ -284,7 +306,7 @@ export type ListState =
     };
 
 const ENTRY_COLUMNS =
-  'id, budget_id, balance_record_id, category_id, direction, amount, description, occurred_on, created_at, created_by, updated_by, deleted_at, approval_status';
+  'id, budget_id, balance_record_id, category_id, direction, amount, description, occurred_on, created_at, created_by, updated_by, deleted_at, approval_status, transfer_id';
 const ACCOUNT_COLUMNS = 'id, kind, name, is_main_spending, archived_at, deleted_at';
 
 /**
@@ -332,10 +354,13 @@ export async function loadList(
     if (!people) return { status: 'error' };
 
     const accounts: ListAccount[] = [];
+    const goals = new Map<string, string>();
     for (const row of accountRows.data as unknown[]) {
       const account = toListAccount(row);
       if (account === null) return { status: 'error' };
       if (account !== 'skip') accounts.push(account);
+      const goal = toGoalName(row);
+      if (goal) goals.set(goal[0], goal[1]);
     }
     const entries: ListEntry[] = [];
     for (const row of entryRows.data as unknown[]) {
@@ -348,6 +373,7 @@ export async function loadList(
       budgets,
       budget,
       accounts,
+      goals,
       categories,
       people,
       today,
