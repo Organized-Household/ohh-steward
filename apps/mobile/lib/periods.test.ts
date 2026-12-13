@@ -176,39 +176,82 @@ describe('messageFor', () => {
 describe('loadBudgetHome', () => {
   const categories = { data: [{ id: 'c1', name: 'Bills', deleted_at: null }, { id: 'c9', name: 'Old', deleted_at: '2026-12-01T00:00:00Z' }], error: null };
 
-  it('shows the plan for this month, with every period listed newest first', async () => {
+  it('shows the plan and spending for this month, with every period listed newest first', async () => {
     const { db, calls } = fakeDb({
-      my_budgets: { data: [budgetRow({ id: 'b-hh', kind: 'household', is_mine: false }), budgetRow()], error: null },
+      my_budgets: { data: [budgetRow({ id: 'b-hh', kind: 'household', name: 'Family', is_mine: false }), budgetRow()], error: null },
       ensure_period: { data: [periodRow('dec', '2026-12-01', '2026-12-31')], error: null },
       categories,
       periods: { data: [periodRow('nov', '2026-11-01', '2026-11-30'), periodRow('dec', '2026-12-01', '2026-12-31')], error: null },
       budget_lines: { data: [{ category_id: 'c1', planned_amount: '40.00' }], error: null },
+      period_spending: { data: [{ category_id: 'c1', spent: '12.50' }, { category_id: null, spent: 3 }], error: null },
+      households: { data: [{ time_zone: 'America/Toronto' }], error: null },
     });
     const home = await loadBudgetHome(db);
     expect(home.status).toBe('ok');
     if (home.status !== 'ok') return;
     expect(home.budget.id).toBe('b-me');
+    expect(home.budgets.map((b) => b.id)).toEqual(['b-me', 'b-hh']);
     expect(home.currentId).toBe('dec');
     expect(home.periods.map((x) => x.id)).toEqual(['dec', 'nov']);
     expect([...home.lines]).toEqual([['c1', 40]]);
+    expect([...home.spent]).toEqual([['c1', 12.5], [null, 3]]);
+    expect(home.timeZone).toBe('America/Toronto');
     expect(home.categories).toEqual([cat('c1', 'Bills'), cat('c9', 'Old', true)]);
     expect(calls).toContainEqual({ table: 'ensure_period', op: 'rpc', args: [{ p_budget_id: 'b-me' }] });
     expect(calls).toContainEqual({ table: 'periods', op: 'eq', args: ['budget_id', 'b-me'] });
     expect(calls).toContainEqual({ table: 'budget_lines', op: 'eq', args: ['period_id', 'dec'] });
+    expect(calls).toContainEqual({ table: 'period_spending', op: 'eq', args: ['period_id', 'dec'] });
+  });
+
+  it('shows the picked budget, else the person’s own, else the first in use (DIP-S6.2 D-2)', async () => {
+    const budgets = {
+      data: [
+        budgetRow({ id: 'b-kid', is_mine: false, owner_display_name: 'Kit', owner_role: 'child' }),
+        budgetRow({ id: 'b-hh', kind: 'household', name: 'Family', is_mine: false }),
+        budgetRow(),
+      ],
+      error: null,
+    };
+    const picked = fakeDb({ my_budgets: budgets, ensure_period: { data: [], error: null }, categories });
+    await loadBudgetHome(picked.db, 'b-kid');
+    expect(picked.calls).toContainEqual({ table: 'ensure_period', op: 'rpc', args: [{ p_budget_id: 'b-kid' }] });
+
+    const gone = fakeDb({ my_budgets: budgets, ensure_period: { data: [], error: null }, categories });
+    await loadBudgetHome(gone.db, 'b-removed');
+    expect(gone.calls).toContainEqual({ table: 'ensure_period', op: 'rpc', args: [{ p_budget_id: 'b-me' }] });
+
+    const noOwn = fakeDb({
+      my_budgets: { data: [budgetRow({ archived_at: '2026-12-01T00:00:00Z' }), budgets.data[0], budgets.data[1]], error: null },
+      ensure_period: { data: [], error: null },
+      categories,
+    });
+    await loadBudgetHome(noOwn.db);
+    expect(noOwn.calls).toContainEqual({ table: 'ensure_period', op: 'rpc', args: [{ p_budget_id: 'b-hh' }] });
   });
 
   it('shows first setup when there is no period and the person may edit', async () => {
     const { db, calls } = fakeDb({
-      my_budgets: { data: [budgetRow({ owner_role: 'child' })], error: null },
+      my_budgets: { data: [budgetRow()], error: null },
       ensure_period: { data: [], error: null },
       categories,
       balance_records: { data: [{ id: 'r1' }], error: null },
+      my_person: { data: [{ display_name: 'Kit', role: 'child', is_owner: false }], error: null },
     });
     const home = await loadBudgetHome(db);
     expect(home).toMatchObject({ status: 'setup', hasAccount: true, isParent: false });
     expect(calls).toContainEqual({ table: 'balance_records', op: 'in', args: ['kind', ['account', 'savings']] });
     expect(calls).toContainEqual({ table: 'balance_records', op: 'is', args: ['archived_at', null] });
     expect(calls).toContainEqual({ table: 'balance_records', op: 'is', args: ['deleted_at', null] });
+  });
+
+  it('decides "parent" in first setup by the person signed in, not the budget’s owner (DIP-S6.2 B-3)', async () => {
+    const { db } = fakeDb({
+      my_budgets: { data: [budgetRow(), budgetRow({ id: 'b-kid', is_mine: false, owner_display_name: 'Kit', owner_role: 'child' })], error: null },
+      ensure_period: { data: [], error: null },
+      categories,
+      my_person: { data: [{ display_name: 'Avery', role: 'parent', is_owner: true }], error: null },
+    });
+    expect(await loadBudgetHome(db, 'b-kid')).toMatchObject({ status: 'setup', isParent: true });
   });
 
   it('says not set up when there is no period and the person may not edit', async () => {
@@ -220,9 +263,9 @@ describe('loadBudgetHome', () => {
     expect((await loadBudgetHome(db)).status).toBe('not-set-up');
   });
 
-  it('has no budget when none is the person’s own and in use', async () => {
+  it('has no budget when none is in use', async () => {
     const { db, calls } = fakeDb({
-      my_budgets: { data: [budgetRow({ archived_at: '2026-12-01T00:00:00Z' }), budgetRow({ id: 'b-hh', is_mine: false })], error: null },
+      my_budgets: { data: [budgetRow({ archived_at: '2026-12-01T00:00:00Z' })], error: null },
     });
     expect((await loadBudgetHome(db)).status).toBe('no-budget');
     expect(calls.some((c) => c.table === 'ensure_period')).toBe(false);
@@ -242,6 +285,9 @@ describe('loadBudgetHome', () => {
       { categories: { data: null, error: { code: '500' } } },
       { periods: 'throw' },
       { budget_lines: { data: [{ category_id: 'c1', planned_amount: 'lots' }], error: null } },
+      { period_spending: { data: null, error: { code: '500' } } },
+      { period_spending: 'throw' },
+      { ensure_period: { data: [], error: null }, my_person: { data: null, error: { code: '500' } } },
     ];
     for (const failure of failures) {
       const { db } = fakeDb({ ...base, ...failure });

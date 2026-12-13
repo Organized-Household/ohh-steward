@@ -1,10 +1,13 @@
-// Periods and first setup (S6.5; DIP-S6.5 D-1 to D-6). Home shows the person's own budget: first
-// setup while it has no period, otherwise the period picker and that month's plan. The database
+// Periods and first setup (S6.5; DIP-S6.5 D-1 to D-6). Home shows the picked budget (S6.2): first
+// setup while it has no period, otherwise the period picker and that month's plan and spending. The database
 // makes each new month and copies the plan once (ensure_period); first setup and plan changes go
 // through set_up_budget and save_plan, whose rules refuse bad amounts and people without edit
 // rights. Every decision the screen makes is here.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ACCOUNT_KINDS, loadBudgets, type Budget } from './accounts';
+import { loadSpending, loadTimeZone, pickDefault, sortBudgetsForPicker, type Spending } from './home';
+import { loadMe } from './me';
+import type { RpcClient } from './idle-settings';
 import { parseAmount, toAmount } from './money';
 
 export const PERIOD_TEXT = {
@@ -77,10 +80,11 @@ export interface SetupSteps {
 export type BudgetHome =
   | { status: 'error' }
   | { status: 'no-budget' }
-  | { status: 'not-set-up'; budget: Budget }
+  | { status: 'not-set-up'; budget: Budget; budgets: Budget[] }
   | {
       status: 'setup';
       budget: Budget;
+      budgets: Budget[];
       categories: CategoryRef[];
       hasAccount: boolean;
       isParent: boolean;
@@ -88,10 +92,13 @@ export type BudgetHome =
   | {
       status: 'ok';
       budget: Budget;
+      budgets: Budget[];
       periods: Period[];
       currentId: string;
       categories: CategoryRef[];
       lines: Map<string, number>;
+      spent: Spending;
+      timeZone: string | null;
     };
 
 // --- Pure helpers ------------------------------------------------------------------------------
@@ -226,6 +233,7 @@ interface Query extends PromiseLike<Result> {
 /** The calls this file makes; the Supabase client provides them. */
 export interface PeriodsClient {
   rpc(fn: 'my_budgets'): PromiseLike<Result>;
+  rpc(fn: 'my_person'): PromiseLike<Result>;
   rpc(fn: 'ensure_period', args: { p_budget_id: string }): PromiseLike<Result>;
   rpc(fn: 'set_up_budget', args: { p_budget_id: string; p_lines: LineInput[] }): PromiseLike<Result>;
   rpc(fn: 'save_plan', args: { p_period_id: string; p_lines: LineInput[] }): PromiseLike<Result>;
@@ -302,14 +310,16 @@ async function hasLiveAccount(client: PeriodsClient, budgetId: string): Promise<
 }
 
 /**
- * Home's budget: the person's own. ensure_period makes this month (and any missed months) first;
- * with no period at all, first setup is shown to someone who may edit the budget.
+ * Home's budget (DIP-S6.2 D-2, B-3): the one picked, else the person's own, else the first they may
+ * see. ensure_period makes this month (and any missed months) first; with no period at all, first
+ * setup is shown to someone who may edit the budget, and "parent" there is the caller's own role.
  */
-export async function loadBudgetHome(client: PeriodsClient): Promise<BudgetHome> {
+export async function loadBudgetHome(client: PeriodsClient, pickedId?: string | null): Promise<BudgetHome> {
   try {
-    const budgets = await loadBudgets(client);
-    if (!budgets) return { status: 'error' };
-    const budget = budgets.find((b) => b.isMine && b.archivedAt === null);
+    const all = await loadBudgets(client);
+    if (!all) return { status: 'error' };
+    const budgets = sortBudgetsForPicker(all);
+    const budget = pickDefault(budgets, pickedId);
     if (!budget) return { status: 'no-budget' };
 
     const ensured = await client.rpc('ensure_period', { p_budget_id: budget.id });
@@ -321,18 +331,34 @@ export async function loadBudgetHome(client: PeriodsClient): Promise<BudgetHome>
 
     const thisMonth = current[0];
     if (!thisMonth) {
-      if (!budget.canEdit) return { status: 'not-set-up', budget };
+      if (!budget.canEdit) return { status: 'not-set-up', budget, budgets };
       const hasAccount = await hasLiveAccount(client, budget.id);
       if (hasAccount === null) return { status: 'error' };
-      return { status: 'setup', budget, categories, hasAccount, isParent: budget.ownerRole === 'parent' };
+      const me = await loadMe(client as unknown as RpcClient);
+      if (me.status !== 'ok') return { status: 'error' };
+      return { status: 'setup', budget, budgets, categories, hasAccount, isParent: me.me.role === 'parent' };
     }
 
     const listed = await client.from('periods').select('id, start_date, end_date').eq('budget_id', budget.id);
     const periods = listed.error ? null : readPeriods(listed.data);
     if (!periods) return { status: 'error' };
-    const lines = await loadPlan(client, thisMonth.id);
-    if (!lines) return { status: 'error' };
-    return { status: 'ok', budget, periods: sortPeriods(periods), currentId: thisMonth.id, categories, lines };
+    const [lines, spent, timeZone] = await Promise.all([
+      loadPlan(client, thisMonth.id),
+      loadSpending(client, thisMonth.id),
+      loadTimeZone(client),
+    ]);
+    if (!lines || !spent) return { status: 'error' };
+    return {
+      status: 'ok',
+      budget,
+      budgets,
+      periods: sortPeriods(periods),
+      currentId: thisMonth.id,
+      categories,
+      lines,
+      spent,
+      timeZone,
+    };
   } catch {
     return { status: 'error' };
   }

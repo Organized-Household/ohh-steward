@@ -1,5 +1,5 @@
 // The "+" button (S6.1 AC2; DIP-S6.1 D-5): bottom right of a main screen, opens Add spending
-// for the budget being looked at. S6.2 passes budgetId; until then it opens Add spending alone.
+// for the budget being looked at (Home passes the picked budget, DIP-S6.2 D-2).
 import { space } from '@ohh/shared';
 import { useThemeColors } from '@ohh/shared/ui';
 import { useRouter } from 'expo-router';
