@@ -14,3 +14,4 @@ comment on function public.my_person() is 'The signed-in caller''s own active, n
 
 revoke all on function public.my_person() from public, anon, authenticated;
 grant execute on function public.my_person() to authenticated;
+grant select (auth_user_id) on public.people to authenticated;
