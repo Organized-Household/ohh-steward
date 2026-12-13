@@ -102,6 +102,18 @@ export const menuButtonSpec: BoxSpec = {
 
 export const MENU_ICON_COLOR: ColorToken = 'onDark';
 
+/**
+ * Every password and PIN field has a show/hide eye at its right side (owner rule, Dec 13, 2026;
+ * DESIGN_DIRECTION "Password and PIN fields"). The eye is drawn in `mid` on the card background.
+ */
+export const PASSWORD_TOGGLE_ICON_COLOR: ColorToken = 'mid';
+
+/** The eye button's own accessible name: "Show password" / "Hide password", or "… PIN" for a PIN field. */
+export function passwordToggleLabel(fieldLabel: string, shown: boolean): string {
+  const what = /\bPIN\b/.test(fieldLabel) ? 'PIN' : 'password';
+  return `${shown ? 'Hide' : 'Show'} ${what}`;
+}
+
 export type BadgeTone = 'neutral' | 'accent' | 'onDark';
 
 const badgeBox: BoxSpec = { radius: radii.chip, paddingHorizontal: 14, paddingVertical: 6 };
@@ -147,6 +159,7 @@ export function componentTextPairs(): [ColorToken, ColorToken][] {
     pairs.push([spec.title.tone, spec.box.background ?? 'bg'], [spec.body.tone, spec.box.background ?? 'bg']);
   }
   pairs.push([inputSpec.text.tone, inputSpec.field.background], [inputSpec.label.tone, 'card'], [inputSpec.error.tone, 'card']);
+  pairs.push([PASSWORD_TOGGLE_ICON_COLOR, inputSpec.field.background]);
   for (const spec of Object.values(screenStateText)) pairs.push([spec.tone, screenSpec.background ?? 'bg']);
   return pairs;
 }

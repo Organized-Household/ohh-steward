@@ -1,4 +1,5 @@
-// Web entry point (DOM). No hooks and no event wiring of its own, so it renders in server components too.
+// Web entry point (DOM). No hooks and no event wiring of its own, so it renders in server components too;
+// the password field's show/hide eye is the one client component (password-toggle.web.tsx).
 import { createElement } from 'react';
 import { sizes, space } from '../tokens';
 import {
@@ -15,6 +16,7 @@ import {
   screenStateText,
   textSpec,
 } from './specs';
+import { PasswordField } from './password-toggle.web';
 import { rem, webBox, webText } from './style-web';
 import { cssColors } from '../tokens';
 import {
@@ -80,28 +82,31 @@ export function Input({
   maxLength,
   autoCapitalize,
   autoCorrect,
+  autoComplete,
 }: InputProps) {
   const errorId = error ? `${id}-error` : undefined;
+  const inputProps = {
+    id,
+    value,
+    defaultValue,
+    onChange: onChangeText ? (event: { target: { value: string } }) => onChangeText(event.target.value) : undefined,
+    inputMode: keyboard === 'number-pad' ? ('numeric' as const) : undefined,
+    maxLength,
+    autoCapitalize,
+    autoCorrect: autoCorrect === undefined ? undefined : autoCorrect ? 'on' : 'off',
+    autoComplete,
+    spellCheck: autoCorrect,
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': errorId,
+    style: { ...webBox(inputSpec.field), ...webText(inputSpec.text), width: '100%' },
+  };
   return (
     <div style={{ ...column, ...webBox(inputSpec.container) }}>
       <label htmlFor={id} style={webText(inputSpec.label)}>
         {label}
       </label>
-      <input
-        id={id}
-        type={type}
-        value={value}
-        defaultValue={defaultValue}
-        onChange={onChangeText ? (event) => onChangeText(event.target.value) : undefined}
-        inputMode={keyboard === 'number-pad' ? 'numeric' : undefined}
-        maxLength={maxLength}
-        autoCapitalize={autoCapitalize}
-        autoCorrect={autoCorrect === undefined ? undefined : autoCorrect ? 'on' : 'off'}
-        spellCheck={autoCorrect}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={errorId}
-        style={{ ...webBox(inputSpec.field), ...webText(inputSpec.text), width: '100%' }}
-      />
+      {/* Password and PIN fields get the show/hide eye at their right side (owner rule, Dec 13). */}
+      {type === 'password' ? <PasswordField inputProps={inputProps} label={label} /> : <input {...inputProps} type={type} />}
       {error ? (
         <p id={errorId} role="alert" style={webText(inputSpec.error)}>
           {error}

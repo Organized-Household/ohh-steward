@@ -41,6 +41,8 @@ export interface InputProps {
   autoCapitalize?: 'none' | 'characters';
   /** Overrides the type's default (on for text, off for email and password). */
   autoCorrect?: boolean;
+  /** Tells password managers what the field holds, for example a new password. */
+  autoComplete?: 'current-password' | 'new-password';
 }
 
 export interface MenuButtonProps {

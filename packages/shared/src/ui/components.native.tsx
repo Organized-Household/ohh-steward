@@ -1,11 +1,12 @@
 // Phone entry point (React Native). Text keeps React Native's default font scaling, and no box that
 // holds text has a fixed height, so text grows with the phone's setting and is never cut off (AC4).
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text as RNText, TextInput, View } from 'react-native';
-import { DEFAULT_COLOR_PAIR, themeColors, type ColorPairName, type ThemeColors } from '../tokens';
+import { DEFAULT_COLOR_PAIR, sizes, themeColors, type ColorPairName, type ThemeColors } from '../tokens';
 import {
   LOADING_TEXT,
   MENU_ICON_COLOR,
+  PASSWORD_TOGGLE_ICON_COLOR,
   badgeSpecs,
   bannerSpecs,
   buttonSpecs,
@@ -13,6 +14,7 @@ import {
   headerSpec,
   inputSpec,
   menuButtonSpec,
+  passwordToggleLabel,
   screenSpec,
   screenStateText,
   textSpec,
@@ -89,26 +91,55 @@ export function Input({
   maxLength,
   autoCapitalize,
   autoCorrect,
+  autoComplete,
 }: InputProps) {
   const colors = useThemeColors();
+  const [shown, setShown] = useState(false);
+  const isPassword = type === 'password';
   return (
     <View style={nativeBox(inputSpec.container, colors)}>
       <RNText nativeID={`${id}-label`} style={nativeText(inputSpec.label, colors)}>
         {label}
       </RNText>
-      <TextInput
-        accessibilityLabel={label}
-        accessibilityLabelledBy={`${id}-label`}
-        value={value}
-        defaultValue={defaultValue}
-        onChangeText={onChangeText}
-        secureTextEntry={type === 'password'}
-        keyboardType={keyboard === 'number-pad' ? 'number-pad' : type === 'email' ? 'email-address' : 'default'}
-        maxLength={maxLength}
-        autoCapitalize={autoCapitalize ?? (type === 'text' ? 'sentences' : 'none')}
-        autoCorrect={autoCorrect ?? type === 'text'}
-        style={{ ...nativeBox(inputSpec.field, colors), ...nativeText(inputSpec.text, colors) }}
-      />
+      <View style={{ justifyContent: 'center' }}>
+        <TextInput
+          accessibilityLabel={label}
+          accessibilityLabelledBy={`${id}-label`}
+          value={value}
+          defaultValue={defaultValue}
+          onChangeText={onChangeText}
+          secureTextEntry={isPassword && !shown}
+          keyboardType={keyboard === 'number-pad' ? 'number-pad' : type === 'email' ? 'email-address' : 'default'}
+          maxLength={maxLength}
+          autoCapitalize={autoCapitalize ?? (type === 'text' ? 'sentences' : 'none')}
+          autoCorrect={autoCorrect ?? type === 'text'}
+          autoComplete={autoComplete}
+          style={{
+            ...nativeBox(inputSpec.field, colors),
+            ...nativeText(inputSpec.text, colors),
+            ...(isPassword ? { paddingRight: sizes.minTouch + 4 } : null),
+          }}
+        />
+        {/* Password and PIN fields get the show/hide eye at their right side (owner rule, Dec 13). */}
+        {isPassword ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={passwordToggleLabel(label, shown)}
+            onPress={() => setShown((value) => !value)}
+            style={{
+              position: 'absolute',
+              top: 0,
+              right: 0,
+              bottom: 0,
+              width: sizes.minTouch,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <EyeIcon crossed={shown} color={colors[PASSWORD_TOGGLE_ICON_COLOR]} />
+          </Pressable>
+        ) : null}
+      </View>
       {error ? (
         <RNText accessibilityLiveRegion="polite" style={nativeText(inputSpec.error, colors)}>
           {error}
@@ -185,5 +216,34 @@ export function Screen({ state = 'ready', message, children }: ScreenProps) {
     >
       {content}
     </ScrollView>
+  );
+}
+
+// The eye drawn with plain views, so no icon library or new build is needed. Crossed out while the
+// password is showing.
+function EyeIcon({ crossed, color }: { crossed: boolean; color: string }) {
+  return (
+    <View
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      style={{ width: 22, height: 22, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <View
+        style={{
+          width: 20,
+          height: 12,
+          borderRadius: 6,
+          borderWidth: 1.5,
+          borderColor: color,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
+      </View>
+      {crossed ? (
+        <View style={{ position: 'absolute', width: 22, borderTopWidth: 1.5, borderTopColor: color, transform: [{ rotate: '-45deg' }] }} />
+      ) : null}
+    </View>
   );
 }
