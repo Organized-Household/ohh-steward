@@ -39,7 +39,7 @@ import {
   type TextProps,
 } from './types';
 
-export { TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT } from './specs';
+export { MENU_COMPACT_HIT_SLOP, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT } from './specs';
 
 const ThemeContext = createContext<ThemeColors>(themeColors(DEFAULT_COLOR_PAIR));
 
@@ -234,6 +234,9 @@ export function Screen({ state = 'ready', message, contentTopInset = 0, children
       style={{ flex: 1, backgroundColor: box.backgroundColor }}
       contentContainerStyle={{ ...box, flexGrow: 1 }}
       keyboardShouldPersistTaps="handled"
+      // DIP-UX7 D-4: with the banner on every page, the field being typed in scrolls up above the
+      // keyboard on iPhone (Android already resizes the page for the keyboard).
+      automaticallyAdjustKeyboardInsets
     >
       {content}
     </ScrollView>

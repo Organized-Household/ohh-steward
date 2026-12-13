@@ -1,11 +1,10 @@
-import { Banner, Button, Card, Input, Screen, Text } from '@ohh/shared/ui';
+import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Chip } from '../components/Chip';
 import { GoalRing } from '../components/GoalBar';
-import { SafeTop } from '../components/SafeTop';
-import { TopRow } from '../components/TopRow';
+import { AppShell } from '../components/AppShell';
 import { formatDate } from '../lib/accounts';
 import {
   asGoalsClient,
@@ -57,23 +56,20 @@ export default function GoalScreen() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || detail === null) return <Screen state="loading" />;
+  if (state.status === 'loading' || detail === null) return <AppShell title={GOAL_TEXT.goalTitle} back={GOALS_PATH} state="loading" />;
 
   if (detail.status !== 'ok') {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={GOAL_TEXT.goalTitle} fallback={GOALS_PATH} />
-          {detail.status === 'unavailable' ? (
-            <Text>{GOAL_TEXT.unavailable}</Text>
-          ) : (
-            <>
-              <Banner tone="error" title={GOAL_TEXT.loadFailed} />
-              <Button label={GOAL_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
-            </>
-          )}
-        </Screen>
-      </SafeTop>
+      <AppShell title={GOAL_TEXT.goalTitle} back={GOALS_PATH}>
+        {detail.status === 'unavailable' ? (
+          <Text>{GOAL_TEXT.unavailable}</Text>
+        ) : (
+          <>
+            <Banner tone="error" title={GOAL_TEXT.loadFailed} />
+            <Button label={GOAL_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
+          </>
+        )}
+      </AppShell>
     );
   }
 
@@ -105,100 +101,97 @@ export default function GoalScreen() {
   }
 
   return (
-    <SafeTop>
-      <Screen>
-        <TopRow title={GOAL_TEXT.goalTitle} fallback={goalsHref(goal.budgetId)} />
-        <Card>
-          <View style={{ gap: 8, alignItems: 'center' }}>
-            <GoalRing share={p.share} />
-            <Text variant="title" level={2} align="center">
-              {money(goal.balance)}
-            </Text>
+    <AppShell title={GOAL_TEXT.goalTitle} back={goalsHref(goal.budgetId)}>
+      <Card>
+        <View style={{ gap: 8, alignItems: 'center' }}>
+          <GoalRing share={p.share} />
+          <Text variant="title" level={2} align="center">
+            {money(goal.balance)}
+          </Text>
+          <Text tone="mid" align="center">
+            {GOAL_TEXT.of(money(goal.target))}
+          </Text>
+          <Text variant="label" align="center">
+            {goal.name}
+          </Text>
+          <Text tone={p.reached ? 'accentInk' : 'ink'} align="center">
+            {progressLine(goal)}
+          </Text>
+          {goal.targetDate ? (
             <Text tone="mid" align="center">
-              {GOAL_TEXT.of(money(goal.target))}
+              {targetDateLine(goal.targetDate)}
             </Text>
-            <Text variant="label" align="center">
-              {goal.name}
-            </Text>
-            <Text tone={p.reached ? 'accentInk' : 'ink'} align="center">
-              {progressLine(goal)}
-            </Text>
-            {goal.targetDate ? (
-              <Text tone="mid" align="center">
-                {targetDateLine(goal.targetDate)}
-              </Text>
-            ) : null}
-          </View>
-        </Card>
+          ) : null}
+        </View>
+      </Card>
 
-        {message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null}
+      {message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null}
 
-        {canEdit && accounts.length === 0 ? <Text tone="mid">{GOAL_TEXT.noAccount}</Text> : null}
-        {canEdit && accounts.length > 0 && panel === null ? (
-          <View style={ROW}>
-            <Button label={GOAL_TEXT.putIn} onPress={() => open('in')} />
-            <Button label={GOAL_TEXT.takeOut} variant="secondary" onPress={() => open('out')} />
-          </View>
-        ) : null}
-        {canEdit && panel !== null ? (
-          <Card>
-            <View style={{ gap: 12 }}>
-              <Text variant="section" level={2}>
-                {panel === 'in' ? GOAL_TEXT.putInTitle : GOAL_TEXT.takeOutTitle}
-              </Text>
-              <Input
-                id="goal-move-amount"
-                label={GOAL_TEXT.amountLabel(goal.currency)}
-                keyboard="decimal-pad"
-                maxLength={12}
-                value={amount}
-                onChangeText={(text) => {
-                  setAmount(text);
-                  setMessage(null);
-                }}
-              />
-              <Text variant="label">{panel === 'in' ? GOAL_TEXT.from : GOAL_TEXT.to}</Text>
-              <View style={ROW}>
-                {accounts.map((a) => (
-                  <Chip
-                    key={a.id}
-                    label={`${a.name} · ${money(a.balance)}`}
-                    selected={chosen?.id === a.id}
-                    onPress={() => setAccountId(a.id)}
-                  />
-                ))}
-              </View>
-              <View style={ROW}>
-                <Button label={busy ? GOAL_TEXT.saving : GOAL_TEXT.save} onPress={() => void save()} disabled={busy} />
-                <Button label={GOAL_TEXT.cancel} variant="secondary" disabled={busy} onPress={() => setPanel(null)} />
-              </View>
-            </View>
-          </Card>
-        ) : null}
-
-        <Text tone="mid">{GOAL_TEXT.ownAccount}</Text>
-
-        <Text variant="section" level={2}>
-          {GOAL_TEXT.history}
-        </Text>
+      {canEdit && accounts.length === 0 ? <Text tone="mid">{GOAL_TEXT.noAccount}</Text> : null}
+      {canEdit && accounts.length > 0 && panel === null ? (
+        <View style={ROW}>
+          <Button label={GOAL_TEXT.putIn} onPress={() => open('in')} />
+          <Button label={GOAL_TEXT.takeOut} variant="secondary" onPress={() => open('out')} />
+        </View>
+      ) : null}
+      {canEdit && panel !== null ? (
         <Card>
           <View style={{ gap: 12 }}>
-            {history.map((entry) => (
-              <View key={entry.id} style={{ ...ROW, justifyContent: 'space-between' }}>
-                <View style={{ flexShrink: 1 }}>
-                  <Text>{entry.description}</Text>
-                  <Text variant="small">{formatDate(entry.occurredOn)}</Text>
-                </View>
-                <Text tone={entry.moneyIn ? 'ink' : 'mid'}>{formatSigned(entry.amount, goal.currency, entry.moneyIn)}</Text>
-              </View>
-            ))}
-            <View>
-              <Text>{GOAL_TEXT.started}</Text>
-              <Text variant="small">{formatDate(goal.createdAt)}</Text>
+            <Text variant="section" level={2}>
+              {panel === 'in' ? GOAL_TEXT.putInTitle : GOAL_TEXT.takeOutTitle}
+            </Text>
+            <Input
+              id="goal-move-amount"
+              label={GOAL_TEXT.amountLabel(goal.currency)}
+              keyboard="decimal-pad"
+              maxLength={12}
+              value={amount}
+              onChangeText={(text) => {
+                setAmount(text);
+                setMessage(null);
+              }}
+            />
+            <Text variant="label">{panel === 'in' ? GOAL_TEXT.from : GOAL_TEXT.to}</Text>
+            <View style={ROW}>
+              {accounts.map((a) => (
+                <Chip
+                  key={a.id}
+                  label={`${a.name} · ${money(a.balance)}`}
+                  selected={chosen?.id === a.id}
+                  onPress={() => setAccountId(a.id)}
+                />
+              ))}
+            </View>
+            <View style={ROW}>
+              <Button label={busy ? GOAL_TEXT.saving : GOAL_TEXT.save} onPress={() => void save()} disabled={busy} />
+              <Button label={GOAL_TEXT.cancel} variant="secondary" disabled={busy} onPress={() => setPanel(null)} />
             </View>
           </View>
         </Card>
-      </Screen>
-    </SafeTop>
+      ) : null}
+
+      <Text tone="mid">{GOAL_TEXT.ownAccount}</Text>
+
+      <Text variant="section" level={2}>
+        {GOAL_TEXT.history}
+      </Text>
+      <Card>
+        <View style={{ gap: 12 }}>
+          {history.map((entry) => (
+            <View key={entry.id} style={{ ...ROW, justifyContent: 'space-between' }}>
+              <View style={{ flexShrink: 1 }}>
+                <Text>{entry.description}</Text>
+                <Text variant="small">{formatDate(entry.occurredOn)}</Text>
+              </View>
+              <Text tone={entry.moneyIn ? 'ink' : 'mid'}>{formatSigned(entry.amount, goal.currency, entry.moneyIn)}</Text>
+            </View>
+          ))}
+          <View>
+            <Text>{GOAL_TEXT.started}</Text>
+            <Text variant="small">{formatDate(goal.createdAt)}</Text>
+          </View>
+        </View>
+      </Card>
+    </AppShell>
   );
 }

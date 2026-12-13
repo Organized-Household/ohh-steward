@@ -153,12 +153,15 @@ describe('menu, footer and emblem (DIP-UX3)', () => {
 
 describe('menu row, menu band and initials circle (DIP-UX4)', () => {
   const home = read('apps/mobile/app/home.tsx');
+  const shell = read('apps/mobile/components/AppShell.tsx');
   const banner = read('apps/mobile/components/FamilyBanner.tsx');
   const menu = read('apps/mobile/app/menu.tsx');
 
   it('drops the signed-in line from Home', () => {
     expect(home).not.toMatch(/Signed in as|You're signed in|isHiddenChildEmail/);
-    expect(home).toMatch(/<FamilyBanner[^>]*\bme=\{me\}[^>]*\btitle=/);
+    // DIP-UX7: Home draws the banner through AppShell, which passes the person and the title.
+    expect(home).toMatch(/<AppShell\b/);
+    expect(shell).toMatch(/<FamilyBanner[^>]*\bme=\{data\.me\}[^>]*\btitle=/);
   });
 
   it('puts the initials circle in the banner row and the title beside the menu button', () => {
@@ -193,7 +196,7 @@ describe('menu panel top row (DIP-UX5)', () => {
 
 describe('slim see-through title row (DIP-UX6)', () => {
   const banner = read('apps/mobile/components/FamilyBanner.tsx');
-  const home = read('apps/mobile/app/home.tsx');
+  const shell = read('apps/mobile/components/AppShell.tsx');
 
   it('floats a slim row over the page, menu button left, title right', () => {
     expect(banner).toMatch(/<MenuButton compact\b/);
@@ -206,6 +209,7 @@ describe('slim see-through title row (DIP-UX6)', () => {
 
   it('gives the page the row height as top space', () => {
     expect(banner).toMatch(/children\(rowHeight\)/);
-    expect(home).toMatch(/contentTopInset=\{topInset\}/);
+    // DIP-UX7: every page's Screen gets it through AppShell, Home's included.
+    expect(shell).toMatch(/contentTopInset=\{topInset\}/);
   });
 });

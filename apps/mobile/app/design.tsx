@@ -1,8 +1,7 @@
 import { Redirect } from 'expo-router';
 import { View } from 'react-native';
-import { Badge, Banner, Button, Card, HeaderBlock, Input, MenuButton, Screen, Text } from '@ohh/shared/ui';
-import { SafeTop } from '../components/SafeTop';
-import { TopRow } from '../components/TopRow';
+import { Badge, Banner, Button, Card, HeaderBlock, Input, MenuButton, Text } from '@ohh/shared/ui';
+import { AppShell } from '../components/AppShell';
 import { designSampleEnabled } from '../lib/design-sample';
 
 // S1.4 sample screen with invented content, for checking the look on a phone. Development and
@@ -11,9 +10,7 @@ export default function DesignSample() {
   if (!designSampleEnabled()) return <Redirect href="/" />;
 
   return (
-    <SafeTop>
-    <Screen>
-      <TopRow title="Design sample" fallback="/settings" />
+    <AppShell title="Design sample" back="/settings">
       <HeaderBlock>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <View style={{ flexShrink: 1 }}>
@@ -62,7 +59,6 @@ export default function DesignSample() {
       </Card>
 
       <Banner tone="error" title="Couldn't save" message="Check your connection and try again." />
-    </Screen>
-    </SafeTop>
+    </AppShell>
   );
 }

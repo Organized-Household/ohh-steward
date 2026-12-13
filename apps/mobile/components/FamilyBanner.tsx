@@ -10,10 +10,15 @@
 // with a page-coloured fill at 80% opacity so the page shows through, keeps the menu button at the left
 // and puts the title at the right. The page is passed in as a function of row 2's height, which it gets
 // as extra top space, so nothing starts hidden under the row.
+// DIP-UX7 (owner, Dec 13): every signed-in page uses this banner through AppShell. Pages other than My
+// budget pass onBack, and row 2 shows a Back arrow right after the menu button, the same size and touch
+// area as the compact menu button.
 import { nativeFontFamilies, sizes } from '@ohh/shared';
-import { MenuButton, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, useThemeColors } from '@ohh/shared/ui';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Image, Text as RNText, View, type HostInstance } from 'react-native';
+import { MENU_COMPACT_HIT_SLOP, MenuButton, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, useThemeColors } from '@ohh/shared/ui';
+import { ChevronLeft } from 'lucide-react-native';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { Image, Pressable, Text as RNText, View, type HostInstance } from 'react-native';
 // The slot for the owner's logo; replacing this file is all it takes (ships by EAS Update).
 import STEWARD_LOGO from '../assets/steward-logo.png';
 import type { BannerContent } from '../lib/banner';
@@ -26,12 +31,15 @@ export function FamilyBanner({
   me,
   title,
   onMenu,
+  onBack,
   children,
 }: {
   content: BannerContent;
   me: Me | null;
   title: string;
   onMenu: () => void;
+  /** Shows the Back arrow after the menu button (every page but My budget). */
+  onBack?: () => void;
   /** The page, given row 2's height as the space to leave above its content. */
   children: (topInset: number) => ReactNode;
 }) {
@@ -44,7 +52,13 @@ export function FamilyBanner({
       setLineY(Number.isFinite(bottom) ? bottom : null);
     });
   }, [setLineY]);
-  useEffect(() => () => setLineY(null), [setLineY]);
+  // DIP-UX7: every page has this banner now, so the line is measured again each time a page comes
+  // into view; going back from a page must not leave the Menu without the line of the page below.
+  useFocusEffect(
+    useCallback(() => {
+      measureLine();
+    }, [measureLine]),
+  );
   const [rowHeight, setRowHeight] = useState<number>(TITLE_ROW_MIN_HEIGHT);
 
   return (
@@ -110,6 +124,17 @@ export function FamilyBanner({
             style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.bg, opacity: TITLE_ROW_FILL_OPACITY }}
           />
           <MenuButton compact onPress={onMenu} />
+          {onBack ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              onPress={onBack}
+              hitSlop={MENU_COMPACT_HIT_SLOP}
+              style={{ minWidth: sizes.minTouch, minHeight: TITLE_ROW_MIN_HEIGHT, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <ChevronLeft size={24} color={colors.ink} />
+            </Pressable>
+          ) : null}
           <View style={{ flex: 1 }}>
             <RNText
               accessibilityRole="header"

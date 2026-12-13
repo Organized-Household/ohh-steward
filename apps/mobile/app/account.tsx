@@ -1,9 +1,8 @@
-import { Badge, Banner, Button, Card, Screen, Text } from '@ohh/shared/ui';
+import { Badge, Banner, Button, Card, Text } from '@ohh/shared/ui';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { SafeTop } from '../components/SafeTop';
-import { TopRow } from '../components/TopRow';
+import { AppShell } from '../components/AppShell';
 import {
   ACCOUNT_TEXT,
   asAccountsClient,
@@ -52,23 +51,20 @@ export default function AccountScreen() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || detail === null) return <Screen state="loading" />;
+  if (state.status === 'loading' || detail === null) return <AppShell title={ACCOUNT_TEXT.title} back="/accounts" state="loading" />;
 
   if (detail.status !== 'ok') {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={ACCOUNT_TEXT.title} fallback="/accounts" />
-          {detail.status === 'unavailable' ? (
-            <Text>{ACCOUNT_TEXT.unavailable}</Text>
-          ) : (
-            <>
-              <Banner tone="error" title={ACCOUNT_TEXT.loadFailed} />
-              <Button label={ACCOUNT_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
-            </>
-          )}
-        </Screen>
-      </SafeTop>
+      <AppShell title={ACCOUNT_TEXT.title} back="/accounts">
+        {detail.status === 'unavailable' ? (
+          <Text>{ACCOUNT_TEXT.unavailable}</Text>
+        ) : (
+          <>
+            <Banner tone="error" title={ACCOUNT_TEXT.loadFailed} />
+            <Button label={ACCOUNT_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
+          </>
+        )}
+      </AppShell>
     );
   }
 
@@ -87,64 +83,61 @@ export default function AccountScreen() {
   }
 
   return (
-    <SafeTop>
-      <Screen>
-        <TopRow title={account.name} fallback="/accounts" />
-        <View style={ROW}>
-          <Text tone="mid">{KIND_LABELS[account.kind]}</Text>
-          {isSpendingMoney(account) ? <Badge label={ACCOUNT_TEXT.spendingMoney} tone="accent" /> : null}
-        </View>
-        {account.archivedAt !== null ? <Text tone="mid">{ACCOUNT_TEXT.archivedOn(formatDate(account.archivedAt))}</Text> : null}
-        <Text variant="title" level={2}>
-          {formatMoney(account.currentBalance, account.currency)}
-        </Text>
-        <Text tone="mid">{ACCOUNT_TEXT.opening(formatMoney(account.openingBalance, account.currency))}</Text>
-        {message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null}
-        {canEdit && confirming ? (
-          <View style={{ gap: 8 }}>
-            <Text>{ACCOUNT_TEXT.confirmArchive(account.name)}</Text>
-            <View style={ROW}>
-              <Button label={ACCOUNT_TEXT.archiveConfirm} onPress={() => void change(true)} disabled={busy} />
-              <Button label={ACCOUNT_TEXT.cancel} variant="secondary" onPress={() => setConfirming(false)} />
-            </View>
+    <AppShell title={account.name} back="/accounts">
+      <View style={ROW}>
+        <Text tone="mid">{KIND_LABELS[account.kind]}</Text>
+        {isSpendingMoney(account) ? <Badge label={ACCOUNT_TEXT.spendingMoney} tone="accent" /> : null}
+      </View>
+      {account.archivedAt !== null ? <Text tone="mid">{ACCOUNT_TEXT.archivedOn(formatDate(account.archivedAt))}</Text> : null}
+      <Text variant="title" level={2}>
+        {formatMoney(account.currentBalance, account.currency)}
+      </Text>
+      <Text tone="mid">{ACCOUNT_TEXT.opening(formatMoney(account.openingBalance, account.currency))}</Text>
+      {message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null}
+      {canEdit && confirming ? (
+        <View style={{ gap: 8 }}>
+          <Text>{ACCOUNT_TEXT.confirmArchive(account.name)}</Text>
+          <View style={ROW}>
+            <Button label={ACCOUNT_TEXT.archiveConfirm} onPress={() => void change(true)} disabled={busy} />
+            <Button label={ACCOUNT_TEXT.cancel} variant="secondary" onPress={() => setConfirming(false)} />
           </View>
-        ) : null}
-        {canEdit && !confirming ? (
-          archived ? (
-            <Button label={ACCOUNT_TEXT.restore} variant="secondary" disabled={busy} onPress={() => void change(false)} />
-          ) : (
-            <Button
-              label={ACCOUNT_TEXT.archive}
-              variant="secondary"
-              disabled={busy}
-              onPress={() => {
-                setConfirming(true);
-                setMessage(null);
-              }}
-            />
-          )
-        ) : null}
-        <Text variant="section" level={2}>
-          {ACCOUNT_TEXT.history}
-        </Text>
-        {entries.length === 0 ? (
-          <Text tone="mid">{ACCOUNT_TEXT.noEntries}</Text>
+        </View>
+      ) : null}
+      {canEdit && !confirming ? (
+        archived ? (
+          <Button label={ACCOUNT_TEXT.restore} variant="secondary" disabled={busy} onPress={() => void change(false)} />
         ) : (
-          <Card>
-            {entries.map((entry) => (
-              <View key={entry.id} style={{ ...ROW, justifyContent: 'space-between' }}>
-                <View style={{ flexShrink: 1 }}>
-                  <Text>{entry.description}</Text>
-                  <Text variant="small">{formatDate(entry.occurredOn)}</Text>
-                </View>
-                <Text tone={entry.moneyIn ? 'ink' : 'mid'}>
-                  {formatSigned(entry.amount, account.currency, entry.moneyIn)}
-                </Text>
+          <Button
+            label={ACCOUNT_TEXT.archive}
+            variant="secondary"
+            disabled={busy}
+            onPress={() => {
+              setConfirming(true);
+              setMessage(null);
+            }}
+          />
+        )
+      ) : null}
+      <Text variant="section" level={2}>
+        {ACCOUNT_TEXT.history}
+      </Text>
+      {entries.length === 0 ? (
+        <Text tone="mid">{ACCOUNT_TEXT.noEntries}</Text>
+      ) : (
+        <Card>
+          {entries.map((entry) => (
+            <View key={entry.id} style={{ ...ROW, justifyContent: 'space-between' }}>
+              <View style={{ flexShrink: 1 }}>
+                <Text>{entry.description}</Text>
+                <Text variant="small">{formatDate(entry.occurredOn)}</Text>
               </View>
-            ))}
-          </Card>
-        )}
-      </Screen>
-    </SafeTop>
+              <Text tone={entry.moneyIn ? 'ink' : 'mid'}>
+                {formatSigned(entry.amount, account.currency, entry.moneyIn)}
+              </Text>
+            </View>
+          ))}
+        </Card>
+      )}
+    </AppShell>
   );
 }
