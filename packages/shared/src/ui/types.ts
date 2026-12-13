@@ -50,6 +50,8 @@ export interface InputProps {
 export interface MenuButtonProps {
   label?: string;
   onPress?: () => void;
+  /** The slim title row's form: as tall as the row, with hitSlop keeping a 44 touch area (DIP-UX6 D-2). */
+  compact?: boolean;
 }
 
 export interface BadgeProps {
@@ -65,6 +67,8 @@ export interface BannerProps {
 
 export interface ScreenProps {
   state?: ScreenState;
+  /** Extra space above the content, for a row that floats over the top of the page (DIP-UX6 D-4). */
+  contentTopInset?: number;
   /** Shown for the empty and error states. */
   message?: string;
   children?: ReactNode;
