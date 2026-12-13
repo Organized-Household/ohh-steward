@@ -100,6 +100,24 @@ export const menuButtonSpec: BoxSpec = {
   minWidth: sizes.minTouch,
 };
 
+/**
+ * The slim title row under the family banner (owner, Dec 13, 2026; DIP-UX6): 65% of the old 44 row,
+ * so 29 tall at least (it still grows with large text). It floats over the page with a page-coloured
+ * fill at this opacity, so the page shows through it.
+ */
+export const TITLE_ROW_MIN_HEIGHT = 29;
+export const TITLE_ROW_FILL_OPACITY = 0.8;
+
+/**
+ * The compact menu button for that row (DIP-UX6 D-2): drawn 44 wide and as tall as the row, with
+ * hitSlop above and below so the touch area stays at least 44 by 44 (S1.4 AC3).
+ */
+export const menuButtonCompactSpec: BoxSpec = {
+  minHeight: TITLE_ROW_MIN_HEIGHT,
+  minWidth: sizes.minTouch,
+};
+export const MENU_COMPACT_HIT_SLOP = { top: 8, bottom: 8, left: 0, right: 0 } as const;
+
 export const MENU_ICON_COLOR: ColorToken = 'ink';
 
 /** The menu icon's size and line weight (Lucide's Menu icon). */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COLOR_PAIR_NAMES, sizes, themeColors, typeScale, type TypeVariant } from '../tokens';
-import { MENU_ICON_COLOR, PRESSABLE_BOXES, allBoxSpecs, menuButtonSpec, buttonSpecs, inputSpec, passwordToggleLabel, textSpec } from './specs';
+import { MENU_COMPACT_HIT_SLOP, MENU_ICON_COLOR, PRESSABLE_BOXES, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, allBoxSpecs, menuButtonCompactSpec, menuButtonSpec, buttonSpecs, inputSpec, passwordToggleLabel, textSpec } from './specs';
 import { nativeBox, nativeText } from './style-native';
 import { webBox, webText } from './style-web';
 
@@ -21,6 +21,18 @@ describe('component specs', () => {
     expect(menuButtonSpec.border).toBeUndefined();
     expect(menuButtonSpec.borderWidth).toBeUndefined();
     expect(MENU_ICON_COLOR).toBe('ink');
+  });
+
+  // DIP-UX6 D-1, D-2 (owner, Dec 13): the title row is 65% of the old 44 row, and the compact menu
+  // button keeps a 44 by 44 touch area through hitSlop (S1.4 AC3).
+  it('makes the title row 65% of 44 and keeps a 44 touch area on its menu button', () => {
+    expect(TITLE_ROW_MIN_HEIGHT).toBe(Math.round(sizes.minTouch * 0.65));
+    expect(menuButtonCompactSpec.minHeight).toBe(TITLE_ROW_MIN_HEIGHT);
+    expect(menuButtonCompactSpec.minWidth ?? 0).toBeGreaterThanOrEqual(sizes.minTouch);
+    const tall = (menuButtonCompactSpec.minHeight ?? 0) + MENU_COMPACT_HIT_SLOP.top + MENU_COMPACT_HIT_SLOP.bottom;
+    expect(tall).toBeGreaterThanOrEqual(sizes.minTouch);
+    expect(TITLE_ROW_FILL_OPACITY).toBeGreaterThan(0);
+    expect(TITLE_ROW_FILL_OPACITY).toBeLessThan(1);
   });
 
   it('keeps primary buttons 52 tall and inputs on card', () => {

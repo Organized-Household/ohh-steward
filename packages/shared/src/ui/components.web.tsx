@@ -120,6 +120,7 @@ export function Input({
   );
 }
 
+// `compact` is for the phone's title row (DIP-UX6); the web has no such row, so it draws the usual button.
 export function MenuButton({ label = MENU_LABEL, onPress }: MenuButtonProps) {
   return (
     <button
@@ -157,8 +158,19 @@ export function Banner({ title, message, tone = 'notice' }: BannerProps) {
   );
 }
 
-export function Screen({ state = 'ready', message, children }: ScreenProps) {
-  const style = { ...column, ...webBox(screenSpec), minHeight: '100vh', maxWidth: rem(sizes.webBase * 30), margin: '0 auto', width: '100%', paddingBottom: `${space.xxl}px` };
+export function Screen({ state = 'ready', message, contentTopInset = 0, children }: ScreenProps) {
+  const box = webBox(screenSpec);
+  const top = box.paddingTop ?? box.padding ?? '0px';
+  const style = {
+    ...column,
+    ...box,
+    minHeight: '100vh',
+    maxWidth: rem(sizes.webBase * 30),
+    margin: '0 auto',
+    width: '100%',
+    paddingBottom: `${space.xxl}px`,
+    ...(contentTopInset > 0 ? { paddingTop: `calc(${String(top)} + ${contentTopInset}px)` } : {}),
+  };
   if (state === 'loading') {
     return (
       <main aria-busy="true" style={style}>
