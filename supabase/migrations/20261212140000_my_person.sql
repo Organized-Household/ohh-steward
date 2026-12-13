@@ -6,9 +6,10 @@
 create function public.my_person()
 returns table (display_name text, role public.person_role, is_owner boolean)
 language sql stable security definer set search_path = '' as $$
-  select p.display_name, me.role, me.is_owner
-  from private.current_person() me
-  join public.people p on p.id = me.person_id
+  select p.display_name, p.role, h.owner_person_id = p.id
+  from public.people p
+  join public.households h on h.id = p.household_id
+  where p.auth_user_id = auth.uid()
 $$;
 comment on function public.my_person() is 'The signed-in caller''s own active, not deleted person: display name, role and whether they are the account owner. No row when there is none.';
 
