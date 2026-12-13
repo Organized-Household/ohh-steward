@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COLOR_PAIR_NAMES, sizes, themeColors, typeScale, type TypeVariant } from '../tokens';
-import { MENU_COMPACT_HIT_SLOP, MENU_ICON_COLOR, PRESSABLE_BOXES, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, allBoxSpecs, menuButtonCompactSpec, menuButtonSpec, buttonSpecs, inputSpec, passwordToggleLabel, textSpec } from './specs';
+import { MENU_COMPACT_HIT_SLOP, MENU_ICON_COLOR, PRESSABLE_BOXES, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, allBoxSpecs, menuButtonCompactSpec, menuButtonSpec, menuCountLabel, menuCountSpec, menuCountText, buttonSpecs, inputSpec, passwordToggleLabel, textSpec } from './specs';
 import { nativeBox, nativeText } from './style-native';
 import { webBox, webText } from './style-web';
 
@@ -77,5 +77,32 @@ describe('password toggle label', () => {
     expect(passwordToggleLabel('PIN', false)).toBe('Show PIN');
     expect(passwordToggleLabel('Your PIN', true)).toBe('Hide PIN');
     expect(passwordToggleLabel('Spinner', false)).toBe('Show password');
+  });
+});
+
+// S5.6 (DIP-S5.6 D-3): the count on the menu button.
+describe('menu button count', () => {
+  it('shows nothing at 0 or below, the number up to 9, then 9+', () => {
+    expect(menuCountText(undefined)).toBeNull();
+    expect(menuCountText(0)).toBeNull();
+    expect(menuCountText(-3)).toBeNull();
+    expect(menuCountText(Number.NaN)).toBeNull();
+    expect(menuCountText(1)).toBe('1');
+    expect(menuCountText(9)).toBe('9');
+    expect(menuCountText(10)).toBe('9+');
+    expect(menuCountText(250)).toBe('9+');
+  });
+
+  it('says the count in the button\'s label', () => {
+    expect(menuCountLabel('Open menu', 0)).toBe('Open menu');
+    expect(menuCountLabel('Open menu', undefined)).toBe('Open menu');
+    expect(menuCountLabel('Open menu', 2)).toBe('Open menu, 2 new');
+    expect(menuCountLabel('Open menu', 12)).toBe('Open menu, more than 9 new');
+  });
+
+  it('uses the primary button\'s colours and fixes no height', () => {
+    expect(menuCountSpec.box.background).toBe(buttonSpecs.primary.box.background);
+    expect(menuCountSpec.text.tone).toBe(buttonSpecs.primary.text.tone);
+    expect(menuCountSpec.box.minHeight).toBeUndefined();
   });
 });

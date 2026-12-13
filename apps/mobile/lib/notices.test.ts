@@ -1,0 +1,218 @@
+// S5.6 (DIP-S5.6): the badge count, notice wording and the reads behind them. TC-5.6-1 to TC-5.6-3.
+import { describe, expect, it, vi } from 'vitest';
+import {
+  NOTICE_TEXT,
+  badgeCount,
+  loadNotices,
+  markNoticeRead,
+  noticeDate,
+  noticeWords,
+  noticesFrom,
+  withoutNotice,
+  type NoticesClient,
+  type NoticeView,
+} from './notices';
+
+const OWNER = '11111111-1111-4111-8111-111111111111';
+const N1 = '22222222-2222-4222-8222-222222222222';
+const N2 = '33333333-3333-4333-8333-333333333333';
+const N3 = '44444444-4444-4444-8444-444444444444';
+
+function row(id: string, createdAt: string, payload: unknown = { changed_by: OWNER, old: true, new: false }, kind = 'visibility_changed') {
+  return { id, kind, payload, created_at: createdAt };
+}
+
+describe('badgeCount', () => {
+  it('counts unread notices, plus requests once S7.5 adds them', () => {
+    expect(badgeCount({ notices: 0 })).toBe(0);
+    expect(badgeCount({ notices: 1 })).toBe(1);
+    expect(badgeCount({ notices: 4, requests: 2 })).toBe(6);
+  });
+
+  it('never goes below 0 or shows a broken number', () => {
+    expect(badgeCount({ notices: -2 })).toBe(0);
+    expect(badgeCount({ notices: Number.NaN })).toBe(0);
+  });
+});
+
+describe('noticesFrom', () => {
+  it('reads visibility notices newest first', () => {
+    const list = noticesFrom([row(N1, '2026-12-12T10:00:00Z'), row(N2, '2026-12-13T10:00:00Z', { changed_by: OWNER, old: false, new: true })]);
+    expect(list.map((n) => n.id)).toEqual([N2, N1]);
+    expect(list[0]).toEqual({ id: N2, kind: 'visibility_changed', createdAt: '2026-12-13T10:00:00Z', changedBy: OWNER, turnedOn: true });
+    expect(list[1]).toMatchObject({ turnedOn: false });
+  });
+
+  it('keeps a notice of an unknown kind so it is counted and can be cleared', () => {
+    const list = noticesFrom([row(N3, '2026-12-13T10:00:00Z', {}, 'child_deleted')]);
+    expect(list).toEqual([{ id: N3, kind: 'other', createdAt: '2026-12-13T10:00:00Z' }]);
+  });
+
+  it('leaves out rows it cannot read', () => {
+    expect(noticesFrom(null)).toEqual([]);
+    expect(noticesFrom([{ id: 'x', kind: 'visibility_changed', created_at: '2026-12-13T10:00:00Z' }, row(N1, 'not a date'), null])).toEqual([]);
+  });
+
+  it('has no actor when changed_by is missing or not an id', () => {
+    const list = noticesFrom([row(N1, '2026-12-13T10:00:00Z', { changed_by: null, old: true, new: false })]);
+    expect(list[0]).toMatchObject({ changedBy: null });
+  });
+});
+
+describe('noticeWords', () => {
+  const names = new Map([[OWNER, 'Joseph']]);
+  const off: NoticeView = { id: N1, kind: 'visibility_changed', createdAt: '2026-12-13T15:00:00Z', changedBy: OWNER, turnedOn: false };
+
+  it('words the off case with who and when (reviewer wording)', () => {
+    expect(noticeWords(off, names, 'America/Toronto')).toEqual({
+      title: 'Parent visibility turned off',
+      body: 'Joseph turned off parent visibility on Dec 13. Parents no longer see each other’s personal budgets.',
+    });
+  });
+
+  it('words the on case', () => {
+    expect(noticeWords({ ...off, turnedOn: true }, names, 'America/Toronto')).toEqual({
+      title: 'Parent visibility turned on',
+      body: 'Joseph turned on parent visibility on Dec 13. Parents can see each other’s personal budgets again.',
+    });
+  });
+
+  it('says "The account owner" when the name cannot be read', () => {
+    expect(noticeWords(off, new Map(), 'America/Toronto').body.startsWith('The account owner turned off')).toBe(true);
+    expect(noticeWords({ ...off, changedBy: null }, names, null).body.startsWith('The account owner')).toBe(true);
+  });
+
+  it('gives an unknown kind plain words', () => {
+    expect(noticeWords({ id: N3, kind: 'other', createdAt: '2026-12-13T15:00:00Z' }, names, null)).toEqual({
+      title: NOTICE_TEXT.otherTitle,
+      body: NOTICE_TEXT.otherBody,
+    });
+  });
+});
+
+describe('noticeDate', () => {
+  it('uses the household time zone', () => {
+    // 03:00 UTC on Dec 14 is still Dec 13 in Toronto.
+    expect(noticeDate('2026-12-14T03:00:00Z', 'America/Toronto')).toBe('Dec 13');
+    expect(noticeDate('2026-12-14T03:00:00Z', 'UTC')).toBe('Dec 14');
+  });
+
+  it('falls back when the time zone is unknown or bad', () => {
+    expect(noticeDate('2026-12-14T12:00:00Z', 'Not/AZone')).toMatch(/^Dec 1[34]$/);
+    expect(noticeDate('2026-12-14T12:00:00Z', null)).toMatch(/^Dec 1[34]$/);
+  });
+});
+
+type Answer = { data: unknown; error: { code?: string } | null };
+
+function fakeClient(answers: { notices?: Answer; people?: Answer; households?: Answer; update?: Answer }) {
+  const calls: { table: string; op: string; args: unknown[] }[] = [];
+  const client = {
+    from(table: string) {
+      return {
+        select(columns: string) {
+          calls.push({ table, op: 'select', args: [columns] });
+          const answer = (table === 'notices' ? answers.notices : table === 'people' ? answers.people : answers.households) ?? { data: [], error: null };
+          const result = Promise.resolve(answer);
+          return Object.assign(result, {
+            is: (column: string, value: unknown) => {
+              calls.push({ table, op: 'is', args: [column, value] });
+              return result;
+            },
+            in: (column: string, values: unknown) => {
+              calls.push({ table, op: 'in', args: [column, values] });
+              return result;
+            },
+          });
+        },
+        update(values: unknown) {
+          calls.push({ table, op: 'update', args: [values] });
+          return {
+            eq: (column: string, value: string) => {
+              calls.push({ table, op: 'eq', args: [column, value] });
+              return {
+                is: (c: string, v: unknown) => {
+                  calls.push({ table, op: 'is', args: [c, v] });
+                  return { select: () => Promise.resolve(answers.update ?? { data: [{ id: value }], error: null }) };
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+  };
+  return { client: client as unknown as NoticesClient, calls };
+}
+
+describe('loadNotices', () => {
+  it('reads unread notices only, then the actors’ names and the time zone', async () => {
+    const { client, calls } = fakeClient({
+      notices: { data: [row(N1, '2026-12-13T10:00:00Z'), row(N2, '2026-12-12T10:00:00Z')], error: null },
+      people: { data: [{ id: OWNER, display_name: ' Joseph ' }], error: null },
+      households: { data: [{ time_zone: 'America/Toronto' }], error: null },
+    });
+    const loaded = await loadNotices(client);
+    expect(loaded?.notices.map((n) => n.id)).toEqual([N1, N2]);
+    expect(loaded?.names.get(OWNER)).toBe('Joseph');
+    expect(loaded?.timeZone).toBe('America/Toronto');
+    expect(calls).toContainEqual({ table: 'notices', op: 'is', args: ['read_at', null] });
+    // One name lookup for the one actor; the phone never filters notices by a person id (RLS does).
+    expect(calls).toContainEqual({ table: 'people', op: 'in', args: ['id', [OWNER]] });
+    expect(calls.filter((c) => c.table === 'notices' && c.op === 'eq')).toEqual([]);
+  });
+
+  it('reads nothing more when there are no notices', async () => {
+    const { client, calls } = fakeClient({ notices: { data: [], error: null } });
+    expect(await loadNotices(client)).toEqual({ notices: [], names: new Map(), timeZone: null });
+    expect(calls.map((c) => c.table)).toEqual(['notices', 'notices']);
+  });
+
+  it('returns null when the notices cannot be read', async () => {
+    const { client } = fakeClient({ notices: { data: null, error: { code: '500' } } });
+    expect(await loadNotices(client)).toBeNull();
+  });
+
+  it('still shows the notices when names cannot be read', async () => {
+    const { client } = fakeClient({
+      notices: { data: [row(N1, '2026-12-13T10:00:00Z')], error: null },
+      people: { data: null, error: { code: '42501' } },
+    });
+    const loaded = await loadNotices(client);
+    expect(loaded?.notices).toHaveLength(1);
+    expect(loaded?.names.size).toBe(0);
+  });
+});
+
+describe('markNoticeRead', () => {
+  it('sets read_at on that one unread notice', async () => {
+    const { client, calls } = fakeClient({});
+    const now = new Date('2026-12-13T22:00:00Z');
+    expect(await markNoticeRead(client, N1, now)).toEqual({ ok: true });
+    expect(calls).toEqual([
+      { table: 'notices', op: 'update', args: [{ read_at: '2026-12-13T22:00:00.000Z' }] },
+      { table: 'notices', op: 'eq', args: ['id', N1] },
+      { table: 'notices', op: 'is', args: ['read_at', null] },
+    ]);
+  });
+
+  it('says it could not save when the database refuses', async () => {
+    const { client } = fakeClient({ update: { data: null, error: { code: '42501' } } });
+    expect(await markNoticeRead(client, N1)).toEqual({ ok: false, message: NOTICE_TEXT.failed });
+  });
+
+  it('says it could not save when the call throws', async () => {
+    const client = { from: vi.fn(() => { throw new Error('offline'); }) } as unknown as NoticesClient;
+    expect(await markNoticeRead(client, N1)).toEqual({ ok: false, message: NOTICE_TEXT.failed });
+  });
+});
+
+describe('withoutNotice', () => {
+  it('takes the pressed card off and lowers the count by one', () => {
+    const loaded = { notices: noticesFrom([row(N1, '2026-12-13T10:00:00Z'), row(N2, '2026-12-12T10:00:00Z')]), names: new Map(), timeZone: null };
+    const after = withoutNotice(loaded, N1);
+    expect(after?.notices.map((n) => n.id)).toEqual([N2]);
+    expect(badgeCount({ notices: after?.notices.length ?? 0 })).toBe(1);
+    expect(withoutNotice(null, N1)).toBeNull();
+  });
+});
