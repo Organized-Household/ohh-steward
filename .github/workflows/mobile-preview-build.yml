@@ -1,10 +1,13 @@
-name: Android preview build
+name: Preview builds
 
-# Starts an EAS build of the phone app (preview profile, Android, internal APK)
+# Starts EAS builds of the phone app (preview profile: Android APK and iOS ad hoc)
 # when the branch mobile-preview is pushed (to a commit that is already on dev).
-# Builds are started by hand, so they don't use up the monthly EAS allowance on
-# every merge. Only commits that are already on dev are built. The build itself runs on
-# Expo's servers; this job only starts it and prints the build page.
+# Builds are started by hand, never on a merge, so they don't use up the monthly
+# EAS allowance. Even then, a platform is built only when its native fingerprint
+# (the runtime version) has no finished or running preview build yet; a
+# JavaScript-only change reaches phones as an EAS Update instead. Only commits
+# that are already on dev are built. The builds run on Expo's servers; this job
+# only starts them.
 on:
   push:
     branches:
@@ -43,13 +46,39 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Start the EAS build
+      - name: Start the builds that are needed
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: >-
-          npx --yes eas-cli@28.3.0 build
-          --platform android
-          --profile preview
-          --non-interactive
-          --no-wait
+        run: |
+          set -euo pipefail
+          eas() { npx --yes eas-cli@28.3.0 "$@"; }
+          echo "### Preview builds" >> "$GITHUB_STEP_SUMMARY"
+          for platform in android ios; do
+            runtime=$(npx expo-updates runtimeversion:resolve --platform "$platform" | jq -r '.runtimeVersion // empty')
+            if [ -z "$runtime" ]; then
+              echo "::error::Could not work out the $platform runtime version; nothing was built for $platform."
+              exit 1
+            fi
+            # A finished build, or one still queued or running, already serves this runtime.
+            existing=$(eas build:list \
+              --platform "$platform" \
+              --build-profile preview \
+              --runtime-version "$runtime" \
+              --limit 10 \
+              --json \
+              --non-interactive \
+              | jq -r '[.[] | select(.status == "FINISHED" or .status == "NEW" or .status == "IN_QUEUE" or .status == "IN_PROGRESS")][0].id // empty')
+            if [ -n "$existing" ]; then
+              echo "Build needed for $platform: no. Build $existing already has runtime $runtime."
+              echo "- $platform: no build needed, runtime $runtime is already built" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            echo "Build needed for $platform: yes. Starting one for runtime $runtime."
+            eas build \
+              --platform "$platform" \
+              --profile preview \
+              --non-interactive \
+              --no-wait
+            echo "- $platform: build started for runtime $runtime" >> "$GITHUB_STEP_SUMMARY"
+          done

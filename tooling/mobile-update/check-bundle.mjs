@@ -28,6 +28,19 @@ export function checkBundle(bundle, config) {
   ];
 }
 
+// Groups an export's code by platform, from its _expo/static/js/<platform>/ folders.
+export function bundlesByPlatform(dir, files) {
+  const bundles = new Map();
+  for (const file of files) {
+    if (!file.endsWith('.js') && !file.endsWith('.hbc')) continue;
+    const parts = path.relative(dir, file).split(path.sep);
+    if (parts.length < 5 || parts.slice(0, 3).join('/') !== '_expo/static/js') continue;
+    const platform = parts[3];
+    bundles.set(platform, `${bundles.get(platform) ?? ''}\n${readFileSync(file, 'latin1')}`);
+  }
+  return bundles;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dir = process.argv[2];
   if (!dir) {
@@ -47,14 +60,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(`::error::The preview settings were refused (${error.code ?? 'unknown'}); nothing was published.`);
     process.exit(1);
   }
-  const bundle = filesUnder(dir)
-    .filter((file) => file.endsWith('.js') || file.endsWith('.hbc'))
-    .map((file) => readFileSync(file, 'latin1'))
-    .join('\n');
-  let failed = false;
-  for (const [label, ok] of checkBundle(bundle, config)) {
-    console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`);
-    if (!ok) failed = true;
+  // Each platform's bundle is checked on its own, so one good bundle can't hide a bad one.
+  const bundles = bundlesByPlatform(dir, filesUnder(dir));
+  let failed = bundles.size === 0;
+  if (failed) console.log('FAIL a platform bundle was exported');
+  for (const [platform, bundle] of bundles) {
+    for (const [label, ok] of checkBundle(bundle, config)) {
+      console.log(`${ok ? 'ok  ' : 'FAIL'} ${platform}: ${label}`);
+      if (!ok) failed = true;
+    }
   }
   if (failed) {
     console.error('::error::The exported bundle failed its checks; nothing was published.');
