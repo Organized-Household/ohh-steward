@@ -459,9 +459,17 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "ensure_period":
+            "create_child":
+{ Args: { "p_actor": string,"p_auth_user_id": string,"p_birth_date": string,"p_display_name": string,"p_sign_in_type": Database["public"]['Enums']["sign_in_type"],"p_username": string }; Returns: string
+                           },
+"ensure_period":
 { Args: { "p_budget_id": string }; Returns: {
               "end_date": string,"id": string,"start_date": string
+            }[]
+                           },
+"household_people":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "display_name": string,"id": string,"is_owner": boolean,"role": Database["public"]['Enums']["person_role"],"sign_in_type": Database["public"]['Enums']["sign_in_type"],"username": string
             }[]
                            },
 "kid_sign_in_begin":
@@ -487,6 +495,9 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "display_name": string,"is_owner": boolean,"role": Database["public"]['Enums']["person_role"]
             }[]
+                           },
+"prepare_add_child":
+{ Args: { "p_birth_date": string,"p_display_name": string,"p_sign_in_type": Database["public"]['Enums']["sign_in_type"],"p_username": string }; Returns: string
                            },
 "prepare_pin_reset":
 { Args: { "p_person_id": string }; Returns: {
