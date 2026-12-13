@@ -1,4 +1,4 @@
-import { nativeFontFamilies, space, typeScale } from '@ohh/shared';
+import { nativeFontFamilies, space } from '@ohh/shared';
 import { Banner, Button, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -131,55 +131,47 @@ export default function Menu() {
           paddingHorizontal: space.page,
         }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text
-            style={{
-              fontFamily: nativeFontFamilies.display[600],
-              fontSize: typeScale.appBar.size,
-              lineHeight: typeScale.appBar.lineHeight,
-              color: colors.onDark,
-            }}
-          >
-            Steward
-          </Text>
+        {/* DIP-UX5 (owner, Dec 13): no "Steward" title; the person shares the top row with the close button. */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: me ? space.l : 0 }}>
+          {me ? (
+            <>
+              <View
+                importantForAccessibility="no-hide-descendants"
+                accessibilityElementsHidden
+                style={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: 26,
+                  backgroundColor: me.role === 'child' ? colors.tint : colors.accent,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={body(600, 19, 24, colors.dark)}>{initialOf(me.displayName)}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text
+                  accessibilityRole="header"
+                  style={{
+                    fontFamily: nativeFontFamilies.display[500],
+                    fontSize: 22,
+                    lineHeight: 28,
+                    color: colors.onDark,
+                  }}
+                >
+                  {me.displayName}
+                </Text>
+                <Text style={body(400, 14, 20, colors.soft)}>{roleLine(me)}</Text>
+              </View>
+            </>
+          ) : (
+            <View style={{ flex: 1 }} />
+          )}
           <CloseButton label={MENU_TEXT.close} onPress={close} />
         </View>
 
         {state.status === 'loading' || result === null ? (
           <ActivityIndicator accessibilityLabel="Loading" color={colors.onDark} style={{ marginTop: space.xl }} />
-        ) : null}
-
-        {me ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: space.xl, marginBottom: space.l }}>
-            <View
-              importantForAccessibility="no-hide-descendants"
-              accessibilityElementsHidden
-              style={{
-                width: 52,
-                height: 52,
-                borderRadius: 26,
-                backgroundColor: me.role === 'child' ? colors.tint : colors.accent,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Text style={body(600, 19, 24, colors.dark)}>{initialOf(me.displayName)}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text
-                accessibilityRole="header"
-                style={{
-                  fontFamily: nativeFontFamilies.display[500],
-                  fontSize: 26,
-                  lineHeight: 32,
-                  color: colors.onDark,
-                }}
-              >
-                {me.displayName}
-              </Text>
-              <Text style={body(400, 14, 20, colors.soft)}>{roleLine(me)}</Text>
-            </View>
-          </View>
         ) : null}
 
         {result?.status === 'none' ? (
