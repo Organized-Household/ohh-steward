@@ -121,7 +121,7 @@ export function Input({
           defaultValue={defaultValue}
           onChangeText={onChangeText}
           secureTextEntry={isPassword && !shown}
-          keyboardType={keyboard === 'number-pad' ? 'number-pad' : type === 'email' ? 'email-address' : 'default'}
+          keyboardType={keyboard !== 'default' ? keyboard : type === 'email' ? 'email-address' : 'default'}
           maxLength={maxLength}
           autoCapitalize={autoCapitalize ?? (type === 'text' ? 'sentences' : 'none')}
           autoCorrect={autoCorrect ?? type === 'text'}
