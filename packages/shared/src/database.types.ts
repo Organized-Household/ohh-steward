@@ -377,14 +377,14 @@ isOneToOne: false
                   ]
                 },"transactions": {
                   Row: {
-                    "amount": number,"approval_status": Database["public"]['Enums']["approval_status"],"balance_record_id": string,"budget_id": string,"category_id": string | null,"created_at": string,"created_by": string | null,"deleted_at": string | null,"description": string,"direction": Database["public"]['Enums']["transaction_direction"],"household_id": string,"id": string,"occurred_at_time": string | null,"occurred_on": string,"purchase_request_id": string | null,"source": Database["public"]['Enums']["transaction_source"],"store": string | null,"updated_at": string,"updated_by": string | null
+                    "amount": number,"approval_status": Database["public"]['Enums']["approval_status"],"balance_record_id": string,"budget_id": string,"category_id": string | null,"created_at": string,"created_by": string | null,"deleted_at": string | null,"description": string,"direction": Database["public"]['Enums']["transaction_direction"],"household_id": string,"id": string,"occurred_at_time": string | null,"occurred_on": string,"purchase_request_id": string | null,"source": Database["public"]['Enums']["transaction_source"],"store": string | null,"transfer_id": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount": number,"approval_status"?: Database["public"]['Enums']["approval_status"],"balance_record_id": string,"budget_id": string,"category_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"deleted_at"?: string | null,"description": string,"direction"?: Database["public"]['Enums']["transaction_direction"],"household_id": string,"id"?: string,"occurred_at_time"?: string | null,"occurred_on": string,"purchase_request_id"?: string | null,"source"?: Database["public"]['Enums']["transaction_source"],"store"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "amount": number,"approval_status"?: Database["public"]['Enums']["approval_status"],"balance_record_id": string,"budget_id": string,"category_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"deleted_at"?: string | null,"description": string,"direction"?: Database["public"]['Enums']["transaction_direction"],"household_id": string,"id"?: string,"occurred_at_time"?: string | null,"occurred_on": string,"purchase_request_id"?: string | null,"source"?: Database["public"]['Enums']["transaction_source"],"store"?: string | null,"transfer_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "amount"?: number,"approval_status"?: Database["public"]['Enums']["approval_status"],"balance_record_id"?: string,"budget_id"?: string,"category_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"deleted_at"?: string | null,"description"?: string,"direction"?: Database["public"]['Enums']["transaction_direction"],"household_id"?: string,"id"?: string,"occurred_at_time"?: string | null,"occurred_on"?: string,"purchase_request_id"?: string | null,"source"?: Database["public"]['Enums']["transaction_source"],"store"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "amount"?: number,"approval_status"?: Database["public"]['Enums']["approval_status"],"balance_record_id"?: string,"budget_id"?: string,"category_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"deleted_at"?: string | null,"description"?: string,"direction"?: Database["public"]['Enums']["transaction_direction"],"household_id"?: string,"id"?: string,"occurred_at_time"?: string | null,"occurred_on"?: string,"purchase_request_id"?: string | null,"source"?: Database["public"]['Enums']["transaction_source"],"store"?: string | null,"transfer_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -471,6 +471,9 @@ isOneToOne: false
                            },
 "kid_sign_in_succeeded":
 { Args: { "p_person_id": string }; Returns: undefined
+                           },
+"move_goal_money":
+{ Args: { "p_account_id": string,"p_amount": number,"p_direction": string,"p_goal_id": string }; Returns: string
                            },
 "my_budgets":
 { Args: Record<PropertyKey, never>; Returns: {
