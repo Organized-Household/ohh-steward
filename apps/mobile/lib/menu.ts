@@ -1,0 +1,80 @@
+// The Menu screen's rows (S6.1 AC1, AC3; DIP-S6.1 D-2, D-3, D-4). Rows and order follow the
+// EverMenu mockup; who may use each screen comes from that screen's own story. Hiding a row is
+// convenience only: the database rules (S2.4, S2.5) refuse what a role may not do.
+// A row with no href is a screen from a later story: shown as "Coming soon", not pressable.
+// When that story lands it gives its row an href here.
+import { ADD_SPENDING_PATH } from './add-spending';
+import type { Me, PersonRole } from './me';
+
+export interface MenuRowDef {
+  label: string;
+  href: string | null;
+  roles: readonly PersonRole[];
+}
+
+export interface MenuGroupDef {
+  title: string;
+  rows: readonly MenuRowDef[];
+}
+
+const EVERYONE: readonly PersonRole[] = ['parent', 'other_adult', 'child'];
+const PARENTS: readonly PersonRole[] = ['parent'];
+const CHILDREN: readonly PersonRole[] = ['child'];
+
+export const MENU_GROUPS: readonly MenuGroupDef[] = [
+  {
+    title: 'Money',
+    rows: [
+      { label: 'My budget', href: '/home', roles: EVERYONE }, // S6.2, S7.1
+      { label: 'Household totals', href: null, roles: PARENTS }, // S6.6
+      { label: 'Requests to approve', href: null, roles: PARENTS }, // S7.5
+      { label: 'Add spending', href: ADD_SPENDING_PATH, roles: EVERYONE }, // S6.3
+      { label: 'Ask to buy', href: null, roles: CHILDREN }, // S7.4
+      { label: 'Savings goals', href: null, roles: EVERYONE }, // S6.8
+    ],
+  },
+  {
+    title: 'Household',
+    rows: [
+      { label: 'People and privacy', href: null, roles: PARENTS }, // S5.x
+      { label: 'Categories', href: null, roles: PARENTS }, // S5.4
+      { label: 'Allowance and limits', href: null, roles: PARENTS }, // S7.2, S7.3
+      { label: 'History', href: null, roles: PARENTS }, // S11.2
+    ],
+  },
+];
+
+export const MENU_TEXT = {
+  noHousehold: "Your account isn't part of a household yet.",
+  loadFailed: "Couldn't load the menu. Check your connection and try again.",
+  tryAgain: 'Try again',
+  comingSoon: 'Coming soon',
+  settings: 'Settings',
+  signOut: 'Sign out',
+  close: 'Close menu',
+} as const;
+
+/** The groups and rows for this person. No person (or an unknown one) gets no rows. */
+export function menuFor(me: Me | null): MenuGroupDef[] {
+  if (!me) return [];
+  return MENU_GROUPS.map((group) => ({
+    title: group.title,
+    rows: group.rows.filter((row) => row.roles.includes(me.role)),
+  })).filter((group) => group.rows.length > 0);
+}
+
+const ROLE_NAMES: Readonly<Record<PersonRole, string>> = {
+  parent: 'Parent',
+  other_adult: 'Other adult',
+  child: 'Child',
+};
+
+export function roleLine(me: Me): string {
+  return me.role === 'parent' && me.isOwner ? 'Parent · account owner' : ROLE_NAMES[me.role];
+}
+
+/** The first character of the name (a whole emoji counts as one), upper-cased; "?" for none. */
+export function initialOf(name: string): string {
+  const first = Array.from(name.trim())[0];
+  return first ? first.toUpperCase() : '?';
+}

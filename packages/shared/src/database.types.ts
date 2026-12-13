@@ -462,6 +462,11 @@ isOneToOne: false
 "my_idle_timeout":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"my_person":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "display_name": string,"is_owner": boolean,"role": Database["public"]['Enums']["person_role"]
+            }[]
+                           },
 "prepare_pin_reset":
 { Args: { "p_person_id": string }; Returns: {
               "actor_person_id": string,"child_auth_user_id": string

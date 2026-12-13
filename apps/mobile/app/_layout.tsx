@@ -18,10 +18,17 @@ export default function RootLayout() {
   });
   if (!fontsLoaded && !fontError) return null;
 
+  // DIP-S6.1 D-7: Home and Menu draw their own top rows (mockups); Settings and Add spending get
+  // a plain title instead of the file name. Other screens keep their headers for now.
   return (
     <ThemeProvider pair={DEFAULT_COLOR_PAIR}>
       <AuthProvider>
-        <Stack />
+        <Stack>
+          <Stack.Screen name="home" options={{ headerShown: false }} />
+          <Stack.Screen name="menu" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
+          <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+          <Stack.Screen name="add-spending" options={{ title: 'Add spending' }} />
+        </Stack>
       </AuthProvider>
     </ThemeProvider>
   );
