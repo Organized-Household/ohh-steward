@@ -14,7 +14,7 @@ begin
   end if;
 end $$;
 
-select plan(58);
+select plan(61);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -499,13 +499,13 @@ language sql as $$
                 pg_temp.id('Elms'), pg_temp.id('MoB'), pg_temp.id('MoCash'), 'expense', p_amount, p_description,
                 (now() at time zone (select time_zone from public.households where id = pg_temp.id('Elms')))::date)
 $$;
-select pg_temp.try_as('Mo', pg_temp.move_sql('MoBox', 'MoCash', 10, 'in'));
-select pg_temp.try_as('Mo', pg_temp.mo_spend_sql(5, 'Snack'));
+select is(pg_temp.try_as('Mo', pg_temp.move_sql('MoBox', 'MoCash', 10, 'in')), 'ok:1', 'a child with a 12 daily limit puts 10 into a goal');
+select is(pg_temp.try_as('Mo', pg_temp.mo_spend_sql(5, 'Snack')), 'ok:1', 'then adds a 5 expense');
 select is((select approval_status::text from public.transactions where budget_id = pg_temp.id('MoB') and description = 'Snack'),
   'not_needed', 'a 5 expense after putting 10 into a goal stays within a 12 daily limit');
 select is((select count(*) from public.transactions where budget_id = pg_temp.id('MoB') and transfer_id is not null
   and approval_status = 'not_needed'), 2::bigint, 'the move''s own halves are not marked either');
-select pg_temp.try_as('Mo', pg_temp.mo_spend_sql(8, 'Comic'));
+select is(pg_temp.try_as('Mo', pg_temp.mo_spend_sql(8, 'Comic')), 'ok:1', 'control: then adds an 8 expense');
 select is((select approval_status::text from public.transactions where budget_id = pg_temp.id('MoB') and description = 'Comic'),
   'not_approved', 'control: real spending past the limit (5 + 8) is still marked');
 
