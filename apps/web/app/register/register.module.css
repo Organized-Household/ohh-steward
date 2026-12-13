@@ -1,0 +1,335 @@
+/* S4.2 sign-up page (DIP-S4.2), from the WebRegister mockup. Colours only through the theme variables.
+   Sizes in rem. Phones: one column below 760px, with the summary under the form. */
+
+.page {
+  min-height: 100%;
+  background: var(--ohh-bg);
+  color: var(--ohh-muted);
+  font-family: var(--register-font-body);
+}
+
+.wrap {
+  max-width: 75rem;
+  margin: 0 auto;
+  padding-left: 2.5rem;
+  padding-right: 2.5rem;
+  box-sizing: border-box;
+}
+
+.display {
+  font-family: var(--register-font-display);
+  font-weight: 600;
+  color: var(--ohh-ink);
+}
+
+/* Top bar */
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-top: 1.375rem;
+  padding-bottom: 1.375rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  text-decoration: none;
+  min-height: 2.75rem;
+}
+
+.mark {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.625rem;
+  background: var(--ohh-dark);
+  color: var(--ohh-card);
+  font-family: var(--register-font-display);
+  font-weight: 600;
+  font-size: 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.brandName {
+  font-size: 1.375rem;
+}
+
+.navNote {
+  margin-left: auto;
+  font-size: 0.9375rem;
+  text-align: right;
+}
+
+/* Form */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+  padding-top: 2rem;
+  padding-bottom: 4.5rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 2.75rem;
+  line-height: 1.15;
+}
+
+.lead {
+  margin: 0.625rem 0 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--ohh-mid);
+}
+
+.card,
+.summary {
+  margin-top: 1rem;
+  padding: 1.75rem;
+  border-radius: 1.375rem;
+  background: var(--ohh-card);
+  border: 1px solid var(--ohh-hair);
+}
+
+.card:first-of-type {
+  margin-top: 1.75rem;
+}
+
+.summary {
+  position: sticky;
+  top: 1.5rem;
+  margin-top: 0;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 1.375rem;
+}
+
+.subLabel {
+  margin: 1.25rem 0 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ohh-ink);
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.875rem;
+  margin-top: 1rem;
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-height: 2.75rem;
+  text-align: left;
+  padding: 1.125rem;
+  border-radius: 1rem;
+  background: var(--ohh-card);
+  border: 2px solid var(--ohh-hair);
+  font-family: var(--register-font-body);
+  color: var(--ohh-muted);
+  cursor: pointer;
+}
+
+.choice[aria-pressed='true'] {
+  background: var(--ohh-accent-tint);
+  border-color: var(--ohh-dark);
+}
+
+.choice:focus-visible,
+.submit:focus-visible,
+.brand:focus-visible,
+.link:focus-visible {
+  outline: 3px solid var(--ohh-mid);
+  outline-offset: 2px;
+}
+
+.choiceName {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ohh-mid);
+}
+
+.choicePrice {
+  font-size: 1.75rem;
+}
+
+.choiceUnit {
+  font-family: var(--register-font-body);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--ohh-muted);
+}
+
+.choicePoint {
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 1rem;
+  margin-top: 1rem;
+}
+
+.note {
+  margin: 0.875rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+/* Summary */
+.lines {
+  margin: 1.125rem 0 0;
+}
+
+.line {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.5rem;
+  font-size: 1rem;
+}
+
+.line dt,
+.line dd {
+  margin: 0;
+}
+
+.strong {
+  font-weight: 600;
+  color: var(--ohh-ink);
+}
+
+.rule {
+  height: 1px;
+  background: var(--ohh-hair);
+  margin: 1rem 0;
+}
+
+.total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.totalPrice {
+  font-size: 1.75rem;
+}
+
+.small {
+  margin: 0.375rem 0 0;
+  font-size: 0.875rem;
+}
+
+.noCharge {
+  margin: 1rem 0 0;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--ohh-tint);
+  color: var(--ohh-ink);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.error {
+  margin: 0.75rem 0 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ohh-ink);
+}
+
+.submit {
+  margin-top: 1.25rem;
+  width: 100%;
+  min-height: 3.375rem;
+  border-radius: 0.875rem;
+  border: 0;
+  background: var(--ohh-dark);
+  color: var(--ohh-card);
+  font-family: var(--register-font-body);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.submit:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+/* Done */
+.done {
+  max-width: 45rem;
+  margin: 0 auto;
+  padding: 4.5rem 0 6rem;
+  text-align: center;
+}
+
+.doneIcon {
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 50%;
+  background: var(--ohh-tint);
+  color: var(--ohh-mid);
+  margin: 0 auto 1.375rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.doneLead {
+  margin: 0.75rem 0 0;
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+.doneNote {
+  margin: 0.75rem 0 1.25rem;
+  font-size: 1rem;
+  color: var(--ohh-ink);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-top: 1.25rem;
+  font-weight: 600;
+  color: var(--ohh-dark);
+}
+
+@media (max-width: 760px) {
+  .wrap {
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+  }
+
+  .navNote {
+    display: none;
+  }
+
+  .layout,
+  .choices,
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .summary {
+    position: static;
+    margin-top: 0;
+  }
+
+  .title {
+    font-size: 2rem;
+  }
+}

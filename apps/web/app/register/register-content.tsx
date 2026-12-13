@@ -1,0 +1,274 @@
+'use client';
+
+import type { CSSProperties, FormEvent } from 'react';
+import Link from 'next/link';
+import { useState } from 'react';
+import {
+  BILLING_PERIODS,
+  PLAN_IDS,
+  PLANS,
+  fonts,
+  periodPrice,
+  type BillingPeriod,
+  type PlanId,
+  type StoreLinks,
+} from '@ohh/shared';
+import { Input } from '@ohh/shared/ui';
+import { StoreButton } from '../home-content';
+import homeStyles from '../home.module.css';
+import {
+  browserTimeZone,
+  checkRegisterForm,
+  sendRegistration,
+  type RegisterField,
+} from '../../lib/register-form';
+import styles from './register.module.css';
+
+// S4.2 sign-up page (DIP-S4.2 D-1, D-2, B-5, R-1), from the WebRegister mockup with the owner's plans
+// (OC-2, OC-3). Nothing is charged here: payments are paused, and the household starts unpaid.
+
+export const REGISTER_TEXT = {
+  alreadySignedUp: 'Already signed up? Use the app on your phone.',
+  title: 'Sign up your household',
+  lead: "You'll be the account owner. You can add the rest of the family in the app.",
+  planStep: '1. Choose a plan',
+  periodLabel: 'How often to pay',
+  aboutStep: '2. About you',
+  nameNote: 'Your household is named after your last name. You can give it a family nickname in the app.',
+  summaryTitle: 'Your plan',
+  tax: 'Tax',
+  taxValue: 'Added when you pay',
+  beforeTax: 'Before tax',
+  noChargeNow: "You won't be charged now. We'll ask you to pay later, before anything is charged.",
+  submit: 'Create my household',
+  submitting: 'Creating your household…',
+  doneTitle: 'Check your email',
+  doneLead: 'Open the link we sent to confirm your address. Then get the app on your phone and sign in with that email.',
+  doneExisting: 'Already have an account? Sign in on the app with this email.',
+  backHome: 'Back to the home page',
+} as const;
+
+export const PLAN_POINTS: Readonly<Record<PlanId, string>> = {
+  family: 'Up to 5 people, a budget for each, and a shared household budget',
+  individual: 'Just you, with one budget',
+};
+
+export const PLAN_INCLUDES: Readonly<Record<PlanId, string>> = {
+  family: 'Household of up to 5',
+  individual: 'One person, one budget',
+};
+
+export const PERIOD_TEXT: Readonly<Record<BillingPeriod, { name: string; unit: string; renews: string }>> = {
+  monthly: { name: 'Monthly', unit: '/month', renews: 'Renews every month. Prices in US dollars.' },
+  yearly: { name: 'Yearly · 1 month free', unit: '/year', renews: 'Renews every year. Prices in US dollars.' },
+};
+
+/** The plan from the home page's link (?plan=), or Family. */
+export function initialPlan(value: unknown): PlanId {
+  const first = Array.isArray(value) ? value[0] : value;
+  return first === 'individual' ? 'individual' : 'family';
+}
+
+type Fields = { firstName: string; lastName: string; email: string; password: string };
+
+export function RegisterDone({ storeLinks }: { storeLinks: StoreLinks }) {
+  return (
+    <section className={styles.done} aria-labelledby="register-done">
+      <div className={styles.doneIcon} aria-hidden="true">
+        <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
+      </div>
+      <h1 id="register-done" className={`${styles.display} ${styles.title}`}>
+        {REGISTER_TEXT.doneTitle}
+      </h1>
+      <p className={styles.doneLead}>{REGISTER_TEXT.doneLead}</p>
+      <p className={styles.doneNote}>{REGISTER_TEXT.doneExisting}</p>
+      <div className={homeStyles.stores}>
+        <StoreButton small="Get it on" name="Google Play" address={storeLinks.googlePlay} />
+        <StoreButton small="Download on the" name="App Store" address={storeLinks.appStore} />
+      </div>
+      <Link className={styles.link} href="/">
+        {REGISTER_TEXT.backHome}
+      </Link>
+    </section>
+  );
+}
+
+export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; storeLinks: StoreLinks }) {
+  const [plan, setPlan] = useState<PlanId>(startPlan);
+  const [period, setPeriod] = useState<BillingPeriod>('yearly');
+  const [fields, setFields] = useState<Fields>({ firstName: '', lastName: '', email: '', password: '' });
+  const [errors, setErrors] = useState<Partial<Record<RegisterField, string>>>({});
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+
+  const fontVariables = {
+    '--register-font-display': fonts.display.webStack,
+    '--register-font-body': fonts.body.webStack,
+  } as CSSProperties;
+
+  const field = (name: keyof Fields) => (text: string) => setFields((current) => ({ ...current, [name]: text }));
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setMessage(null);
+    const check = checkRegisterForm({ ...fields, plan, period, timeZone: browserTimeZone() });
+    if (!check.ok) {
+      setErrors(check.errors);
+      return;
+    }
+    setErrors({});
+    setBusy(true);
+    const outcome = await sendRegistration(check.value, (url, init) => fetch(url, init));
+    setBusy(false);
+    if (outcome.kind === 'check_email') {
+      setFields({ firstName: '', lastName: '', email: '', password: '' });
+      setDone(true);
+    } else if (outcome.kind === 'fields') {
+      setErrors(outcome.errors);
+    } else {
+      setMessage(outcome.message);
+    }
+  }
+
+  const price = periodPrice(plan, period);
+
+  return (
+    <div className={styles.page} style={fontVariables}>
+      <header className={styles.wrap}>
+        <nav className={styles.nav} aria-label="Main">
+          <Link href="/" className={styles.brand} aria-label="Steward home">
+            <span className={styles.mark} aria-hidden="true">
+              S
+            </span>
+            <span className={`${styles.display} ${styles.brandName}`}>Steward</span>
+          </Link>
+          <span className={styles.navNote}>{REGISTER_TEXT.alreadySignedUp}</span>
+        </nav>
+      </header>
+
+      <main className={styles.wrap}>
+        {done ? (
+          <RegisterDone storeLinks={storeLinks} />
+        ) : (
+          <form className={styles.layout} onSubmit={onSubmit} noValidate>
+            <div>
+              <h1 className={`${styles.display} ${styles.title}`}>{REGISTER_TEXT.title}</h1>
+              <p className={styles.lead}>{REGISTER_TEXT.lead}</p>
+
+              <section className={styles.card} aria-labelledby="plan-step">
+                <h2 id="plan-step" className={`${styles.display} ${styles.cardTitle}`}>
+                  {REGISTER_TEXT.planStep}
+                </h2>
+                <div className={styles.choices}>
+                  {PLAN_IDS.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={styles.choice}
+                      aria-pressed={plan === id}
+                      onClick={() => setPlan(id)}
+                    >
+                      <span className={styles.choiceName}>{PLANS[id].name}</span>
+                      <span className={`${styles.display} ${styles.choicePrice}`}>
+                        {periodPrice(id, 'monthly')}
+                        <span className={styles.choiceUnit}> {PERIOD_TEXT.monthly.unit}</span>
+                      </span>
+                      <span className={styles.choicePoint}>{PLAN_POINTS[id]}</span>
+                    </button>
+                  ))}
+                </div>
+                <p className={styles.subLabel} id="period-label">
+                  {REGISTER_TEXT.periodLabel}
+                </p>
+                <div className={styles.choices} role="group" aria-labelledby="period-label">
+                  {BILLING_PERIODS.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={styles.choice}
+                      aria-pressed={period === id}
+                      onClick={() => setPeriod(id)}
+                    >
+                      <span className={styles.choiceName}>{PERIOD_TEXT[id].name}</span>
+                      <span className={`${styles.display} ${styles.choicePrice}`}>
+                        {periodPrice(plan, id)}
+                        <span className={styles.choiceUnit}> {PERIOD_TEXT[id].unit}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                {errors.plan || errors.period ? (
+                  <p role="alert" className={styles.error}>
+                    {errors.plan ?? errors.period}
+                  </p>
+                ) : null}
+              </section>
+
+              <section className={styles.card} aria-labelledby="about-step">
+                <h2 id="about-step" className={`${styles.display} ${styles.cardTitle}`}>
+                  {REGISTER_TEXT.aboutStep}
+                </h2>
+                <div className={styles.fields}>
+                  <Input id="first-name" label="First name" value={fields.firstName} onChangeText={field('firstName')} maxLength={60} error={errors.firstName} />
+                  <Input id="last-name" label="Last name" value={fields.lastName} onChangeText={field('lastName')} maxLength={60} error={errors.lastName} />
+                  <Input id="email" label="Email" type="email" value={fields.email} onChangeText={field('email')} error={errors.email} />
+                  <Input
+                    id="password"
+                    label="Password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={fields.password}
+                    onChangeText={field('password')}
+                    error={errors.password}
+                  />
+                </div>
+                <p className={styles.note}>{REGISTER_TEXT.nameNote}</p>
+              </section>
+            </div>
+
+            <aside className={styles.summary} aria-labelledby="summary-title">
+              <h2 id="summary-title" className={`${styles.display} ${styles.cardTitle}`}>
+                {REGISTER_TEXT.summaryTitle}
+              </h2>
+              <dl className={styles.lines}>
+                <div className={styles.line}>
+                  <dt>
+                    Steward {PLANS[plan].name}, {period}
+                  </dt>
+                  <dd className={styles.strong}>{price}</dd>
+                </div>
+                <div className={styles.line}>
+                  <dt>{PLAN_INCLUDES[plan]}</dt>
+                  <dd>Included</dd>
+                </div>
+                <div className={styles.line}>
+                  <dt>{REGISTER_TEXT.tax}</dt>
+                  <dd>{REGISTER_TEXT.taxValue}</dd>
+                </div>
+              </dl>
+              <div className={styles.rule} />
+              <div className={styles.total}>
+                <span className={styles.strong}>{REGISTER_TEXT.beforeTax}</span>
+                <span className={`${styles.display} ${styles.totalPrice}`}>{price}</span>
+              </div>
+              <p className={styles.small}>{PERIOD_TEXT[period].renews}</p>
+              <p className={styles.noCharge}>{REGISTER_TEXT.noChargeNow}</p>
+              {message ? (
+                <p role="alert" className={styles.error}>
+                  {message}
+                </p>
+              ) : null}
+              <button type="submit" className={styles.submit} disabled={busy}>
+                {busy ? REGISTER_TEXT.submitting : REGISTER_TEXT.submit}
+              </button>
+            </aside>
+          </form>
+        )}
+      </main>
+    </div>
+  );
+}

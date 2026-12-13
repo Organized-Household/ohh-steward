@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLANS, PLAN_CURRENCY, formatPrice, isPlanId } from './plans';
+import { PLANS, PLAN_CURRENCY, formatPrice, isBillingPeriod, isPlanId, periodPrice } from './plans';
 
 // DIP-S4.1 B-1 and OC-3: the owner's prices and limits.
 describe('plans', () => {
@@ -33,5 +33,16 @@ describe('plans', () => {
     expect(isPlanId('individual')).toBe(true);
     expect(isPlanId('team')).toBe(false);
     expect(isPlanId(undefined)).toBe(false);
+  });
+
+  it('knows its billing periods and their prices', () => {
+    expect(isBillingPeriod('monthly')).toBe(true);
+    expect(isBillingPeriod('yearly')).toBe(true);
+    expect(isBillingPeriod('weekly')).toBe(false);
+    expect(isBillingPeriod(null)).toBe(false);
+    expect(periodPrice('family', 'monthly')).toBe('$4.99');
+    expect(periodPrice('family', 'yearly')).toBe('$54.89');
+    expect(periodPrice('individual', 'monthly')).toBe('$1.99');
+    expect(periodPrice('individual', 'yearly')).toBe('$21.89');
   });
 });

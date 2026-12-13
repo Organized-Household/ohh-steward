@@ -153,7 +153,7 @@ function PlanCard({ plan, featured }: { plan: Plan; featured: boolean }) {
   );
 }
 
-function StoreButton({ small, name, address }: { small: string; name: string; address: string }) {
+export function StoreButton({ small, name, address }: { small: string; name: string; address: string }) {
   const href = storeHref(address);
   if (!href) {
     return (
