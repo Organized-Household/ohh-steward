@@ -1,12 +1,15 @@
 // Phone entry point (React Native). Text keeps React Native's default font scaling, and no box that
 // holds text has a fixed height, so text grows with the phone's setting and is never cut off (AC4).
 import { Eye, EyeOff } from 'lucide-react-native';
+import { Menu } from 'lucide-react-native';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text as RNText, TextInput, View } from 'react-native';
 import { DEFAULT_COLOR_PAIR, sizes, themeColors, type ColorPairName, type ThemeColors } from '../tokens';
 import {
   LOADING_TEXT,
   MENU_ICON_COLOR,
+  MENU_ICON_SIZE,
+  MENU_ICON_STROKE,
   PASSWORD_TOGGLE_ICON_COLOR,
   badgeSpecs,
   bannerSpecs,
@@ -160,17 +163,14 @@ export function Input({
 
 export function MenuButton({ label = MENU_LABEL, onPress }: MenuButtonProps) {
   const colors = useThemeColors();
-  const bar = (width: number) => <View style={{ width, borderTopWidth: 2, borderTopColor: colors[MENU_ICON_COLOR] }} />;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={{ ...nativeBox(menuButtonSpec, colors), alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center', gap: 4 }}
+      style={{ ...nativeBox(menuButtonSpec, colors), alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center' }}
     >
-      {bar(16)}
-      {bar(16)}
-      {bar(10)}
+      <Menu size={MENU_ICON_SIZE} strokeWidth={MENU_ICON_STROKE} color={colors[MENU_ICON_COLOR]} />
     </Pressable>
   );
 }

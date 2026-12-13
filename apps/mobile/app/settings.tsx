@@ -2,7 +2,6 @@ import { IDLE_TIMEOUT_MINUTES } from '@ohh/shared';
 import { Banner, Button, Input, Screen, Text } from '@ohh/shared/ui';
 import { Link, Redirect } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { EnvironmentLabel } from '../components/EnvironmentLabel';
 import { SafeTop } from '../components/SafeTop';
 import { TopRow } from '../components/TopRow';
 import { settingsDeveloperLinks } from '../lib/design-sample';
@@ -80,7 +79,6 @@ export default function Settings() {
     <SafeTop>
     <Screen>
       <TopRow title="Settings" fallback="/home" />
-      <EnvironmentLabel label={config.label} />
       <Input
         id="idle-timeout"
         label={`Sign me out after this many minutes without use (${IDLE_TIMEOUT_MINUTES.min} to ${IDLE_TIMEOUT_MINUTES.max})`}

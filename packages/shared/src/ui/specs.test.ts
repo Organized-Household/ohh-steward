@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COLOR_PAIR_NAMES, sizes, themeColors, typeScale, type TypeVariant } from '../tokens';
-import { PRESSABLE_BOXES, allBoxSpecs, buttonSpecs, inputSpec, passwordToggleLabel, textSpec } from './specs';
+import { MENU_ICON_COLOR, PRESSABLE_BOXES, allBoxSpecs, menuButtonSpec, buttonSpecs, inputSpec, passwordToggleLabel, textSpec } from './specs';
 import { nativeBox, nativeText } from './style-native';
 import { webBox, webText } from './style-web';
 
@@ -13,6 +13,14 @@ describe('component specs', () => {
     expect(box, name).toBeDefined();
     expect(box?.minHeight ?? 0).toBeGreaterThanOrEqual(sizes.minTouch);
     expect(box?.minWidth ?? 0).toBeGreaterThanOrEqual(sizes.minTouch);
+  });
+
+  // DIP-UX3 D-1 (owner, Dec 13): no circle around the menu icon, and the icon shows on the page colour.
+  it('draws the menu button with no circle or outline, its icon in ink', () => {
+    expect(menuButtonSpec.radius).toBeUndefined();
+    expect(menuButtonSpec.border).toBeUndefined();
+    expect(menuButtonSpec.borderWidth).toBeUndefined();
+    expect(MENU_ICON_COLOR).toBe('ink');
   });
 
   it('keeps primary buttons 52 tall and inputs on card', () => {

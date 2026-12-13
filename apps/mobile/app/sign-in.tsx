@@ -3,7 +3,6 @@ import { Button, Banner, Input, Screen, Text } from '@ohh/shared/ui';
 import { Link, Redirect } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { EnvironmentLabel } from '../components/EnvironmentLabel';
 import { PoweredByBlock } from '../components/PoweredByBlock';
 import { SafeTop } from '../components/SafeTop';
 import { signInWithEmail } from '../lib/auth-actions';
@@ -98,7 +97,6 @@ export default function SignIn() {
   return (
     <SafeTop>
     <Screen>
-      <EnvironmentLabel label={config.label} />
       <PoweredByBlock />
       {mode === 'email' ? (
         <>

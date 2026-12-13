@@ -1,6 +1,5 @@
 import { Redirect } from 'expo-router';
 import { ActivityIndicator, Text, View } from 'react-native';
-import { EnvironmentLabel } from '../components/EnvironmentLabel';
 import { SafeTop } from '../components/SafeTop';
 import { APP_NAME } from '../lib/app-name';
 import { useAuth } from '../lib/session';
@@ -13,7 +12,6 @@ export default function Index() {
     return (
       <SafeTop>
         <View style={{ padding: 20 }}>
-          <EnvironmentLabel label={config.label} />
           <Text>{APP_NAME}</Text>
           <Text>This build is not configured</Text>
           <Text>{config.error}</Text>

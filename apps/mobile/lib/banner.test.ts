@@ -1,51 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { bannerContent, emblemLetter } from './banner';
+import { bannerContent } from './banner';
 import { aliasFrom } from './household';
 
-// DIP-UX1 D-4: the emblem placeholder and the banner's lines.
-describe('emblemLetter', () => {
-  it('is the first letter, upper case', () => {
-    expect(emblemLetter('rivera')).toBe('R');
-    expect(emblemLetter('Élan house')).toBe('É');
-  });
-
-  it('skips leading spaces', () => {
-    expect(emblemLetter('  punzalan')).toBe('P');
-  });
-
-  it('keeps an emoji whole', () => {
-    expect(emblemLetter('🌲 Pines')).toBe('🌲');
-  });
-
-  it('is "O" when there is nothing to show', () => {
-    expect(emblemLetter('   ')).toBe('O');
-  });
-});
-
+// DIP-UX1 D-4 and DIP-UX3 D-4: the banner's lines. The emblem is always the Steward logo for now,
+// so the content holds no emblem letter.
 describe('bannerContent', () => {
   it('shows nothing while loading', () => {
-    expect(bannerContent(null)).toEqual({ title: '', emblemLetter: '', poweredBy: false });
+    expect(bannerContent(null)).toEqual({ title: '', poweredBy: false });
   });
 
   it('shows the family name with "Powered by Steward"', () => {
     expect(bannerContent({ status: 'ok', alias: 'The Rivera Family' })).toEqual({
       title: 'The Rivera Family',
-      emblemLetter: 'T',
       poweredBy: true,
     });
   });
 
   it('names the app, with no "Powered by" line, when there is no household name', () => {
-    expect(bannerContent({ status: 'none' })).toEqual({ title: 'OHh Steward', emblemLetter: 'O', poweredBy: false });
+    expect(bannerContent({ status: 'none' })).toEqual({ title: 'OHh Steward', poweredBy: false });
+  });
+
+  it('holds no emblem letter (the logo is the emblem)', () => {
+    expect(Object.keys(bannerContent({ status: 'ok', alias: 'Rivera' })).sort()).toEqual(['poweredBy', 'title']);
   });
 });
 
-// DIP-UX2 D-5: the emblem follows the title, so a nickname gives its own letter.
+// DIP-UX2 D-5: the title follows the nickname.
 describe('bannerContent with a nickname', () => {
-  it('uses the nickname\'s first letter', () => {
+  it('uses the nickname', () => {
     expect(bannerContent(aliasFrom({ name: 'Punzalan', nickname: 'Saving Punzalans' }))).toEqual({
       title: 'Saving Punzalans',
-      emblemLetter: 'S',
       poweredBy: true,
     });
   });

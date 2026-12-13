@@ -2,7 +2,6 @@ import { resetRedirectUrl } from '@ohh/shared';
 import { Banner, Button, Input, Screen } from '@ohh/shared/ui';
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
-import { EnvironmentLabel } from '../components/EnvironmentLabel';
 import { PoweredByBlock } from '../components/PoweredByBlock';
 import { SafeTop } from '../components/SafeTop';
 import { TopRow } from '../components/TopRow';
@@ -36,7 +35,6 @@ export default function ForgotPassword() {
     <SafeTop>
     <Screen>
       <TopRow title="Reset your password" fallback="/sign-in" />
-      <EnvironmentLabel label={config.label} />
       <PoweredByBlock />
       <Input id="forgot-email" label="Email" type="email" value={email} onChangeText={setEmail} />
       {message ? <Banner title={message} /> : null}
