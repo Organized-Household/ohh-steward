@@ -2,7 +2,16 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Me } from './me';
-import { MENU_GROUPS, MENU_TEXT, initialOf, menuFor, roleLine } from './menu';
+import {
+  MENU_BACKDROP_OPACITY,
+  MENU_GROUPS,
+  MENU_PANEL_SHARE,
+  MENU_TEXT,
+  initialOf,
+  menuFor,
+  menuPanelWidth,
+  roleLine,
+} from './menu';
 
 // DIP-S6.1 D-2, D-3 (TC-6.1-1, TC-6.1-3).
 const owner: Me = { displayName: 'Avery', role: 'parent', isOwner: true };
@@ -106,5 +115,26 @@ describe('MENU_TEXT', () => {
     expect(MENU_TEXT.noHousehold).toBe("Your account isn't part of a household yet.");
     expect(MENU_TEXT.loadFailed).toBe("Couldn't load the menu. Check your connection and try again.");
     expect(MENU_TEXT.comingSoon).toBe('Coming soon');
+  });
+});
+
+describe('menu panel size', () => {
+  it('covers 75% of the screen width', () => {
+    expect(MENU_PANEL_SHARE).toBe(0.75);
+    expect(menuPanelWidth(400)).toBe(300);
+    expect(menuPanelWidth(800)).toBe(600);
+  });
+  it('rounds to whole pixels', () => {
+    expect(menuPanelWidth(393)).toBe(295);
+  });
+  it('leaves part of the screen behind visible and dimmed', () => {
+    expect(menuPanelWidth(1000)).toBeLessThan(1000);
+    expect(MENU_BACKDROP_OPACITY).toBeGreaterThan(0);
+    expect(MENU_BACKDROP_OPACITY).toBeLessThan(1);
+  });
+  it('gives no width for a missing or bad screen width', () => {
+    expect(menuPanelWidth(0)).toBe(0);
+    expect(menuPanelWidth(-10)).toBe(0);
+    expect(menuPanelWidth(Number.NaN)).toBe(0);
   });
 });

@@ -78,3 +78,16 @@ export function initialOf(name: string): string {
   const first = Array.from(name.trim())[0];
   return first ? first.toUpperCase() : '?';
 }
+
+/** The open menu covers this share of the screen width; the screen behind stays partly visible. */
+export const MENU_PANEL_SHARE = 0.75;
+/** How dark the visible part of the screen behind gets while the menu is open (0 to 1). */
+export const MENU_BACKDROP_OPACITY = 0.45;
+/** Slide-in and slide-out time, in milliseconds. */
+export const MENU_SLIDE_MS = 220;
+
+/** The panel's width for a screen this wide: 75%, in whole pixels, never negative. */
+export function menuPanelWidth(windowWidth: number): number {
+  if (!Number.isFinite(windowWidth) || windowWidth <= 0) return 0;
+  return Math.round(windowWidth * MENU_PANEL_SHARE);
+}
