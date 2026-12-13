@@ -14,6 +14,7 @@ import {
   messageFor,
   pickBudget,
   readForm,
+  setEntryDeleted,
   startingInput,
   stepDate,
   toEditedEntry,
@@ -324,7 +325,7 @@ describe('loadForm', () => {
     const { db, calls } = fakeDb({ ...base, transactions: { data: [entryRow({ budget_id: 'b-sam' })], error: null } });
     const form = await loadForm(db, { budgetId: null, entryId: 'e1' }, now);
     expect(form.status === 'ok' && form.readOnly).toBe(true);
-    expect(calls).toContainEqual({ table: 'transactions', op: 'is', args: ['deleted_at', null] });
+    expect(calls).toContainEqual({ table: 'transactions', op: 'select', args: [expect.stringContaining('deleted_at')] });
     const { db: db2 } = fakeDb({ ...base, transactions: { data: [entryRow()], error: null } });
     const editable = await loadForm(db2, { budgetId: null, entryId: 'e1' }, now);
     expect(editable.status === 'ok' && !editable.readOnly && editable.entry?.id).toBe('e1');
@@ -334,6 +335,10 @@ describe('loadForm', () => {
     expect((await loadForm(db, { budgetId: null, entryId: 'e1' }, now)).status).toBe('unavailable');
     const { db: db2 } = fakeDb({ ...base, transactions: { data: [entryRow({ budget_id: 'b-x' })], error: null } });
     expect((await loadForm(db2, { budgetId: null, entryId: 'e1' }, now)).status).toBe('unavailable');
+  });
+  it('says a deleted entry was deleted (S6.4)', async () => {
+    const { db } = fakeDb({ ...base, transactions: { data: [entryRow({ deleted_at: '2026-12-13T10:00:00Z' })], error: null } });
+    expect((await loadForm(db, { budgetId: null, entryId: 'e1' }, now)).status).toBe('deleted');
   });
   it('is an error when anything can not be read', async () => {
     for (const key of ['my_budgets', 'categories', 'balance_records']) {
@@ -366,5 +371,23 @@ describe('saving', () => {
     expect(calls).toContainEqual({ table: 'transactions', op: 'eq', args: ['id', 'e1'] });
     const { db: db2 } = fakeDb({ 'transactions:update': { data: [], error: null } });
     expect(await changeEntry(db2, 'e1', draft)).toEqual({ ok: false, message: ENTRY_MESSAGES.notAllowed });
+  });
+  it('deletes and restores an entry through deleted_at only (S6.4 AC2)', async () => {
+    const now = new Date('2026-12-13T17:00:00Z');
+    const { db, calls } = fakeDb({ 'transactions:update': { data: [{ id: 'e1' }], error: null } });
+    expect(await setEntryDeleted(db, 'e1', true, now)).toEqual({ ok: true });
+    expect(calls).toContainEqual({ table: 'transactions', op: 'update', args: [{ deleted_at: '2026-12-13T17:00:00.000Z' }] });
+    expect(await setEntryDeleted(db, 'e1', false, now)).toEqual({ ok: true });
+    expect(calls).toContainEqual({ table: 'transactions', op: 'update', args: [{ deleted_at: null }] });
+  });
+  it('a delete or restore that changes no row, is refused or fails says so', async () => {
+    const { db } = fakeDb({ 'transactions:update': { data: [], error: null } });
+    expect(await setEntryDeleted(db, 'e1', true)).toEqual({ ok: false, message: ENTRY_MESSAGES.notAllowed });
+    const { db: db2 } = fakeDb({ 'transactions:update': { data: null, error: { code: '42501' } } });
+    expect(await setEntryDeleted(db2, 'e1', false)).toEqual({ ok: false, message: ENTRY_MESSAGES.notAllowed });
+    const { db: db3 } = fakeDb({ 'transactions:update': { data: null, error: { code: 'XX000' } } });
+    expect(await setEntryDeleted(db3, 'e1', true)).toEqual({ ok: false, message: ENTRY_MESSAGES.failed });
+    const { db: db4 } = fakeDb({ 'transactions:update': 'throw' });
+    expect(await setEntryDeleted(db4, 'e1', true)).toEqual({ ok: false, message: ENTRY_MESSAGES.failed });
   });
 });

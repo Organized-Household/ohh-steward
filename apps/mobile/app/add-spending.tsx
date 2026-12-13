@@ -25,6 +25,7 @@ import {
   ENTRY_TEXT,
   loadForm,
   readForm,
+  setEntryDeleted,
   startingInput,
   stepDate,
   type Direction,
@@ -55,6 +56,7 @@ export default function AddSpending() {
   const [fieldError, setFieldError] = useState<{ field: FormField; message: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const load = useCallback(async () => {
     if (!client) return;
@@ -82,6 +84,7 @@ export default function AddSpending() {
         <Screen>
           <TopRow title={title} fallback="/home" />
           {form.status === 'unavailable' ? <Text>{ENTRY_TEXT.unavailable}</Text> : null}
+          {form.status === 'deleted' ? <Text>{ENTRY_TEXT.deleted}</Text> : null}
           {form.status === 'no-budget' ? <Text>{ENTRY_TEXT.noBudget}</Text> : null}
           {form.status === 'error' ? (
             <>
@@ -149,6 +152,22 @@ export default function AddSpending() {
     }
     setMessage(result.message);
     if (result.reload) await load();
+  }
+
+  // Delete (S6.4 AC2; DIP-S6.4 B-4, D-4): only on an entry the person may change, after a confirm.
+  async function remove() {
+    if (!client || !ok.entry || busy) return;
+    setBusy(true);
+    setMessage(null);
+    const result = await setEntryDeleted(client, ok.entry.id, true);
+    setBusy(false);
+    if (result.ok) {
+      if (router.canGoBack()) router.back();
+      else router.replace('/transactions');
+      return;
+    }
+    setConfirmingDelete(false);
+    setMessage(result.message);
   }
 
   const moneyIn = input.direction === 'income';
@@ -244,6 +263,23 @@ export default function AddSpending() {
 
             {message ? <Banner tone="error" title={message} /> : null}
             <Button label={busy ? ENTRY_TEXT.saving : ENTRY_TEXT.save} disabled={busy} onPress={() => void save()} />
+            {ok.entry && !confirmingDelete ? (
+              <Button label={ENTRY_TEXT.delete} variant="secondary" disabled={busy} onPress={() => setConfirmingDelete(true)} />
+            ) : null}
+            {ok.entry && confirmingDelete ? (
+              <Card>
+                <View style={{ gap: 8 }}>
+                  <Text>{ENTRY_TEXT.confirmDelete}</Text>
+                  <Button
+                    label={busy ? ENTRY_TEXT.deleting : ENTRY_TEXT.deleteYes}
+                    variant="accent"
+                    disabled={busy}
+                    onPress={() => void remove()}
+                  />
+                  <Button label={ENTRY_TEXT.keep} variant="secondary" disabled={busy} onPress={() => setConfirmingDelete(false)} />
+                </View>
+              </Card>
+            ) : null}
           </>
         )}
       </Screen>

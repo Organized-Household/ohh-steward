@@ -34,6 +34,12 @@ export const ENTRY_TEXT = {
   noAccount: 'This budget has no account yet.',
   openAccounts: 'Add an account',
   unavailable: 'This entry isn’t available.',
+  deleted: 'This entry was deleted. You can bring it back from Transactions.',
+  delete: 'Delete entry',
+  confirmDelete: 'Delete this entry? It stops counting in totals. You can bring it back from the list.',
+  deleteYes: 'Delete',
+  keep: 'Keep',
+  deleting: 'Deleting…',
   readOnly: 'You can view this entry but not change it.',
   categoryRemoved: 'The category on this entry was removed. It will be saved with no category unless you pick one.',
   accountRemoved: 'The account on this entry was archived or removed. Pick another to save.',
@@ -288,6 +294,11 @@ export interface NewTransactionRow {
 
 export type TransactionChange = Omit<NewTransactionRow, 'household_id' | 'budget_id'>;
 
+/** Soft delete (a time) or restore (null) (S6.4 AC2); the only other column the phone may change. */
+export interface DeletedChange {
+  deleted_at: string | null;
+}
+
 type Result = { data: unknown; error: DbError | null };
 
 interface Query extends PromiseLike<Result> {
@@ -302,7 +313,9 @@ export interface EntryClient {
   from(table: string): {
     select(columns: string): Query;
     insert(values: NewTransactionRow): PromiseLike<Result>;
-    update(values: TransactionChange): { eq(column: 'id', value: string): { select(columns: 'id'): PromiseLike<Result> } };
+    update(values: TransactionChange | DeletedChange): {
+      eq(column: 'id', value: string): { select(columns: 'id'): PromiseLike<Result> };
+    };
   };
 }
 
@@ -317,6 +330,7 @@ export function asEntryClient(client: SupabaseClient): EntryClient {
 export type FormState =
   | { status: 'error' }
   | { status: 'unavailable' }
+  | { status: 'deleted' }
   | { status: 'no-budget' }
   | {
       status: 'ok';
@@ -386,10 +400,12 @@ async function loadEntryAccounts(client: EntryClient, budgetIds: readonly string
   return accounts;
 }
 
-async function loadEntry(client: EntryClient, id: string): Promise<EditedEntry | 'none' | null> {
-  const { data, error } = await client.from('transactions').select(ENTRY_COLUMNS).eq('id', id).is('deleted_at', null);
+async function loadEntry(client: EntryClient, id: string): Promise<EditedEntry | 'none' | 'deleted' | null> {
+  const { data, error } = await client.from('transactions').select(`${ENTRY_COLUMNS}, deleted_at`).eq('id', id);
   if (error || !Array.isArray(data)) return null;
   if (data.length === 0) return 'none';
+  const deletedAt = (data[0] as Record<string, unknown> | null)?.deleted_at;
+  if (typeof deletedAt === 'string' && deletedAt !== '') return 'deleted';
   return toEditedEntry(data[0]);
 }
 
@@ -416,6 +432,7 @@ export async function loadForm(
       const entry = await loadEntry(client, entryId);
       if (entry === null) return { status: 'error' };
       if (entry === 'none') return { status: 'unavailable' };
+      if (entry === 'deleted') return { status: 'deleted' };
       const budget = budgets.find((b) => b.id === entry.budgetId);
       if (!budget) return { status: 'unavailable' };
       const accounts = await loadEntryAccounts(client, [budget.id]);
@@ -461,6 +478,30 @@ export async function changeEntry(client: EntryClient, entryId: string, draft: D
   try {
     const { data, error } = await client.from('transactions').update(toUpdate(draft)).eq('id', entryId).select('id');
     if (error) return failure(error);
+    if (!Array.isArray(data) || data.length === 0) return { ok: false, message: ENTRY_MESSAGES.notAllowed };
+    return { ok: true };
+  } catch {
+    return { ok: false, message: ENTRY_MESSAGES.failed };
+  }
+}
+
+/**
+ * Deletes an entry (a time in deleted_at) or brings it back (null) (S6.4 AC2; DIP-S6.4 D-4). The
+ * database lets only someone who can edit the budget do either; a refused change reads back no row.
+ */
+export async function setEntryDeleted(
+  client: EntryClient,
+  entryId: string,
+  deleted: boolean,
+  now: Date = new Date(),
+): Promise<SaveResult> {
+  try {
+    const { data, error } = await client
+      .from('transactions')
+      .update({ deleted_at: deleted ? now.toISOString() : null })
+      .eq('id', entryId)
+      .select('id');
+    if (error) return { ok: false, message: error.code === '42501' ? ENTRY_MESSAGES.notAllowed : ENTRY_MESSAGES.failed };
     if (!Array.isArray(data) || data.length === 0) return { ok: false, message: ENTRY_MESSAGES.notAllowed };
     return { ok: true };
   } catch {

@@ -39,7 +39,7 @@ function labels(me: Me | null) {
 describe('menuFor', () => {
   it('gives a parent both groups in the mockup order', () => {
     const expected = [
-      { title: 'Money', rows: ['My budget', 'Accounts', 'Household totals', 'Requests to approve', 'Add spending', 'Savings goals'] },
+      { title: 'Money', rows: ['My budget', 'Accounts', 'Household totals', 'Requests to approve', 'Add spending', 'Transactions', 'Savings goals'] },
       { title: 'Household', rows: ['People and privacy', 'Categories', 'Allowance and limits', 'History'] },
     ];
     expect(shape(owner)).toEqual(expected);
@@ -47,12 +47,12 @@ describe('menuFor', () => {
   });
 
   it('gives an other adult Money only, with no parent-only row', () => {
-    expect(shape(otherAdult)).toEqual([{ title: 'Money', rows: ['My budget', 'Accounts', 'Add spending', 'Savings goals'] }]);
+    expect(shape(otherAdult)).toEqual([{ title: 'Money', rows: ['My budget', 'Accounts', 'Add spending', 'Transactions', 'Savings goals'] }]);
     for (const label of PARENT_ONLY) expect(labels(otherAdult)).not.toContain(label);
   });
 
   it('gives a child Money only, with Ask to buy and no parent-only row', () => {
-    expect(shape(child)).toEqual([{ title: 'Money', rows: ['My budget', 'Accounts', 'Add spending', 'Ask to buy', 'Savings goals'] }]);
+    expect(shape(child)).toEqual([{ title: 'Money', rows: ['My budget', 'Accounts', 'Add spending', 'Transactions', 'Ask to buy', 'Savings goals'] }]);
     for (const label of PARENT_ONLY) expect(labels(child)).not.toContain(label);
   });
 
@@ -90,7 +90,7 @@ describe('menuFor', () => {
       .map((f) => `/${f.replace(/\.tsx$/, '')}`);
     const all = MENU_GROUPS.flatMap((g) => g.rows);
     const ready = all.filter((r) => r.href !== null);
-    expect(ready.map((r) => r.label)).toEqual(['My budget', 'Accounts', 'Add spending', 'Categories']);
+    expect(ready.map((r) => r.label)).toEqual(['My budget', 'Accounts', 'Add spending', 'Transactions', 'Categories']);
     for (const row of ready) expect(routes).toContain(row.href);
     for (const row of all.filter((r) => r.href === null)) expect(row.href).toBeNull();
   });
