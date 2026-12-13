@@ -1,13 +1,14 @@
 import { nativeFontFamilies, space, typeScale } from '@ohh/shared';
 import { Banner, Button, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { CloseButton } from '../components/CloseButton';
 import { MenuRow } from '../components/MenuRow';
 import { useDeviceInsets } from '../lib/device-insets';
 import { loadMe, type MeResult } from '../lib/me';
-import { MENU_BACKDROP_OPACITY, MENU_SLIDE_MS, MENU_TEXT, initialOf, menuFor, menuPanelWidth, roleLine } from '../lib/menu';
+import { MENU_BACKDROP_OPACITY, MENU_SLIDE_MS, MENU_TEXT, initialOf, menuBand, menuFor, menuPanelWidth, roleLine } from '../lib/menu';
+import { useMenuBounds } from '../lib/menu-bounds';
 import { useAuth } from '../lib/session';
 
 // Menu (S6.1 AC1, AC3; DIP-S6.1 D-2 to D-4; EverMenu mockup). Rows come from menuFor, which
@@ -15,12 +16,22 @@ import { useAuth } from '../lib/session';
 // rules still decide what each person may see and do behind every screen.
 // The Menu is a panel 75% of the screen wide that slides in from the left over the screen
 // behind, which stays partly visible and dimmed; tapping the dimmed part closes the Menu.
+// DIP-UX4 D-2, D-3 (owner, Dec 13): vertically the panel stays between the hairline under "Powered by
+// Steward" and the footer's top line (the bottom safe-area edge with no footer), so the banner and the
+// footer stay visible and undimmed. Only that band is dimmed; a tap anywhere outside the panel closes
+// the Menu. The panel slides in once the Menu screen has measured where it sits in the window.
 export default function Menu() {
   const { config, client, state } = useAuth();
   const colors = useThemeColors();
   const router = useRouter();
-  // The panel can cover the whole window, footer included, so it uses the phone's real insets.
+  // The Menu screen can cover the whole window, footer included, so the band uses the phone's real insets.
   const insets = useDeviceInsets();
+  const { lineY, footerTop } = useMenuBounds();
+  const rootRef = useRef<HostInstance>(null);
+  const [root, setRoot] = useState<{ top: number; height: number } | null>(null);
+  const measureRoot = useCallback(() => {
+    rootRef.current?.measureInWindow((_x, y, _width, height) => setRoot({ top: y, height }));
+  }, []);
   const [result, setResult] = useState<MeResult | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
@@ -29,9 +40,11 @@ export default function Menu() {
   const progress = useRef(new Animated.Value(0)).current;
   const closing = useRef(false);
 
+  const measured = root !== null;
   useEffect(() => {
+    if (!measured) return;
     Animated.timing(progress, { toValue: 1, duration: MENU_SLIDE_MS, useNativeDriver: true }).start();
-  }, [progress]);
+  }, [progress, measured]);
 
   useEffect(() => {
     if (!client || state.status !== 'signed-in') return;
@@ -72,13 +85,25 @@ export default function Menu() {
     color,
   });
 
+  const band = menuBand({
+    rootTop: root?.top ?? 0,
+    rootHeight: root?.height ?? 0,
+    lineY,
+    footerTop,
+    insets,
+  });
+
   return (
-    <View style={{ flex: 1 }}>
+    <View ref={rootRef} collapsable={false} onLayout={measureRoot} style={{ flex: 1 }}>
       <Animated.View
         pointerEvents="none"
         style={[
-          StyleSheet.absoluteFill,
           {
+            position: 'absolute',
+            top: band.top,
+            height: band.bottom - band.top,
+            left: 0,
+            right: 0,
             backgroundColor: colors.ink,
             opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0, MENU_BACKDROP_OPACITY] }),
           },
@@ -88,8 +113,12 @@ export default function Menu() {
       <Animated.View
         accessibilityViewIsModal
         style={{
+          position: 'absolute',
+          top: band.top,
+          height: band.bottom - band.top,
+          left: 0,
+          opacity: measured ? 1 : 0,
           width: panelWidth,
-          height: '100%',
           backgroundColor: colors.dark,
           transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-panelWidth, 0] }) }],
         }}
@@ -97,8 +126,8 @@ export default function Menu() {
         <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
-          paddingTop: insets.top + 14,
-          paddingBottom: insets.bottom + space.xl,
+          paddingTop: 14,
+          paddingBottom: space.xl,
           paddingHorizontal: space.page,
         }}
       >

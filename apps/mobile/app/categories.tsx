@@ -1,0 +1,274 @@
+import { Banner, Button, Card, Input, Screen, Text } from '@ohh/shared/ui';
+import { Redirect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { SafeTop } from '../components/SafeTop';
+import { TopRow } from '../components/TopRow';
+import {
+  addCategories,
+  CATEGORY_MESSAGES,
+  CATEGORY_NAME_MAX,
+  CATEGORY_TEXT,
+  deleteCategory,
+  loadCategories,
+  loadHouseholdId,
+  renameCategory,
+  showSuggestion,
+  STARTER_CATEGORIES,
+  type Category,
+  type SaveResult,
+} from '../lib/categories';
+import { loadMe, type MeResult } from '../lib/me';
+import { useAuth } from '../lib/session';
+
+// Categories (S5.4 AC1–AC4; DIP-S5.4 D-4, D-5). One list for the household, used by every budget.
+// Parents add, rename and delete (delete only hides the category; past spending keeps its label).
+// With no live categories a parent first sees the suggested starter list (B-1 a). Anyone else who
+// opens this address sees the list read-only; the database refuses their changes anyway (D-2).
+type Message = { ok: boolean; text: string } | null;
+type RowMode = { id: string; kind: 'rename' | 'delete' } | null;
+
+const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
+
+export default function Categories() {
+  const { config, client, state } = useAuth();
+  const [me, setMe] = useState<MeResult | null>(null);
+  const [householdId, setHouseholdId] = useState<string | null>(null);
+  const [list, setList] = useState<Category[] | null | 'error'>(null);
+  const [newName, setNewName] = useState('');
+  const [suggested, setSuggested] = useState<string[]>([...STARTER_CATEGORIES]);
+  const [dismissed, setDismissed] = useState(false);
+  const [rowMode, setRowMode] = useState<RowMode>(null);
+  const [renameText, setRenameText] = useState('');
+  const [message, setMessage] = useState<Message>(null);
+  const [busy, setBusy] = useState(false);
+
+  const reload = useCallback(async () => {
+    if (!client) return;
+    const result = await loadCategories(client);
+    setList(result ?? 'error');
+  }, [client]);
+
+  useEffect(() => {
+    if (!client || state.status !== 'signed-in') return;
+    let active = true;
+    void loadMe(client).then((result) => {
+      if (active) setMe(result);
+    });
+    void loadHouseholdId(client).then((id) => {
+      if (active) setHouseholdId(id);
+    });
+    void loadCategories(client).then((result) => {
+      if (active) setList(result ?? 'error');
+    });
+    return () => {
+      active = false;
+    };
+  }, [client, state.status]);
+
+  if (!config.ok || !client) return <Redirect href="/" />;
+  if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
+  if (state.status === 'loading' || list === null || me === null) return <Screen state="loading" />;
+
+  const isParent = me.status === 'ok' && me.me.role === 'parent';
+  const live = list === 'error' ? [] : list;
+
+  async function run(action: () => Promise<SaveResult>, after?: () => void) {
+    if (busy) return;
+    setBusy(true);
+    setMessage(null);
+    const result = await action();
+    if (result.ok) after?.();
+    if (result.ok || ('reload' in result && result.reload)) await reload();
+    setMessage({ ok: result.ok, text: result.message });
+    setBusy(false);
+  }
+
+  function add() {
+    if (!client) return;
+    if (!householdId) {
+      setMessage({ ok: false, text: CATEGORY_MESSAGES.failed });
+      return;
+    }
+    void run(
+      () => addCategories(client, householdId, [newName], live),
+      () => setNewName(''),
+    );
+  }
+
+  function addSuggested() {
+    if (!client) return;
+    if (!householdId) {
+      setMessage({ ok: false, text: CATEGORY_MESSAGES.failed });
+      return;
+    }
+    void run(() => addCategories(client, householdId, suggested, live, true));
+  }
+
+  function rename(category: Category) {
+    if (!client) return;
+    void run(
+      () => renameCategory(client, category, renameText, live),
+      () => setRowMode(null),
+    );
+  }
+
+  function remove(category: Category) {
+    if (!client) return;
+    void run(
+      () => deleteCategory(client, category),
+      () => setRowMode(null),
+    );
+  }
+
+  const banner = message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null;
+
+  if (list === 'error') {
+    return (
+      <SafeTop>
+        <Screen>
+          <TopRow title={CATEGORY_TEXT.title} fallback="/home" />
+          <Banner tone="error" title={CATEGORY_TEXT.loadFailed} />
+          <Button label={CATEGORY_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
+        </Screen>
+      </SafeTop>
+    );
+  }
+
+  if (showSuggestion(isParent, live, dismissed)) {
+    return (
+      <SafeTop>
+        <Screen>
+          <TopRow title={CATEGORY_TEXT.title} fallback="/home" />
+          <Text variant="section" level={2}>
+            {CATEGORY_TEXT.suggestedTitle}
+          </Text>
+          <Text tone="mid">{CATEGORY_TEXT.suggestedHelp}</Text>
+          {banner}
+          <Card>
+            {suggested.map((name) => (
+              <View key={name} style={{ ...ROW, justifyContent: 'space-between' }}>
+                <Text>{name}</Text>
+                <Button
+                  label={CATEGORY_TEXT.remove}
+                  variant="secondary"
+                  disabled={busy}
+                  onPress={() => setSuggested((current) => current.filter((n) => n !== name))}
+                />
+              </View>
+            ))}
+          </Card>
+          <Button
+            label={CATEGORY_TEXT.addSuggested}
+            onPress={addSuggested}
+            disabled={busy || suggested.length === 0}
+          />
+          <Button
+            label={CATEGORY_TEXT.startEmpty}
+            variant="secondary"
+            disabled={busy}
+            onPress={() => {
+              setDismissed(true);
+              setMessage(null);
+            }}
+          />
+        </Screen>
+      </SafeTop>
+    );
+  }
+
+  return (
+    <SafeTop>
+      <Screen>
+        <TopRow title={CATEGORY_TEXT.title} fallback="/home" />
+        {isParent ? (
+          <>
+            <Input
+              id="new-category"
+              label={CATEGORY_TEXT.newLabel}
+              maxLength={CATEGORY_NAME_MAX * 2}
+              value={newName}
+              onChangeText={(text) => {
+                setNewName(text);
+                setMessage(null);
+              }}
+            />
+            <Button label={CATEGORY_TEXT.add} onPress={add} disabled={busy} />
+          </>
+        ) : (
+          <Text tone="mid">{CATEGORY_TEXT.readOnly}</Text>
+        )}
+        {banner}
+        {live.length === 0 ? <Text tone="mid">{CATEGORY_TEXT.empty}</Text> : null}
+        {live.length > 0 ? (
+          <Card>
+            {live.map((category) => {
+              const mode = rowMode?.id === category.id ? rowMode.kind : null;
+              if (isParent && mode === 'rename') {
+                return (
+                  <View key={category.id} style={{ gap: 8 }}>
+                    <Input
+                      id={`rename-${category.id}`}
+                      label={CATEGORY_TEXT.renameLabel(category.name)}
+                      maxLength={CATEGORY_NAME_MAX * 2}
+                      value={renameText}
+                      onChangeText={(text) => {
+                        setRenameText(text);
+                        setMessage(null);
+                      }}
+                    />
+                    <View style={ROW}>
+                      <Button label={CATEGORY_TEXT.save} onPress={() => rename(category)} disabled={busy} />
+                      <Button label={CATEGORY_TEXT.cancel} variant="secondary" onPress={() => setRowMode(null)} />
+                    </View>
+                  </View>
+                );
+              }
+              if (isParent && mode === 'delete') {
+                return (
+                  <View key={category.id} style={{ gap: 8 }}>
+                    <Text>{CATEGORY_TEXT.confirmDelete(category.name)}</Text>
+                    <View style={ROW}>
+                      <Button label={CATEGORY_TEXT.delete} onPress={() => remove(category)} disabled={busy} />
+                      <Button label={CATEGORY_TEXT.cancel} variant="secondary" onPress={() => setRowMode(null)} />
+                    </View>
+                  </View>
+                );
+              }
+              return (
+                <View key={category.id} style={{ ...ROW, justifyContent: 'space-between' }}>
+                  <View style={{ flexShrink: 1 }}>
+                    <Text>{category.name}</Text>
+                  </View>
+                  {isParent ? (
+                    <View style={ROW}>
+                      <Button
+                        label={CATEGORY_TEXT.rename}
+                        variant="secondary"
+                        disabled={busy}
+                        onPress={() => {
+                          setRowMode({ id: category.id, kind: 'rename' });
+                          setRenameText(category.name);
+                          setMessage(null);
+                        }}
+                      />
+                      <Button
+                        label={CATEGORY_TEXT.delete}
+                        variant="secondary"
+                        disabled={busy}
+                        onPress={() => {
+                          setRowMode({ id: category.id, kind: 'delete' });
+                          setMessage(null);
+                        }}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })}
+          </Card>
+        ) : null}
+      </Screen>
+    </SafeTop>
+  );
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RpcClient } from './idle-settings';
-import { loadMe } from './me';
+import { initialsOf, loadMe } from './me';
 
 // DIP-S6.1 D-6: the menu trusts my_person's answer only when it has the expected shape.
 function client(result: { data: unknown; error: { code?: string } | null } | 'throw') {
@@ -73,5 +73,32 @@ describe('loadMe', () => {
     for (const data of [row(), null, 'Avery', 3]) {
       expect(await loadMe(client({ data, error: null }).rpc)).toEqual({ status: 'error' });
     }
+  });
+});
+
+// DIP-UX4 AC5: Home's circle shows the first letters of the first and last word.
+describe('initialsOf', () => {
+  it('takes the first letter of the first and last word', () => {
+    expect(initialsOf('Joseph Punzalan')).toBe('JP');
+    expect(initialsOf('Ana Maria Cruz')).toBe('AC');
+  });
+
+  it('gives one letter for one word', () => {
+    expect(initialsOf('Ana')).toBe('A');
+  });
+
+  it('ignores outer and repeated spaces and upper-cases', () => {
+    expect(initialsOf('  ben   tarawa  ')).toBe('BT');
+    expect(initialsOf('\tcal\n')).toBe('C');
+  });
+
+  it('counts a whole emoji or an accented letter as one character', () => {
+    expect(initialsOf('😀 Dee')).toBe('😀D');
+    expect(initialsOf('élodie Ñúñez')).toBe('ÉÑ');
+  });
+
+  it('gives "?" for no name', () => {
+    expect(initialsOf('')).toBe('?');
+    expect(initialsOf('   ')).toBe('?');
   });
 });

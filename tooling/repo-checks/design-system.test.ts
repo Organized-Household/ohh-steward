@@ -150,3 +150,30 @@ describe('menu, footer and emblem (DIP-UX3)', () => {
     expect(read('apps/mobile/app.json')).not.toMatch(/\.png|steward-logo/);
   });
 });
+
+describe('menu row, menu band and initials circle (DIP-UX4)', () => {
+  const home = read('apps/mobile/app/home.tsx');
+  const banner = read('apps/mobile/components/FamilyBanner.tsx');
+  const menu = read('apps/mobile/app/menu.tsx');
+
+  it('drops the signed-in line from Home', () => {
+    expect(home).not.toMatch(/Signed in as|You're signed in|isHiddenChildEmail/);
+    expect(home).toMatch(/<FamilyBanner[^>]*\bme=\{me\}[^>]*\btitle=/);
+  });
+
+  it('puts the initials circle in the banner row and the title beside the menu button', () => {
+    const hairline = banner.indexOf('borderBottomWidth');
+    const avatar = banner.indexOf('<InitialsAvatar');
+    const button = banner.indexOf('<MenuButton');
+    expect(avatar).toBeGreaterThan(banner.indexOf('Powered by Steward'));
+    expect(button).toBeGreaterThan(avatar);
+    expect(banner.indexOf('{title}')).toBeGreaterThan(button);
+    expect(hairline).toBeGreaterThan(-1);
+  });
+
+  it('keeps the Menu panel inside the band, not full height', () => {
+    expect(menu).toMatch(/menuBand\(/);
+    expect(menu).not.toMatch(/height: '100%'/);
+    expect(menu).not.toMatch(/insets\.top \+|insets\.bottom \+/);
+  });
+});

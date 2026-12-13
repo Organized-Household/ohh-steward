@@ -8,6 +8,7 @@ import {
   MENU_PANEL_SHARE,
   MENU_TEXT,
   initialOf,
+  menuBand,
   menuFor,
   menuPanelWidth,
   roleLine,
@@ -60,6 +61,14 @@ describe('menuFor', () => {
     expect(labels(otherAdult)).not.toContain('Ask to buy');
   });
 
+  it('opens Categories at /categories for parents only (DIP-S5.4 D-4)', () => {
+    const row = (me: Me) => menuFor(me).flatMap((g) => g.rows).find((r) => r.label === 'Categories');
+    expect(row(owner)?.href).toBe('/categories');
+    expect(row(parent)?.href).toBe('/categories');
+    expect(row(child)).toBeUndefined();
+    expect(row(otherAdult)).toBeUndefined();
+  });
+
   it('gives no rows at all when nobody is known', () => {
     expect(menuFor(null)).toEqual([]);
   });
@@ -71,7 +80,7 @@ describe('menuFor', () => {
       .map((f) => `/${f.replace(/\.tsx$/, '')}`);
     const all = MENU_GROUPS.flatMap((g) => g.rows);
     const ready = all.filter((r) => r.href !== null);
-    expect(ready.map((r) => r.label)).toEqual(['My budget', 'Add spending']);
+    expect(ready.map((r) => r.label)).toEqual(['My budget', 'Add spending', 'Categories']);
     for (const row of ready) expect(routes).toContain(row.href);
     for (const row of all.filter((r) => r.href === null)) expect(row.href).toBeNull();
   });
@@ -136,5 +145,33 @@ describe('menu panel size', () => {
     expect(menuPanelWidth(0)).toBe(0);
     expect(menuPanelWidth(-10)).toBe(0);
     expect(menuPanelWidth(Number.NaN)).toBe(0);
+  });
+});
+
+// DIP-UX4 D-2 (owner, Dec 13): the panel stays between the banner's hairline and the footer line.
+describe('menuBand', () => {
+  const insets = { top: 47, bottom: 34 };
+
+  it('runs from the hairline to the footer line when the Menu covers the whole window', () => {
+    expect(menuBand({ rootTop: 0, rootHeight: 844, lineY: 160, footerTop: 790, insets })).toEqual({ top: 160, bottom: 790 });
+  });
+
+  it('stops at the bottom safe-area edge with no footer (production)', () => {
+    expect(menuBand({ rootTop: 0, rootHeight: 844, lineY: 160, footerTop: null, insets })).toEqual({ top: 160, bottom: 810 });
+  });
+
+  it('turns window lines into the Menu screen\'s own when it starts lower or ends at the footer', () => {
+    // Android: the Menu screen starts 24 down and ends at the footer's top line.
+    expect(menuBand({ rootTop: 24, rootHeight: 766, lineY: 160, footerTop: 790, insets })).toEqual({ top: 136, bottom: 766 });
+  });
+
+  it('uses the top safe inset until Home has measured the hairline', () => {
+    expect(menuBand({ rootTop: 0, rootHeight: 844, lineY: null, footerTop: 790, insets })).toEqual({ top: 47, bottom: 790 });
+  });
+
+  it('is never negative, never past the screen, and bottom is never above top', () => {
+    expect(menuBand({ rootTop: 500, rootHeight: 300, lineY: 100, footerTop: 2000, insets })).toEqual({ top: 0, bottom: 300 });
+    expect(menuBand({ rootTop: 0, rootHeight: 844, lineY: 700, footerTop: 600, insets })).toEqual({ top: 700, bottom: 700 });
+    expect(menuBand({ rootTop: Number.NaN, rootHeight: Number.NaN, lineY: Number.NaN, footerTop: null, insets })).toEqual({ top: 0, bottom: 0 });
   });
 });
