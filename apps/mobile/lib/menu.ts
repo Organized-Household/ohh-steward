@@ -3,6 +3,7 @@
 // convenience only: the database rules (S2.4, S2.5) refuse what a role may not do.
 // A row with no href is a screen from a later story: shown as "Coming soon", not pressable.
 // When that story lands it gives its row an href here.
+import { ACCOUNTS_PATH } from './accounts';
 import { ADD_SPENDING_PATH } from './add-spending';
 import type { Me, PersonRole } from './me';
 
@@ -26,6 +27,7 @@ export const MENU_GROUPS: readonly MenuGroupDef[] = [
     title: 'Money',
     rows: [
       { label: 'My budget', href: '/home', roles: EVERYONE }, // S6.2, S7.1
+      { label: 'Accounts', href: ACCOUNTS_PATH, roles: EVERYONE }, // S6.7 (DIP-S6.7 B-1)
       { label: 'Household totals', href: null, roles: PARENTS }, // S6.6
       { label: 'Requests to approve', href: null, roles: PARENTS }, // S7.5
       { label: 'Add spending', href: ADD_SPENDING_PATH, roles: EVERYONE }, // S6.3

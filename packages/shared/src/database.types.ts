@@ -459,6 +459,11 @@ isOneToOne: false
 "kid_sign_in_succeeded":
 { Args: { "p_person_id": string }; Returns: undefined
                            },
+"my_budgets":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "archived_at": string,"can_edit": boolean,"currency": string,"id": string,"is_mine": boolean,"kind": Database["public"]['Enums']["budget_kind"],"name": string,"owner_display_name": string,"owner_role": Database["public"]['Enums']["person_role"]
+            }[]
+                           },
 "my_idle_timeout":
 { Args: Record<PropertyKey, never>; Returns: number
                            },

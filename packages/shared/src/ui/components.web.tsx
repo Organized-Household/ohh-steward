@@ -94,7 +94,7 @@ export function Input({
     value,
     defaultValue,
     onChange: onChangeText ? (event: { target: { value: string } }) => onChangeText(event.target.value) : undefined,
-    inputMode: keyboard === 'number-pad' ? ('numeric' as const) : undefined,
+    inputMode: keyboard === 'number-pad' ? ('numeric' as const) : keyboard === 'decimal-pad' ? ('decimal' as const) : undefined,
     maxLength,
     autoCapitalize,
     autoCorrect: autoCorrect === undefined ? undefined : autoCorrect ? 'on' : 'off',

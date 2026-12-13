@@ -36,8 +36,8 @@ export interface InputProps {
   defaultValue?: string;
   onChangeText?: (text: string) => void;
   error?: string;
-  /** Number pad on phones; a numeric keypad hint on the web. */
-  keyboard?: 'default' | 'number-pad';
+  /** Number pad (whole numbers) or decimal pad (money) on phones; a numeric or decimal keypad hint on the web. */
+  keyboard?: 'default' | 'number-pad' | 'decimal-pad';
   maxLength?: number;
   /** Overrides the type's default (sentences for text, none for email and password). */
   autoCapitalize?: 'none' | 'characters';
