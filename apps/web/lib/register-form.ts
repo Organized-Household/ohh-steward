@@ -1,0 +1,141 @@
+import {
+  AUTH_MESSAGES,
+  isBillingPeriod,
+  isPlanId,
+  normalizeEmail,
+  passwordTooLong,
+  type BillingPeriod,
+  type PlanId,
+} from '@ohh/shared';
+
+// The sign-up form's rules (DIP-S4.2 D-3, R-5), used by the page and again by the server.
+
+export const MAX_NAME = 60;
+export const DEFAULT_TIME_ZONE = 'America/Toronto';
+
+export const REGISTER_MESSAGES = {
+  firstName: 'Enter your first name, up to 60 characters.',
+  lastName: 'Enter your last name, up to 60 characters.',
+  email: AUTH_MESSAGES.emailInvalid,
+  passwordMissing: 'Choose a password.',
+  passwordTooLong: AUTH_MESSAGES.passwordTooLong,
+  passwordWeak: AUTH_MESSAGES.passwordWeak,
+  plan: 'Choose a plan.',
+  period: 'Choose monthly or yearly.',
+  tooManyTries: AUTH_MESSAGES.tooManyTries,
+  failed: "We couldn't create your household. Check your connection and try again.",
+  notConfigured: "Sign-up isn't open on this site yet.",
+} as const;
+
+export type RegisterField = 'firstName' | 'lastName' | 'email' | 'password' | 'plan' | 'period';
+
+export interface RegisterInput {
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+  plan: PlanId;
+  period: BillingPeriod;
+  timeZone: string;
+}
+
+export type RegisterCheck =
+  | { ok: true; value: RegisterInput }
+  | { ok: false; errors: Partial<Record<RegisterField, string>> };
+
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function name(value: unknown): string | null {
+  const trimmed = text(value).trim();
+  return trimmed.length >= 1 && trimmed.length <= MAX_NAME ? trimmed : null;
+}
+
+const ZONE_SHAPE = /^[A-Za-z0-9_+\-/]{1,64}$/;
+
+/** A time zone name in the usual shape, or Toronto. The database checks it against its own list (R-4). */
+export function cleanTimeZone(value: unknown): string {
+  const zone = text(value).trim();
+  return ZONE_SHAPE.test(zone) ? zone : DEFAULT_TIME_ZONE;
+}
+
+/** The browser's time zone, or Toronto when it can't be read. */
+export function browserTimeZone(): string {
+  try {
+    return cleanTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  } catch {
+    return DEFAULT_TIME_ZONE;
+  }
+}
+
+export function checkRegisterForm(raw: unknown): RegisterCheck {
+  const body = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+  const errors: Partial<Record<RegisterField, string>> = {};
+
+  const firstName = name(body.firstName);
+  if (firstName === null) errors.firstName = REGISTER_MESSAGES.firstName;
+  const lastName = name(body.lastName);
+  if (lastName === null) errors.lastName = REGISTER_MESSAGES.lastName;
+  const email = normalizeEmail(text(body.email));
+  if (email === null) errors.email = REGISTER_MESSAGES.email;
+  const password = text(body.password);
+  if (password.length === 0) errors.password = REGISTER_MESSAGES.passwordMissing;
+  else if (passwordTooLong(password)) errors.password = REGISTER_MESSAGES.passwordTooLong;
+  const plan = isPlanId(body.plan) ? body.plan : null;
+  if (plan === null) errors.plan = REGISTER_MESSAGES.plan;
+  const period = isBillingPeriod(body.period) ? body.period : null;
+  if (period === null) errors.period = REGISTER_MESSAGES.period;
+
+  if (firstName === null || lastName === null || email === null || plan === null || period === null || errors.password) {
+    return { ok: false, errors };
+  }
+  return {
+    ok: true,
+    value: { firstName, lastName, email, password, plan, period, timeZone: cleanTimeZone(body.timeZone) },
+  };
+}
+
+export type SendOutcome =
+  | { kind: 'check_email' }
+  | { kind: 'fields'; errors: Partial<Record<RegisterField, string>> }
+  | { kind: 'message'; message: string };
+
+type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+
+/** Posts the checked details to /api/register and turns the answer into what the page shows. */
+export async function sendRegistration(input: RegisterInput, fetchImpl: FetchLike): Promise<SendOutcome> {
+  let response: Response;
+  let body: Record<string, unknown> = {};
+  try {
+    response = await fetchImpl('/api/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    const parsed: unknown = await response.json().catch(() => ({}));
+    if (typeof parsed === 'object' && parsed !== null) body = parsed as Record<string, unknown>;
+  } catch {
+    return { kind: 'message', message: REGISTER_MESSAGES.failed };
+  }
+  if (response.status === 200 && body.status === 'check_email') return { kind: 'check_email' };
+  if (response.status === 400 && body.error === 'weak_password') {
+    return { kind: 'fields', errors: { password: REGISTER_MESSAGES.passwordWeak } };
+  }
+  if (response.status === 400 && typeof body.fields === 'object' && body.fields !== null) {
+    const errors: Partial<Record<RegisterField, string>> = {};
+    for (const field of ['firstName', 'lastName', 'email', 'password', 'plan', 'period'] as const) {
+      const message = (body.fields as Record<string, unknown>)[field];
+      // Only the page's own messages are shown, never text from elsewhere.
+      if (typeof message === 'string' && (Object.values(REGISTER_MESSAGES) as string[]).includes(message)) {
+        errors[field] = message;
+      }
+    }
+    if (Object.keys(errors).length > 0) return { kind: 'fields', errors };
+  }
+  if (response.status === 429) return { kind: 'message', message: REGISTER_MESSAGES.tooManyTries };
+  if (response.status === 503 && body.error === 'not_configured') {
+    return { kind: 'message', message: REGISTER_MESSAGES.notConfigured };
+  }
+  return { kind: 'message', message: REGISTER_MESSAGES.failed };
+}

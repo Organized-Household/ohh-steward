@@ -1,0 +1,162 @@
+import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { REGISTER_MESSAGES, sendRegistration, type RegisterInput } from '../../lib/register-form';
+import RegisterPage, { metadata } from './page';
+import { REGISTER_TEXT, RegisterContent, RegisterDone, initialPlan } from './register-content';
+
+// DIP-S4.2 D-1, D-2, D-7, B-5, R-1. Invented names only.
+const noLinks = { appStore: '', googlePlay: '' };
+const render = (startPlan: 'family' | 'individual' = 'family') =>
+  renderToStaticMarkup(createElement(RegisterContent, { startPlan, storeLinks: noLinks }));
+const textOf = (html: string) =>
+  html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+const css = readFileSync(new URL('./register.module.css', import.meta.url), 'utf8');
+
+/** The aria-pressed buttons, in order, as "label:true|false". */
+const pressed = (html: string) =>
+  [...html.matchAll(/<button type="button"[^>]*aria-pressed="(true|false)"[^>]*>(.*?)<\/button>/g)].map(
+    (match) => `${textOf(match[2] ?? '').trim().split(' ')[0]}:${match[1]}`,
+  );
+
+describe('the sign-up page (D-1, D-2)', () => {
+  it('has its title, one heading and the owner line', async () => {
+    expect(metadata.title).toBe('Sign up your household · Steward');
+    const html = renderToStaticMarkup(await RegisterPage({ searchParams: Promise.resolve({ plan: 'individual' }) }));
+    expect(html.match(/<h1/g)).toHaveLength(1);
+    const text = textOf(html);
+    expect(text).toContain(REGISTER_TEXT.title);
+    expect(text).toContain(REGISTER_TEXT.lead);
+    expect(text).toContain(REGISTER_TEXT.alreadySignedUp);
+    expect(pressed(html)).toEqual(['Family:false', 'Individual:true', 'Monthly:false', 'Yearly:true']);
+  });
+
+  it('starts on the plan from the home page link, and on Family otherwise', () => {
+    expect(initialPlan('individual')).toBe('individual');
+    expect(initialPlan(['individual', 'family'])).toBe('individual');
+    expect(initialPlan('family')).toBe('family');
+    expect(initialPlan('enterprise')).toBe('family');
+    expect(initialPlan(undefined)).toBe('family');
+    expect(pressed(render('family'))).toEqual(['Family:true', 'Individual:false', 'Monthly:false', 'Yearly:true']);
+    expect(pressed(render('individual'))).toEqual(['Family:false', 'Individual:true', 'Monthly:false', 'Yearly:true']);
+  });
+
+  it("shows the owner's US prices for the chosen plan (OC-3)", () => {
+    const family = textOf(render('family'));
+    expect(family).toContain('$4.99 /month');
+    expect(family).toContain('$1.99 /month');
+    expect(family).toContain('$54.89 /year');
+    expect(family).toContain('Steward Family, yearly');
+    expect(family).toContain('Household of up to 5');
+    expect(family).toContain('Renews every year. Prices in US dollars.');
+    const individual = textOf(render('individual'));
+    expect(individual).toContain('$21.89 /year');
+    expect(individual).toContain('Steward Individual, yearly');
+    expect(individual).toContain('One person, one budget');
+    for (const text of [family, individual]) {
+      expect(text).not.toMatch(/\$2\.99|\$29\.99|canadian|province/i);
+      expect(text).not.toMatch(/free trial|try free|try it free/i);
+    }
+  });
+
+  it('asks for first name, last name, email and a new password with the show/hide eye', () => {
+    const html = render();
+    for (const label of ['First name', 'Last name', 'Email', 'Password']) expect(textOf(html)).toContain(label);
+    expect(html).toMatch(/<input[^>]*id="password"[^>]*autoComplete="new-password"|<input[^>]*autoComplete="new-password"[^>]*id="password"/);
+    expect(html).toMatch(/aria-label="Show password"/);
+    expect(html).not.toMatch(/Household name/);
+  });
+
+  it('says nothing is charged now, and the button creates the household (B-5)', () => {
+    const text = textOf(render());
+    expect(text).toContain("You won't be charged now. We'll ask you to pay later, before anything is charged.");
+    expect(text).toContain('Create my household');
+    expect(text).not.toMatch(/continue to payment|pay now/i);
+  });
+
+  it('shows one "Check your email" page for every sign-up, with the store buttons (R-1)', () => {
+    const html = renderToStaticMarkup(createElement(RegisterDone, { storeLinks: noLinks }));
+    const text = textOf(html);
+    expect(text).toContain('Check your email');
+    expect(text).toContain(REGISTER_TEXT.doneLead);
+    expect(text).toContain('Already have an account? Sign in on the app with this email.');
+    expect(text).toContain('Google Play');
+    expect(text).toContain('App Store');
+    expect(text).not.toMatch(/already exists|already registered|already taken/i);
+  });
+
+  it('never puts typed text into the page as HTML (AC4)', () => {
+    for (const file of ['./register-content.tsx', './page.tsx']) {
+      expect(readFileSync(new URL(file, import.meta.url), 'utf8')).not.toMatch(/dangerouslySetInnerHTML|innerHTML/);
+    }
+  });
+
+  it('uses theme colours only and stacks on a phone', () => {
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    const phone = css.split('@media (max-width: 760px)')[1] ?? '';
+    expect(phone).toMatch(/\.layout,\s*\.choices,\s*\.fields\s*\{\s*grid-template-columns: minmax\(0, 1fr\);/);
+    expect(css).toMatch(/\.choice\[aria-pressed='true'\]/);
+  });
+});
+
+describe('sending the form (D-3, R-1)', () => {
+  const input: RegisterInput = {
+    firstName: 'Rowan',
+    lastName: 'Fernwood',
+    email: 'rowan@example.com',
+    password: 'maple-Syrup-42',
+    plan: 'family',
+    period: 'yearly',
+    timeZone: 'America/Toronto',
+  };
+  const answer = (status: number, body: unknown) => async () =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+  it('posts the details as JSON to /api/register', async () => {
+    const seen: { url: string; init: RequestInit }[] = [];
+    await sendRegistration(input, async (url, init) => {
+      seen.push({ url, init });
+      return new Response(JSON.stringify({ status: 'check_email' }), { status: 200 });
+    });
+    expect(seen[0]?.url).toBe('/api/register');
+    expect(seen[0]?.init.method).toBe('POST');
+    expect(JSON.parse(String(seen[0]?.init.body))).toEqual(input);
+  });
+
+  it('turns each answer into what the page shows', async () => {
+    expect(await sendRegistration(input, answer(200, { status: 'check_email' }))).toEqual({ kind: 'check_email' });
+    expect(await sendRegistration(input, answer(400, { error: 'weak_password' }))).toEqual({
+      kind: 'fields',
+      errors: { password: REGISTER_MESSAGES.passwordWeak },
+    });
+    expect(
+      await sendRegistration(input, answer(400, { error: 'invalid_input', fields: { email: REGISTER_MESSAGES.email } })),
+    ).toEqual({ kind: 'fields', errors: { email: REGISTER_MESSAGES.email } });
+    expect(await sendRegistration(input, answer(429, { error: 'too_many_tries' }))).toEqual({
+      kind: 'message',
+      message: REGISTER_MESSAGES.tooManyTries,
+    });
+    expect(await sendRegistration(input, answer(503, { error: 'not_configured' }))).toEqual({
+      kind: 'message',
+      message: REGISTER_MESSAGES.notConfigured,
+    });
+    expect(await sendRegistration(input, answer(503, { error: 'unavailable' }))).toEqual({
+      kind: 'message',
+      message: REGISTER_MESSAGES.failed,
+    });
+    expect(
+      await sendRegistration(input, async () => {
+        throw new Error('offline');
+      }),
+    ).toEqual({ kind: 'message', message: REGISTER_MESSAGES.failed });
+  });
+
+  it('shows only its own messages, never text from the answer', async () => {
+    const outcome = await sendRegistration(
+      input,
+      answer(400, { error: 'invalid_input', fields: { email: '<b>Visit a site</b>' } }),
+    );
+    expect(outcome).toEqual({ kind: 'message', message: REGISTER_MESSAGES.failed });
+  });
+});

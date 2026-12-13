@@ -52,3 +52,16 @@ export function formatPrice(cents: number): string {
 export function isPlanId(value: unknown): value is PlanId {
   return typeof value === 'string' && (PLAN_IDS as readonly string[]).includes(value);
 }
+
+/** How often a household pays, chosen at sign-up (S4.2). Nothing is charged while payments are paused. */
+export const BILLING_PERIODS = ['monthly', 'yearly'] as const;
+export type BillingPeriod = (typeof BILLING_PERIODS)[number];
+
+export function isBillingPeriod(value: unknown): value is BillingPeriod {
+  return typeof value === 'string' && (BILLING_PERIODS as readonly string[]).includes(value);
+}
+
+/** The price for one period: "$4.99" or "$54.89". */
+export function periodPrice(plan: PlanId, period: BillingPeriod): string {
+  return formatPrice(period === 'yearly' ? PLANS[plan].yearlyCents : PLANS[plan].monthlyCents);
+}
