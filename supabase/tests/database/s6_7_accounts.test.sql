@@ -13,7 +13,7 @@ begin
   end if;
 end $$;
 
-select plan(48);
+select plan(43);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
