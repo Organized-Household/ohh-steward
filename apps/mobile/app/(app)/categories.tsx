@@ -2,6 +2,7 @@ import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import { Redirect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { KindSwitch } from '../../components/KindSwitch';
 import { ShellPage } from '../../components/ShellPage';
 import {
   addCategories,
@@ -14,11 +15,13 @@ import {
   loadHouseholdId,
   renameCategory,
   restoreCategory,
+  setCategoryKind,
   showSuggestion,
   STARTER_CATEGORIES,
   type Category,
   type SaveResult,
 } from '../../lib/categories';
+import type { CategoryKind } from '../../lib/home';
 import { loadMe, type MeResult } from '../../lib/me';
 import { useAuth } from '../../lib/session';
 import { LoadProblem } from '../../components/LoadProblem';
@@ -28,6 +31,8 @@ import { LoadProblem } from '../../components/LoadProblem';
 // With no live categories a parent first sees the suggested starter list (B-1 a). Anyone else who
 // opens this address sees the list read-only; the database refuses their changes anyway (D-2).
 // S5.5 (DIP-S5.5 B-1 a): parents also see "Deleted categories" with Restore, inside the same page.
+// STEW-149 (DIP-STEW-149 D-5): adding asks Money out or Money in (Money out picked); each row shows
+// its type, and a parent can switch it. Children see the type without a way to change it.
 type Message = { ok: boolean; text: string } | null;
 type RowMode = { id: string; kind: 'rename' | 'delete' } | null;
 
@@ -39,6 +44,7 @@ export default function Categories() {
   const [householdId, setHouseholdId] = useState<string | null>(null);
   const [list, setList] = useState<Category[] | null | 'error'>(null);
   const [newName, setNewName] = useState('');
+  const [newKind, setNewKind] = useState<CategoryKind>('expense');
   const [suggested, setSuggested] = useState<string[]>([...STARTER_CATEGORIES]);
   const [dismissed, setDismissed] = useState(false);
   const [rowMode, setRowMode] = useState<RowMode>(null);
@@ -99,8 +105,11 @@ export default function Categories() {
       return;
     }
     void run(
-      () => addCategories(client, householdId, [newName], live),
-      () => setNewName(''),
+      () => addCategories(client, householdId, [newName], live, false, newKind),
+      () => {
+        setNewName('');
+        setNewKind('expense');
+      },
     );
   }
 
@@ -119,6 +128,11 @@ export default function Categories() {
       () => renameCategory(client, category, renameText, live),
       () => setRowMode(null),
     );
+  }
+
+  function switchKind(category: Category) {
+    if (!client) return;
+    void run(() => setCategoryKind(client, category, category.kind === 'income' ? 'expense' : 'income'));
   }
 
   function remove(category: Category) {
@@ -218,6 +232,7 @@ export default function Categories() {
               setMessage(null);
             }}
           />
+          <KindSwitch value={newKind} onChange={setNewKind} />
           <Button label={CATEGORY_TEXT.add} onPress={add} disabled={busy} />
         </>
       ) : (
@@ -264,9 +279,21 @@ export default function Categories() {
               <View key={category.id} style={{ ...ROW, justifyContent: 'space-between' }}>
                 <View style={{ flexShrink: 1 }}>
                   <Text>{category.name}</Text>
+                  <Text variant="small" tone="mid">
+                    {CATEGORY_TEXT.kindOf(category.kind ?? 'expense')}
+                  </Text>
                 </View>
                 {isParent ? (
                   <View style={ROW}>
+                    <Button
+                      label={category.kind === 'income' ? CATEGORY_TEXT.makeMoneyOut : CATEGORY_TEXT.makeMoneyIn}
+                      variant="secondary"
+                      disabled={busy}
+                      onPress={() => {
+                        setRowMode(null);
+                        switchKind(category);
+                      }}
+                    />
                     <Button
                       label={CATEGORY_TEXT.rename}
                       variant="secondary"

@@ -3,11 +3,13 @@
 // with the caller's rights, so it returns only budgets can_view_budget allows. The note naming the
 // budgets left out comes from household_budgets_left_out(): names and a reason, never an amount.
 // Every decision the screen makes is here, as pure functions (rows in, cards out).
+// Money in categories (DIP-STEW-149 D-6): their planned amount is expected income, not spending, so
+// it is left out of the totals; money out in one still counts, under "Money out in <name>".
 // (The DIP names this file lib/household.ts; that name was already taken by the banner's alias
 // reader, so the totals live here.)
 import type { Budget } from './accounts';
 import { loadBudgets } from './accounts';
-import { budgetLabel, HOME_TEXT, loadTimeZone, sortBudgetsForPicker, todayIn, type HomeClient } from './home';
+import { budgetLabel, HOME_TEXT, kindOf, loadTimeZone, sortBudgetsForPicker, todayIn, type HomeClient } from './home';
 import type { RpcClient } from './idle-settings';
 import { loadMe } from './me';
 import { toAmount } from './money';
@@ -123,6 +125,7 @@ export function totalsCards(
   budgets: readonly Budget[],
   categories: ReadonlyMap<string, string>,
   filterId: string | null,
+  incomeIds: ReadonlySet<string> = new Set(),
 ): CurrencyCard[] {
   const chips = chipBudgets(budgets);
   const shown = filterId === null ? chips : chips.filter((b) => b.id === filterId);
@@ -137,17 +140,20 @@ export function totalsCards(
     for (const row of rows) {
       const budget = byId.get(row.budgetId);
       if (!budget || budget.currency !== currency) continue;
-      if (row.spent === 0 && row.planned === 0) continue;
+      const income = row.categoryId !== null && incomeIds.has(row.categoryId);
+      const rowPlanned = income ? 0 : row.planned;
+      if (row.spent === 0 && rowPlanned === 0) continue;
       const key = row.categoryId ?? 'none';
-      const name =
+      const categoryName =
         row.categoryId === null ? HOUSEHOLD_TEXT.noCategory : (categories.get(row.categoryId) ?? HOUSEHOLD_TEXT.unnamedCategory);
+      const name = income ? HOME_TEXT.moneyOutIn(categoryName) : categoryName;
       const line = lines.get(key) ?? { name, from: new Set<string>(), spent: 0, planned: 0 };
       line.from.add(budget.id);
       line.spent += cents(row.spent);
-      line.planned += cents(row.planned);
+      line.planned += cents(rowPlanned);
       lines.set(key, line);
       spent += cents(row.spent);
-      planned += cents(row.planned);
+      planned += cents(rowPlanned);
     }
     const categoryLines: CategoryLine[] = [...lines.entries()]
       .map(([key, line]) => ({
@@ -205,6 +211,8 @@ export type HouseholdScreen =
       status: 'ok';
       budgets: Budget[];
       categories: Map<string, string>;
+      /** Money in categories (DIP-STEW-149 D-6). */
+      incomeIds: Set<string>;
       months: string[];
       month: string;
       rows: TotalRow[];
@@ -220,17 +228,19 @@ async function read(promise: PromiseLike<Result>): Promise<unknown | null> {
   }
 }
 
-/** Category names by id (deleted ones keep their name); null when the answer can't be read. */
-function toCategories(data: unknown): Map<string, string> | null {
+/** Category names by id (deleted ones keep their name), and the Money in ones; null when the answer can't be read. */
+export function toCategories(data: unknown): { names: Map<string, string>; incomeIds: Set<string> } | null {
   if (!Array.isArray(data)) return null;
   const names = new Map<string, string>();
+  const incomeIds = new Set<string>();
   for (const value of data as unknown[]) {
     if (typeof value !== 'object' || value === null) return null;
     const r = value as Record<string, unknown>;
     if (!str(r.id) || typeof r.name !== 'string') return null;
     names.set(r.id, r.name);
+    if (kindOf(r.kind) === 'income') incomeIds.add(r.id);
   }
-  return names;
+  return { names, incomeIds };
 }
 
 function toStarts(data: unknown, budgetIds: ReadonlySet<string>): string[] | null {
@@ -263,7 +273,7 @@ export async function loadHouseholdScreen(client: HouseholdTotalsClient, wanted?
     const [all, timeZone, categoryData, periodData, leftOutData] = await Promise.all([
       loadBudgets(client),
       loadTimeZone(client),
-      read(client.from('categories').select('id, name')),
+      read(client.from('categories').select('id, name, kind')),
       read(client.from('periods').select('budget_id, start_date')),
       read(client.rpc('household_budgets_left_out')),
     ]);
@@ -278,7 +288,7 @@ export async function loadHouseholdScreen(client: HouseholdTotalsClient, wanted?
     const month = wanted && months.includes(wanted) ? wanted : thisMonth;
     const rows = await loadMonth(client, month);
     if (!rows) return { status: 'error' };
-    return { status: 'ok', budgets, categories, months, month, rows, leftOut };
+    return { status: 'ok', budgets, categories: categories.names, incomeIds: categories.incomeIds, months, month, rows, leftOut };
   } catch {
     return { status: 'error' };
   }

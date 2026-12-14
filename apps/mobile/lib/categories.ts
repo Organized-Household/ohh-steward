@@ -4,6 +4,10 @@
 // checks names first so most mistakes are answered without a call, and maps the database's
 // refusals to the same plain messages. Every decision the screen makes is here. S5.5 (DIP-S5.5
 // B-1 a) adds the Deleted list and Restore: a parent clears deleted_at under the same S2.4 rules.
+// STEW-149 (DIP-STEW-149 D-5): each category is Money out (the default) or Money in; a parent picks
+// it when adding and can change it. A Money in category's lines are expected income.
+
+import { kindOf, type CategoryKind } from './home';
 
 /** Same limit as the database's categories name check (characters a person sees). */
 export const CATEGORY_NAME_MAX = 60;
@@ -26,6 +30,8 @@ export const STARTER_CATEGORIES = [
 export interface Category {
   id: string;
   name: string;
+  /** 'income' for Money in; absent for Money out, the default (DIP-STEW-149 D-1). */
+  kind?: 'income';
 }
 
 export const CATEGORY_TEXT = {
@@ -49,6 +55,12 @@ export const CATEGORY_TEXT = {
   confirmDelete: (name: string) => `Delete “${name}”? Past spending keeps this label.`,
   deletedTitle: 'Deleted categories',
   restore: 'Restore',
+  moneyOut: 'Money out',
+  moneyIn: 'Money in',
+  kindLabel: 'Type',
+  kindOf: (kind: CategoryKind) => (kind === 'income' ? 'Money in' : 'Money out'),
+  makeMoneyIn: 'Make Money in',
+  makeMoneyOut: 'Make Money out',
 } as const;
 
 export const CATEGORY_MESSAGES = {
@@ -63,6 +75,7 @@ export const CATEGORY_MESSAGES = {
   deleted: 'Category deleted.',
   addedMany: 'Categories added.',
   restored: 'Category restored.',
+  kindChanged: (kind: CategoryKind) => (kind === 'income' ? 'Now Money in.' : 'Now Money out.'),
   restoreDuplicate: (name: string) => `A category called “${name}” already exists. Rename it first.`,
 } as const;
 
@@ -133,12 +146,12 @@ type Result = PromiseLike<{ data: unknown; error: DbError | null }>;
 
 export interface CategoryTableClient {
   from(table: 'categories'): {
-    select(columns: 'id, name'): {
+    select(columns: 'id, name' | 'id, name, kind'): {
       is(column: 'deleted_at', value: null): Result;
       not(column: 'deleted_at', operator: 'is', value: null): Result;
     };
-    insert(rows: { household_id: string; name: string }[]): Result;
-    update(values: { name: string } | { deleted_at: string | null }): {
+    insert(rows: { household_id: string; name: string; kind?: CategoryKind }[]): Result;
+    update(values: { name: string } | { deleted_at: string | null } | { kind: CategoryKind }): {
       eq(column: 'id', value: string): { select(columns: 'id'): Result };
     };
   };
@@ -177,12 +190,14 @@ export async function loadDeletedCategories(client: CategoryTableClient): Promis
 /** The live (not deleted) categories, sorted; null when the answer can't be read. */
 export async function loadCategories(client: CategoryTableClient): Promise<Category[] | null> {
   try {
-    const { data, error } = await client.from('categories').select('id, name').is('deleted_at', null);
+    const { data, error } = await client.from('categories').select('id, name, kind').is('deleted_at', null);
     if (error || !Array.isArray(data)) return null;
     const rows: Category[] = [];
     for (const row of data as unknown[]) {
       if (!isCategory(row)) return null;
-      rows.push({ id: row.id, name: row.name });
+      // A missing or unknown type reads as Money out, the database's default.
+      const kind = kindOf((row as { kind?: unknown }).kind);
+      rows.push(kind === 'income' ? { id: row.id, name: row.name, kind } : { id: row.id, name: row.name });
     }
     return sortCategories(rows);
   } catch {
@@ -216,6 +231,7 @@ export async function addCategories(
   names: readonly string[],
   existing: readonly Category[],
   starter = false,
+  kind: CategoryKind = 'expense',
 ): Promise<SaveResult> {
   const clean = starter ? namesToAdd(names) : names.map(normalizeName);
   if (clean.length === 0) return { ok: false, message: CATEGORY_MESSAGES.empty };
@@ -226,7 +242,8 @@ export async function addCategories(
   try {
     const { error } = await client
       .from('categories')
-      .insert(clean.map((name) => ({ household_id: householdId, name })));
+      // Money out is the database's default, so the type is sent only for Money in.
+      .insert(clean.map((name) => (kind === 'income' ? { household_id: householdId, name, kind } : { household_id: householdId, name })));
     if (error) {
       const reload = starter && error.code === '23505';
       return { ok: false, message: messageFor(error, clean[0] ?? '', starter), reload };
@@ -240,7 +257,7 @@ export async function addCategories(
 async function updateOne(
   client: CategoryTableClient,
   id: string,
-  values: { name: string } | { deleted_at: string | null },
+  values: { name: string } | { deleted_at: string | null } | { kind: CategoryKind },
   name: string,
   success: string,
   onError: (error: DbError) => string = (error) => messageFor(error, name),
@@ -266,6 +283,11 @@ export async function renameCategory(
   if (problem) return { ok: false, message: problem };
   const name = normalizeName(typed);
   return updateOne(client, category.id, { name }, name, CATEGORY_MESSAGES.renamed);
+}
+
+/** Switches a category between Money out and Money in (DIP-STEW-149 D-5); no amounts change. */
+export async function setCategoryKind(client: CategoryTableClient, category: Category, kind: CategoryKind): Promise<SaveResult> {
+  return updateOne(client, category.id, { kind }, category.name, CATEGORY_MESSAGES.kindChanged(kind));
 }
 
 /** Soft delete: the row stays, so past spending keeps its label. */
