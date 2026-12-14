@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Chip } from '../../components/Chip';
 import { ImportPreview, TemplateCard } from '../../components/ImportPreview';
+import { ImportReview } from '../../components/ImportReview';
 import { ShellPage } from '../../components/ShellPage';
 import {
   asImportClient,
@@ -16,6 +17,15 @@ import {
 import { transactionsHref } from '../../lib/entries';
 import { budgetLabel } from '../../lib/home';
 import { phoneImportFiles } from '../../lib/import-files';
+import {
+  approveRows,
+  asReviewClient,
+  loadReview,
+  removeRows,
+  REVIEW_TEXT,
+  setRowCategory,
+  type ReviewRow,
+} from '../../lib/import-review';
 import { useAuth } from '../../lib/session';
 import {
   accountsFor,
@@ -27,15 +37,18 @@ import {
 } from '../../lib/transactions';
 import { LoadProblem } from '../../components/LoadProblem';
 
-// Import (S11.7; DIP-S11.7 D-3, pattern AddSpending form). A parent picks a CSV file written to the
-// template; it is read and checked on the phone, shown as a preview, and only Add saves the good rows,
-// in one insert through the same rules as Add spending (D-1). Cancel and leaving save nothing (AC3).
+// Import (S11.7; DIP-S11.7 D-3, pattern AddSpending form; STEW-140 D-3). A parent picks a CSV file
+// written to the template; it is read and checked on the phone and shown as a preview. Only Add puts
+// the good rows in the household's review list, in one insert; Cancel and leaving save nothing (AC3).
+// The review list below shows every waiting row: a parent picks categories (some come remembered),
+// then approves rows into entries one by one or with Approve all, or removes them.
 // The budgets and accounts offered are the ones Add spending offers: the budgets this person can edit.
 
 export default function Import() {
   const { config, client: supabase, state } = useAuth();
   const client = useMemo(() => (supabase ? asEntryClient(supabase) : null), [supabase]);
   const importClient = useMemo(() => (supabase ? asImportClient(supabase) : null), [supabase]);
+  const reviewClient = useMemo(() => (supabase ? asReviewClient(supabase) : null), [supabase]);
   const router = useRouter();
   const [form, setForm] = useState<FormState | null>(null);
   const [budgetId, setBudgetId] = useState<string | null>(null);
@@ -46,6 +59,10 @@ export default function Import() {
   const [read, setRead] = useState<ImportRead | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [review, setReview] = useState<ReviewRow[] | null>(null);
+  const [reviewMessage, setReviewMessage] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [approvedBudget, setApprovedBudget] = useState<string | null>(null);
 
   const load = useCallback(async (): Promise<FormState | null> => {
     if (!client) return null;
@@ -54,16 +71,24 @@ export default function Import() {
     return result;
   }, [client]);
 
+  const loadList = useCallback(async () => {
+    if (!reviewClient) return;
+    const rows = await loadReview(reviewClient);
+    if (rows) setReview(rows);
+    else setReviewError(REVIEW_TEXT.loadFailed);
+  }, [reviewClient]);
+
   useEffect(() => {
     if (state.status !== 'signed-in') return;
+    void loadList();
     void load().then((result) => {
       if (result?.status !== 'ok') return;
       setBudgetId(result.budget.id);
       setAccountId(defaultAccount(accountsFor(result.accounts, result.budget.id)));
     });
-  }, [load, state.status]);
+  }, [load, loadList, state.status]);
 
-  if (!config.ok || !client || !importClient) return <Redirect href="/" />;
+  if (!config.ok || !client || !importClient || !reviewClient) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
   if (state.status === 'loading' || state.status === 'locked' || form === null) {
     return <ShellPage title={IMPORT_TEXT.title} back="/home" state="loading" />;
@@ -104,7 +129,7 @@ export default function Import() {
       return;
     }
     setFile({ name: result.name, text: result.text });
-    setRead(readImportFile(result.text, ok.categories, ok.today));
+    setRead(readImportFile(result.text, ok.today));
   }
 
   function pickBudget(id: string) {
@@ -122,15 +147,61 @@ export default function Import() {
     setBusy(false);
     if (result.ok) {
       clear();
-      router.replace(transactionsHref(account.budgetId));
+      setReviewError(null);
+      setApprovedBudget(null);
+      setReviewMessage(null);
+      await loadList();
       return;
     }
     setMessage(result.message);
-    if (result.reload && file) {
-      // A category or account changed since the file was read: read it again against the new lists.
-      const fresh = await load();
-      if (fresh?.status === 'ok') setRead(readImportFile(file.text, fresh.categories, fresh.today));
+    if (result.reload) {
+      // An account changed since the file was read: load the lists again.
+      await load();
     }
+  }
+
+  function currencyOf(id: string): string {
+    return ok.budgets.find((b) => b.id === id)?.currency ?? budget.currency;
+  }
+
+  async function pickCategory(row: ReviewRow, categoryId: string | null) {
+    if (!reviewClient) return;
+    setReview((rows) => rows?.map((r) => (r.id === row.id ? { ...r, categoryId } : r)) ?? rows);
+    const result = await setRowCategory(reviewClient, row.id, categoryId);
+    if (!result.ok) {
+      setReviewError(result.message);
+      await loadList();
+    }
+  }
+
+  async function approve(ids: string[]) {
+    if (!reviewClient || busy || ids.length === 0) return;
+    const first = review?.find((r) => r.id === ids[0]);
+    setBusy(true);
+    setReviewError(null);
+    setReviewMessage(null);
+    const result = await approveRows(reviewClient, ids);
+    setBusy(false);
+    if (result.ok) {
+      setReviewMessage(result.message);
+      setApprovedBudget(first?.budgetId ?? null);
+    } else {
+      setReviewError(result.message);
+    }
+    await loadList();
+  }
+
+  async function remove(ids: string[]) {
+    if (!reviewClient || busy || ids.length === 0) return;
+    setBusy(true);
+    setReviewError(null);
+    setReviewMessage(null);
+    const result = await removeRows(reviewClient, ids);
+    setBusy(false);
+    if (result.ok) setReviewMessage(result.message);
+    else setReviewError(result.message);
+    setApprovedBudget(null);
+    await loadList();
   }
 
   return (
@@ -184,6 +255,29 @@ export default function Import() {
             onCancel={clear}
           />
         </>
+      ) : null}
+
+      {review ? (
+        <ImportReview
+          rows={review}
+          categories={ok.categories}
+          currencyOf={currencyOf}
+          busy={busy}
+          message={reviewMessage}
+          error={reviewError}
+          onPickCategory={(row, id) => void pickCategory(row, id)}
+          onApprove={(ids) => void approve(ids)}
+          onRemove={(ids) => void remove(ids)}
+        />
+      ) : reviewError ? (
+        <LoadProblem fallback={reviewError} onTryAgain={() => loadList()} />
+      ) : null}
+      {approvedBudget ? (
+        <Button
+          label={REVIEW_TEXT.seeEntries}
+          variant="secondary"
+          onPress={() => router.push(transactionsHref(approvedBudget))}
+        />
       ) : null}
     </ShellPage>
   );
