@@ -19,12 +19,14 @@
 // button stays.
 // DIP-STEW-145 D-1, D-2 (owner, Dec 14): tapping the initials circle opens the profile card, with
 // Preferences and Sign out (both left the Menu, D-6).
+// STEW-148 (owner, Dec 14: "make both smaller, the menu and back bar"): row 2 is 24 tall (from 29) with a
+// 15-point title (from 17); the Back bar matches it.
 // DIP-STEW-147 (owner, Dec 14): Back left row 2 for a bar at the bottom of the page (BackFooter), with a
 // left arrow and the word Back. It floats over the bottom of the page the way row 2 floats over the top,
 // fades with the title when the page changes, hides while the keyboard is up (B-3 a), and its height is
 // passed to the page as space to leave under its content (D-3). My budget has no Back and no bar.
 import { sizes } from '@ohh/shared';
-import { MenuButton, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, useFontFamilies, useThemeColors } from '@ohh/shared/ui';
+import { MenuButton, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, TITLE_ROW_TEXT, useFontFamilies, useThemeColors } from '@ohh/shared/ui';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Image, Text as RNText, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -187,7 +189,7 @@ export function FamilyBanner({
             <View style={{ flex: 1 }}>
               <RNText
                 accessibilityRole="header"
-                style={{ fontFamily: fonts.body[600], fontSize: 17, lineHeight: 24, color: colors.ink, textAlign: 'right' }}
+                style={{ fontFamily: fonts.body[600], fontSize: TITLE_ROW_TEXT.size, lineHeight: TITLE_ROW_TEXT.lineHeight, color: colors.ink, textAlign: 'right' }}
               >
                 {row.title}
               </RNText>
