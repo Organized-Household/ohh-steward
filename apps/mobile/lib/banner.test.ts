@@ -28,7 +28,7 @@ describe('bannerContent', () => {
 // DIP-UX2 D-5: the title follows the nickname.
 describe('bannerContent with a nickname', () => {
   it('uses the nickname', () => {
-    expect(bannerContent(aliasFrom({ name: 'Punzalan', nickname: 'Saving Punzalans' }))).toEqual({
+    expect(bannerContent(aliasFrom({ name: 'Punzalan', nickname: 'Saving Punzalans', plan: 'family' }))).toEqual({
       title: 'Saving Punzalans',
       poweredBy: true,
     });

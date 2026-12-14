@@ -212,29 +212,35 @@ describe('the title fade (DIP-UX8 B-1 a)', () => {
 });
 
 describe('keepGoodData (DIP-UX8 D-3)', () => {
-  const good: ShellData = { alias: { status: 'ok', alias: 'Saving Punzalans' }, me: { displayName: 'Joseph', role: 'parent', isOwner: true } };
+  const good: ShellData = { alias: { status: 'ok', alias: 'Saving Punzalans' }, me: { displayName: 'Joseph', role: 'parent', isOwner: true }, plan: 'family' };
 
   it('takes a new good read, such as a nickname changed in Settings', () => {
-    const next: ShellData = { alias: { status: 'ok', alias: 'The Punzalans' }, me: good.me };
+    const next: ShellData = { alias: { status: 'ok', alias: 'The Punzalans' }, me: good.me, plan: good.plan };
     expect(keepGoodData(good, next)).toEqual(next);
   });
 
   it('keeps the last good name and initials when a read fails', () => {
-    expect(keepGoodData(good, { alias: { status: 'none' }, me: null })).toBe(good);
+    expect(keepGoodData(good, { alias: { status: 'none' }, me: null, plan: null })).toBe(good);
   });
 
   it('keeps the name when only the person read fails, and the other way round', () => {
-    const renamed: ShellData = { alias: { status: 'ok', alias: 'The Punzalans' }, me: null };
-    expect(keepGoodData(good, renamed)).toEqual({ alias: renamed.alias, me: good.me });
-    expect(keepGoodData(good, { alias: { status: 'none' }, me: good.me })).toBe(good);
+    const renamed: ShellData = { alias: { status: 'ok', alias: 'The Punzalans' }, me: null, plan: null };
+    expect(keepGoodData(good, renamed)).toEqual({ alias: renamed.alias, me: good.me, plan: good.plan });
+    expect(keepGoodData(good, { alias: { status: 'none' }, me: good.me, plan: null })).toBe(good);
   });
 
   it('shows what the first read found when nothing good was read before', () => {
-    expect(keepGoodData(EMPTY_SHELL, { alias: { status: 'none' }, me: null })).toEqual({ alias: { status: 'none' }, me: null });
+    expect(keepGoodData(EMPTY_SHELL, { alias: { status: 'none' }, me: null, plan: null })).toEqual({ alias: { status: 'none' }, me: null, plan: null });
+  });
+
+  it('keeps the last good plan when a read fails, and takes a new one (DIP-STEW-143 D-1)', () => {
+    expect(keepGoodData(good, { alias: good.alias, me: good.me, plan: null })).toBe(good);
+    const individual: ShellData = { ...good, plan: 'individual' };
+    expect(keepGoodData(good, individual)).toEqual(individual);
   });
 
   it('still shows nothing once signed out, whatever was kept', () => {
-    expect(shellDataFor(false, keepGoodData(good, { alias: { status: 'none' }, me: null }))).toEqual(EMPTY_SHELL);
+    expect(shellDataFor(false, keepGoodData(good, { alias: { status: 'none' }, me: null, plan: null }))).toEqual(EMPTY_SHELL);
   });
 });
 
@@ -245,6 +251,14 @@ describe('loadShellData (DIP-UX7 D-2)', () => {
     expect(client.reads.sort()).toEqual(['households', 'my_person']);
     expect(data.alias).toEqual({ status: 'ok', alias: 'Saving Punzalans' });
     expect(data.me).toEqual({ displayName: 'Joseph Punzalan', role: 'parent', isOwner: true });
+    expect(data.plan).toBeNull();
+  });
+
+  it('carries the plan from the same household read (DIP-STEW-143 D-1)', async () => {
+    const client = fakeClient([{ name: 'Holt', nickname: null, plan: 'individual' }], [{ display_name: 'Sage Holt', role: 'parent', is_owner: true }]);
+    const data = await loadShellData(client);
+    expect(client.reads.sort()).toEqual(['households', 'my_person']);
+    expect(data.plan).toBe('individual');
   });
 
   it('shows no person when that read fails', async () => {
@@ -255,7 +269,7 @@ describe('loadShellData (DIP-UX7 D-2)', () => {
 });
 
 describe('shellDataFor', () => {
-  const data = { alias: { status: 'ok' as const, alias: 'Saving Punzalans' }, me: { displayName: 'Joseph', role: 'parent' as const, isOwner: true } };
+  const data = { alias: { status: 'ok' as const, alias: 'Saving Punzalans' }, me: { displayName: 'Joseph', role: 'parent' as const, isOwner: true }, plan: 'family' as const };
 
   it('shows what was read while signed in', () => {
     expect(shellDataFor(true, data)).toBe(data);
@@ -266,6 +280,6 @@ describe('shellDataFor', () => {
   });
 
   it('starts empty', () => {
-    expect(EMPTY_SHELL).toEqual({ alias: null, me: null });
+    expect(EMPTY_SHELL).toEqual({ alias: null, me: null, plan: null });
   });
 });

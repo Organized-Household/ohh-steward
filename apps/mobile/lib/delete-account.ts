@@ -4,7 +4,7 @@
 // every other target. Hiding a choice here is convenience only.
 import type { FetchLike } from './kid-sign-in';
 import { loadMe, type Me } from './me';
-import { loadPeople, type PeopleClient, type PersonRow } from './people';
+import { loadPeople, type PeopleClient, type PersonRow, type Plan } from './people';
 
 export const DELETE_ACCOUNT_PATH = '/delete-account';
 
@@ -31,6 +31,17 @@ export const DELETE_ACCOUNT_TEXT = {
   tryAgain: 'Try again',
 } as const;
 
+/** DIP-STEW-143 D-6: the last parent's page on an Individual plan says "account" (DIP-STEW-142 D-1). */
+export const INDIVIDUAL_DELETE_TEXT = {
+  household: 'Delete my account and everything in it',
+  lastParent: 'You’re the only person on this account, so deleting it deletes everything in it. That’s coming soon.',
+} as const;
+
+/** The last parent's words for this plan; Family keeps today's. */
+export function lastParentTextFor(plan: Plan): { household: string; lastParent: string } {
+  return plan === 'individual' ? INDIVIDUAL_DELETE_TEXT : { household: DELETE_ACCOUNT_TEXT.household, lastParent: DELETE_ACCOUNT_TEXT.lastParent };
+}
+
 export const DELETE_ACCOUNT_MESSAGES = {
   notAllowed: 'Your account can’t be deleted this way. Ask the account owner.',
   handOffRequired: 'Choose a parent to become the account owner first.',
@@ -47,7 +58,7 @@ export interface ParentChoice {
 }
 
 /** What the page offers: delete for anyone but the owner, hand-off for an owner with another parent, nothing for the last parent. */
-export type DeleteView = { kind: 'self' } | { kind: 'hand-off'; parents: ParentChoice[] } | { kind: 'last-parent' };
+export type DeleteView = { kind: 'self' } | { kind: 'hand-off'; parents: ParentChoice[] } | { kind: 'last-parent'; plan: Plan };
 
 /** The other active parents an owner can hand off to (household_people lists active people only). */
 export function handOffChoices(people: readonly Pick<PersonRow, 'id' | 'displayName' | 'role' | 'isOwner'>[]): ParentChoice[] {
@@ -57,11 +68,15 @@ export function handOffChoices(people: readonly Pick<PersonRow, 'id' | 'displayN
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
-/** The page for this viewer. `people` is only read for the owner. */
-export function deleteViewFor(me: Pick<Me, 'role' | 'isOwner'>, people: readonly Pick<PersonRow, 'id' | 'displayName' | 'role' | 'isOwner'>[]): DeleteView {
+/** The page for this viewer. `people` and `plan` are only read for the owner (the plan words the last parent's page). */
+export function deleteViewFor(
+  me: Pick<Me, 'role' | 'isOwner'>,
+  people: readonly Pick<PersonRow, 'id' | 'displayName' | 'role' | 'isOwner'>[],
+  plan: Plan = 'family',
+): DeleteView {
   if (!(me.role === 'parent' && me.isOwner)) return { kind: 'self' };
   const parents = handOffChoices(people);
-  return parents.length > 0 ? { kind: 'hand-off', parents } : { kind: 'last-parent' };
+  return parents.length > 0 ? { kind: 'hand-off', parents } : { kind: 'last-parent', plan };
 }
 
 /** Reads who the viewer is, and for the owner the household's people; null when either can't be read. */
@@ -71,7 +86,7 @@ export async function loadDeleteView(client: PeopleClient): Promise<DeleteView |
   if (!(me.me.role === 'parent' && me.me.isOwner)) return { kind: 'self' };
   const people = await loadPeople(client);
   if (people.status !== 'ok') return null;
-  return deleteViewFor(me.me, people.people);
+  return deleteViewFor(me.me, people.people, people.plan);
 }
 
 /** The request body: {} or { handOffTo }. Never whose account goes; the server takes that from the token. */

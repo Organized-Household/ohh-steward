@@ -4,28 +4,33 @@
 // DIP-UX8 (owner, Dec 13: "I just want to see the page move"): the shell is drawn once, by
 // app/(app)/_layout.tsx, above the navigator the signed-in pages slide in; each page gives it its title
 // and Back through components/ShellPage.tsx.
-import type { HouseholdTableClient, AliasResult } from './household';
-import { loadHouseholdAlias } from './household';
+import type { HouseholdTableClient, AliasResult, HouseholdPlan } from './household';
+import { aliasFrom, loadHouseholdNames } from './household';
 import type { RpcClient } from './idle-settings';
 import { loadMe, type Me } from './me';
 
 export const HOME_PATH = '/home';
 
-/** What the banner shows: the family's alias and the signed-in person (DIP-UX7 D-2). */
+/**
+ * What the banner shows: the family's alias and the signed-in person (DIP-UX7 D-2), and the
+ * household's plan, read with the alias, so pages can hide what an Individual plan doesn't use
+ * (DIP-STEW-143 D-1, D-4). A null plan is not read yet or unknown: pages behave as for Family.
+ */
 export interface ShellData {
   alias: AliasResult | null;
   me: Me | null;
+  plan: HouseholdPlan | null;
 }
 
 /** Nothing read yet, or nobody signed in: the banner shows an empty title and no initials. */
-export const EMPTY_SHELL: ShellData = { alias: null, me: null };
+export const EMPTY_SHELL: ShellData = { alias: null, me: null, plan: null };
 
 export type ShellClient = HouseholdTableClient & RpcClient;
 
-/** The same two reads My budget made on each visit before UX7; no new query or access. */
+/** The same two reads My budget made on each visit before UX7; the household read also gives the plan. */
 export async function loadShellData(client: ShellClient): Promise<ShellData> {
-  const [alias, me] = await Promise.all([loadHouseholdAlias(client), loadMe(client)]);
-  return { alias, me: me.status === 'ok' ? me.me : null };
+  const [names, me] = await Promise.all([loadHouseholdNames(client), loadMe(client)]);
+  return { alias: aliasFrom(names), me: me.status === 'ok' ? me.me : null, plan: names?.plan ?? null };
 }
 
 /**
@@ -36,7 +41,8 @@ export function keepGoodData(previous: ShellData, next: ShellData): ShellData {
   const readName = next.alias?.status === 'ok';
   const alias = !readName && previous.alias?.status === 'ok' ? previous.alias : next.alias;
   const me = next.me ?? previous.me;
-  return alias === previous.alias && me === previous.me ? previous : { alias, me };
+  const plan = next.plan ?? previous.plan;
+  return alias === previous.alias && me === previous.me && plan === previous.plan ? previous : { alias, me, plan };
 }
 
 /** What the shell holds for this sign-in state: nothing at all once signed out (D-2). */

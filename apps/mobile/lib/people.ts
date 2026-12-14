@@ -41,6 +41,8 @@ export type PeopleState =
       people: PersonRow[];
       maxPlaces: number;
       householdCode: string | null;
+      /** The household's plan (DIP-STEW-143 D-6: Delete account words the last parent's page by it). */
+      plan: Plan;
       /** The household's id and whether parents see each other's personal budgets (DIP-S5.3 D-5). */
       household: { id: string; parentVisibility: boolean };
     }
@@ -158,6 +160,7 @@ export async function loadPeople(client: PeopleClient): Promise<PeopleState> {
       status: 'ok',
       people,
       maxPlaces: maxPlacesFor(plan),
+      plan,
       householdCode: typeof code === 'string' && LOGIN_CODE.test(code) ? code : null,
       household: { id, parentVisibility },
     };

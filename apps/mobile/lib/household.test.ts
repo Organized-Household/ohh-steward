@@ -23,7 +23,7 @@ describe('loadHouseholdAlias', () => {
   it('reads the name and nickname of the caller\'s household', async () => {
     const { db, calls } = client(answer({ name: 'The Rivera Family', nickname: null }));
     expect(await loadHouseholdAlias(db)).toEqual({ status: 'ok', alias: 'The Rivera Family' });
-    expect(calls).toEqual(['households.name, nickname']);
+    expect(calls).toEqual(['households.name, nickname, plan']);
   });
 
   it('shows the nickname when one is set', async () => {
@@ -82,7 +82,15 @@ describe('loadHouseholdNames', () => {
     expect(await loadHouseholdNames(client(answer({ name: 'Punzalan', nickname: ' Saving Punzalans ' })).db)).toEqual({
       name: 'Punzalan',
       nickname: 'Saving Punzalans',
+      plan: null,
     });
+  });
+
+  it('reads the plan, and only a known plan counts (DIP-STEW-143 D-1, D-2)', async () => {
+    const names = async (plan: unknown) => (await loadHouseholdNames(client(answer({ name: 'Holt', nickname: null, plan })).db))?.plan;
+    expect(await names('family')).toBe('family');
+    expect(await names('individual')).toBe('individual');
+    for (const junk of [undefined, null, '', 'Individual', 'enterprise', 1, {}]) expect(await names(junk)).toBeNull();
   });
 
   it('is null for anything but one row', async () => {
@@ -93,9 +101,9 @@ describe('loadHouseholdNames', () => {
 
 describe('aliasFrom', () => {
   it('prefers the nickname, then the name, then none', () => {
-    expect(aliasFrom({ name: 'Punzalan', nickname: 'Saving Punzalans' })).toEqual({ status: 'ok', alias: 'Saving Punzalans' });
-    expect(aliasFrom({ name: 'Punzalan', nickname: null })).toEqual({ status: 'ok', alias: 'Punzalan' });
-    expect(aliasFrom({ name: null, nickname: null })).toEqual({ status: 'none' });
+    expect(aliasFrom({ name: 'Punzalan', nickname: 'Saving Punzalans', plan: null })).toEqual({ status: 'ok', alias: 'Saving Punzalans' });
+    expect(aliasFrom({ name: 'Punzalan', nickname: null, plan: null })).toEqual({ status: 'ok', alias: 'Punzalan' });
+    expect(aliasFrom({ name: null, nickname: null, plan: null })).toEqual({ status: 'none' });
     expect(aliasFrom(null)).toEqual({ status: 'none' });
   });
 });
