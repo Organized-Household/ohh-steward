@@ -200,13 +200,17 @@ insert into t_ids values
   ('kid_old', (select id from public.balance_records where name = 'Invented old account'));
 update public.balance_records set archived_at = now() where id = pg_temp.id('kid_old');
 
-select pg_temp.ask('kid', 'h1', pg_temp.budget_of('kid'), 'kid', '24.00', 'Invented brick set', null, 'Invented reason');
-select pg_temp.ask('kid', 'h1', pg_temp.budget_of('kid'), 'kid', '12.50', 'Invented comic');
-select pg_temp.ask('kid', 'h1', pg_temp.budget_of('kid'), 'kid', '9.00', 'Invented game coins');
-select pg_temp.ask('kid', 'h1', pg_temp.budget_of('kid'), 'kid', '3.00', 'Invented sticker');
-select pg_temp.ask('kid', 'h1', pg_temp.budget_of('kid'), 'kid', '4.00', 'Invented cancelled');
-select pg_temp.cancel_as('kid', pg_temp.request('Invented cancelled'));
-select pg_temp.ask('lee', 'h1', pg_temp.budget_of('lee'), 'lee', '7.00', 'Invented lee ask');
+-- The requests (in a block, so their 'ok:1' answers don't print as TAP lines).
+do $$
+begin
+  perform pg_temp.ask('kid', 'h1', pg_temp.budget_of('kid'), 'kid', '24.00', 'Invented brick set', null, 'Invented reason');
+  perform pg_temp.ask('kid', 'h1', pg_temp.budget_of('kid'), 'kid', '12.50', 'Invented comic');
+  perform pg_temp.ask('kid', 'h1', pg_temp.budget_of('kid'), 'kid', '9.00', 'Invented game coins');
+  perform pg_temp.ask('kid', 'h1', pg_temp.budget_of('kid'), 'kid', '3.00', 'Invented sticker');
+  perform pg_temp.ask('kid', 'h1', pg_temp.budget_of('kid'), 'kid', '4.00', 'Invented cancelled');
+  perform pg_temp.cancel_as('kid', pg_temp.request('Invented cancelled'));
+  perform pg_temp.ask('lee', 'h1', pg_temp.budget_of('lee'), 'lee', '7.00', 'Invented lee ask');
+end $$;
 -- Lee turns 19 and signs in: parents can now only view Lee's budget (S2.4, S7.6).
 update public.people set birth_date = (current_date - interval '19 years')::date, first_signed_in_at = now()
   where id = pg_temp.id('lee');
