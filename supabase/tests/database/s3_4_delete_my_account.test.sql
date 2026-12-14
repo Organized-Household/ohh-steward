@@ -12,7 +12,7 @@ begin
   end if;
 end $$;
 
-select plan(72);
+select plan(74);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -318,6 +318,11 @@ select ok(not pg_temp.exists_person('Sam') and not exists (select 1 from public.
 select is((select count(*)::text || '/' || max(amount)::text || '/' || count(created_by)::text || '/' || count(updated_by)::text
            from public.transactions where budget_id = pg_temp.household_budget('Oaks')), '1/30.00/0/0',
   'their entry in the household budget stays, with no "added by" or "changed by"');
+select is(pg_temp.try_as('Pat', format('update public.transactions set amount = 31 where budget_id = %L',
+  pg_temp.household_budget('Oaks'))), 'ok:1', 'a parent can still change that entry afterwards');
+select is((select coalesce(created_by::text, 'none') || '/' || coalesce(updated_by::text, 'none')
+           from public.transactions where budget_id = pg_temp.household_budget('Oaks')),
+  'none/' || pg_temp.id('Pat')::text, 'an ordinary change is still stamped with who made it (the D-2 change only lets the cascade through)');
 select is((select count(*) from public.notices where recipient_person_id = pg_temp.id('Sam')), 0::bigint, 'their own notices went with them');
 select is(pg_temp.owner_of('Oaks'), pg_temp.id('Pat'), 'the owner is unchanged');
 select is(private.places_used(pg_temp.id('Oaks')), 1, 'only the owner''s place is used now (Zed is removed)');
