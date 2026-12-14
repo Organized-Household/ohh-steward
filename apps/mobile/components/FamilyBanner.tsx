@@ -2,7 +2,7 @@
 // alias with "Powered by Steward" under it, then the signed-in person's initials circle at the right
 // (DIP-UX4 D-4), with a hairline under the row. Row 2, below the hairline: one slim row with the menu
 // button at the left and the screen's title beside it (owner, Dec 13: "option 3, below, with a title";
-// DIP-UX4 D-1). The emblem is the OHh Steward logo until households have an emblem (DIP-UX3 D-4). A long
+// DIP-UX4 D-1). The emblem is the Steward icon (DIP-STEW-150) until households have an emblem (DIP-UX3 D-4). A long
 // name wraps rather than being cut off, since no text in the app is cut (S1.4 AC4).
 // The bottom of the hairline is measured in window coordinates for the Menu panel, which opens just
 // below it (DIP-UX4 D-2); it is measured again whenever row 1 changes height.

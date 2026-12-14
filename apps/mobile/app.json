@@ -4,6 +4,7 @@
     "slug": "ohh-steward",
     "owner": "organized-household",
     "scheme": "ohhsteward",
+    "icon": "./assets/icon.png",
     "runtimeVersion": {
       "policy": "fingerprint"
     },
@@ -20,12 +21,25 @@
       }
     },
     "android": {
-      "package": "com.organizedhousehold.steward"
+      "package": "com.organizedhousehold.steward",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-foreground.png",
+        "backgroundColor": "#173F33"
+      }
     },
     "plugins": [
       "expo-router",
       ["expo-notifications", { "enableRemoteNotifications": false }],
-      ["expo-local-authentication", { "faceIDPermission": "Steward uses Face ID to reopen the app after it locks." }]
+      ["expo-local-authentication", { "faceIDPermission": "Steward uses Face ID to reopen the app after it locks." }],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#173F33",
+          "image": "./assets/splash-logo.png",
+          "imageWidth": 200,
+          "resizeMode": "contain"
+        }
+      ]
     ],
     "extra": {
       "eas": {

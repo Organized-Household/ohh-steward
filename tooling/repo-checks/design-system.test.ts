@@ -146,8 +146,16 @@ describe('menu, footer and emblem (DIP-UX3)', () => {
     expect(banner.indexOf('<MenuButton')).toBeGreaterThan(banner.indexOf('Powered by Steward'));
   });
 
-  it('names no image in app.json, so the change ships as an update', () => {
-    expect(read('apps/mobile/app.json')).not.toMatch(/\.png|steward-logo/);
+  // DIP-UX3 kept images out of app.json so the emblem shipped as an update. DIP-STEW-150 adds the
+  // app icon and splash there on purpose (new phone builds); the banner emblem still is not one.
+  it('names only the DIP-STEW-150 icon and splash images in app.json, not the emblem', () => {
+    const appJson = read('apps/mobile/app.json');
+    expect(appJson.match(/[\w./-]+\.png/g)?.sort()).toEqual([
+      './assets/adaptive-foreground.png',
+      './assets/icon.png',
+      './assets/splash-logo.png',
+    ]);
+    expect(appJson).not.toMatch(/steward-logo/);
   });
 });
 
