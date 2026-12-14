@@ -17,6 +17,7 @@ Two rules hold everywhere:
 | `reset/dev-reset.sql` | Added in the second S1.2 pull request: the exact SQL the owner approved. |
 | `verify/list-objects.sql` | Read-only: the real objects in `public` and the migration history. Last line `public_objects=<n>`. |
 | `dev-seed/test-households.sql` | Dev only: gives each email test account with no person a household, with that account as its active parent and owner. Only adds rows; safe to run again. |
+| `reports/learning-signals.sql` | Read-only: the owner's learning signals report (STEW-111). See Reports below. |
 
 ## Workflows
 
@@ -84,3 +85,13 @@ supabase stop --no-backup
 ```
 
 Those are the local stack's built-in development credentials, not secrets.
+
+## Reports
+
+Saved read-only queries the owner runs by hand. The AI never runs them.
+
+- `reports/learning-signals.sql` (STEW-111): per child under 18, weeks with an entry, goals reached
+  and days within the daily limit (PIB M1 to M3). Open the dev project's SQL editor, paste the file
+  and run it. It opens a read-only transaction and rolls back, and shows opaque labels only (no
+  names or birth months). Run it on dev until REL-1, and copy nothing out of the editor. The
+  function behind it, `private.learning_signals()`, can't be called by any app or client.
