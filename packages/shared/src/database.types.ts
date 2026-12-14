@@ -241,14 +241,14 @@ isOneToOne: false
                   ]
                 },"households": {
                   Row: {
-                    "billing_period": Database["public"]['Enums']["billing_period"],"created_at": string,"id": string,"login_code": string,"name": string,"nickname": string | null,"owner_person_id": string,"parent_visibility": boolean,"plan": Database["public"]['Enums']["plan_kind"],"subscription_status": Database["public"]['Enums']["subscription_status"],"time_zone": string
+                    "billing_period": Database["public"]['Enums']["billing_period"],"color_pair": string,"created_at": string,"id": string,"login_code": string,"name": string,"nickname": string | null,"owner_person_id": string,"parent_visibility": boolean,"plan": Database["public"]['Enums']["plan_kind"],"subscription_status": Database["public"]['Enums']["subscription_status"],"time_zone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "billing_period"?: Database["public"]['Enums']["billing_period"],"created_at"?: string,"id"?: string,"login_code": string,"name": string,"nickname"?: string | null,"owner_person_id": string,"parent_visibility"?: boolean,"plan"?: Database["public"]['Enums']["plan_kind"],"subscription_status"?: Database["public"]['Enums']["subscription_status"],"time_zone": string
+                    "billing_period"?: Database["public"]['Enums']["billing_period"],"color_pair"?: string,"created_at"?: string,"id"?: string,"login_code": string,"name": string,"nickname"?: string | null,"owner_person_id": string,"parent_visibility"?: boolean,"plan"?: Database["public"]['Enums']["plan_kind"],"subscription_status"?: Database["public"]['Enums']["subscription_status"],"time_zone": string
                   }
                   Update: {
-                    "billing_period"?: Database["public"]['Enums']["billing_period"],"created_at"?: string,"id"?: string,"login_code"?: string,"name"?: string,"nickname"?: string | null,"owner_person_id"?: string,"parent_visibility"?: boolean,"plan"?: Database["public"]['Enums']["plan_kind"],"subscription_status"?: Database["public"]['Enums']["subscription_status"],"time_zone"?: string
+                    "billing_period"?: Database["public"]['Enums']["billing_period"],"color_pair"?: string,"created_at"?: string,"id"?: string,"login_code"?: string,"name"?: string,"nickname"?: string | null,"owner_person_id"?: string,"parent_visibility"?: boolean,"plan"?: Database["public"]['Enums']["plan_kind"],"subscription_status"?: Database["public"]['Enums']["subscription_status"],"time_zone"?: string
                   }
                   Relationships: [
                     {
@@ -580,6 +580,9 @@ isOneToOne: false
                            },
 "save_plan":
 { Args: { "p_lines": Json,"p_period_id": string }; Returns: undefined
+                           },
+"set_household_color_pair":
+{ Args: { "p_pair": string }; Returns: string
                            },
 "set_household_nickname":
 { Args: { "p_nickname": string }; Returns: string
