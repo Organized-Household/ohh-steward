@@ -13,7 +13,7 @@ begin
   end if;
 end $$;
 
-select plan(33);
+select plan(34);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -339,13 +339,17 @@ select is(pg_temp.received_as('Olive', 'OliveNow'), 'Groceries:12.00,Salary:3250
           'a split spending part is never money received');
 select is(pg_temp.spending_as('Olive', 'OliveNow'), 'Groceries:40.00,Salary:35.00', 'it counts as spending, per part');
 
-update public.transactions set deleted_at = now() where id = pg_temp.id('Bonus');
+select is(pg_temp.try_as('Olive', format('update public.transactions set deleted_at = now() where id = %L', pg_temp.id('Bonus'))),
+          'ok:1', 'a parent deletes a money-in entry');
 select is(pg_temp.received_as('Olive', 'OliveNow'), 'Groceries:12.00,Salary:3000.00', 'a deleted entry leaves the total');
 
+-- A goal move is written by move_goal_money(); here the test owner writes one half as Olive.
+select pg_temp.claims_for('Olive');
 select is(pg_temp.state_of(format(
   'insert into public.transactions (household_id, budget_id, balance_record_id, category_id, direction, amount, description, occurred_on, transfer_id)
    select household_id, budget_id, id, null, ''income'', 40, ''Move'', %L, gen_random_uuid() from public.balance_records where id = %L',
   pg_temp.month(0) + 4, pg_temp.id('OliveGoal'))), 'ok', 'a goal move is set up');
+select set_config('request.jwt.claims', '', true);
 select is(pg_temp.received_as('Olive', 'OliveNow'), 'Groceries:12.00,Salary:3000.00', 'a move between accounts is not money received');
 
 select is(pg_temp.received_as('Hugo', 'OliveNow'), '', 'a parent of another household sees nothing');
