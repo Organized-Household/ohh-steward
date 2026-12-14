@@ -105,8 +105,8 @@ select pg_temp.add_stranger('Quinn');
 select ok(
   (select pg_get_function_result(p.oid) from pg_proc p
      where p.oid = 'public.my_person()'::regprocedure)
-  = 'TABLE(display_name text, role person_role, is_owner boolean, person_id uuid, is_minor boolean, body_font text)',
-  'my_person() returns display_name, role, is_owner, person_id, is_minor and the caller''s own body_font only (batch 2 people-columns fix; S1.7)');
+  = 'TABLE(display_name text, role person_role, is_owner boolean, person_id uuid, is_minor boolean, body_font text, color_pair text)',
+  'my_person() returns display_name, role, is_owner, person_id, is_minor, the caller''s own body_font and color_pair only (batch 2 people-columns fix; S1.7; STEW-144)');
 select ok((select prosecdef from pg_proc where oid = 'public.my_person()'::regprocedure),
   'my_person() is security definer');
 select ok((select proconfig @> array['search_path=""'] from pg_proc

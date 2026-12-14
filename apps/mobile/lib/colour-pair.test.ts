@@ -6,32 +6,20 @@ import {
   COLOUR_MESSAGES,
   COLOUR_PAIR_WORDS,
   COLOUR_STORAGE_KEY,
-  canChangePair,
+  COLOUR_TEXT,
   createPairChooser,
   isColourPair,
   keepLastPair,
-  loadHouseholdPair,
+  loadMyPair,
   readLastPair,
-  saveHouseholdPair,
-  type HouseholdPairClient,
+  saveMyPair,
   type SavePairResult,
 } from './colour-pair';
 import type { RpcClient } from './idle-settings';
 
 const MIGRATION = join(__dirname, '..', '..', '..', 'supabase', 'migrations', '20261214233000_household_color_pair.sql');
-
-function tableClient(answer: { data: unknown; error: unknown } | Error): HouseholdPairClient & { columns: string[] } {
-  const columns: string[] = [];
-  return {
-    columns,
-    from: () => ({
-      select: (cols) => {
-        columns.push(cols);
-        return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
-      },
-    }),
-  };
-}
+const PERSON_MIGRATION = join(__dirname, '..', '..', '..', 'supabase', 'migrations', '20261215070000_person_color_pair.sql');
+const MOBILE = join(__dirname, '..');
 
 function rpcClient(answer: { data: unknown; error: { code?: string } | null } | Error) {
   const calls: { fn: string; args?: Record<string, unknown> }[] = [];
@@ -75,6 +63,18 @@ describe('the five pairs', () => {
     expect(DEFAULT_COLOR_PAIR).toBe('evergreen');
   });
 
+  it('matches the per-person check and function (STEW-144 migration lists the same five names)', () => {
+    const sql = readFileSync(PERSON_MIGRATION, 'utf8');
+    const lists = [...sql.matchAll(/(?:color_pair|p_pair)\s+(?:not\s+)?in\s*\(([^)]*)\)/gi)].map((m) =>
+      [...(m[1] ?? '').matchAll(/'([^']*)'/g)].map((q) => q[1]),
+    );
+    expect(lists.length).toBe(2);
+    for (const list of lists) expect(list).toEqual([...COLOR_PAIR_NAMES]);
+    // Null until they pick, so my_person falls back to the household's pair (DIP-STEW-144 D-1, D-3).
+    expect(sql).not.toMatch(/people\s+add column color_pair text\s+not null/i);
+    expect(sql).toMatch(/coalesce\(p\.color_pair, h\.color_pair\)/);
+  });
+
   it('every pair meets WCAG AA for each text pairing and the input border (S1.4 AC2, S1.6 AC5)', () => {
     const results = contrastResults();
     for (const name of COLOR_PAIR_NAMES) {
@@ -87,7 +87,7 @@ describe('the five pairs', () => {
   it('the Colours section uses only text pairings the contrast check covers', () => {
     const used: [ColorToken, ColorToken][] = [
       ['ink', 'bg'], // section title
-      ['muted', 'bg'], // "Preview" and the parents-only line
+      ['muted', 'bg'], // "Preview" and the hint
       ['soft', 'dark'], // preview label and note
       ['onDark', 'dark'], // preview amount, check mark
       ['dark', 'accent'], // preview initial
@@ -98,40 +98,51 @@ describe('the five pairs', () => {
   });
 });
 
-describe('who can change it', () => {
-  it('parents only, and nobody while the role loads or fails', () => {
-    const me = (role: 'parent' | 'other_adult' | 'child', isOwner = false) =>
-      ({ status: 'ok', me: { displayName: 'Dana', role, isOwner } }) as const;
-    expect(canChangePair(me('parent', true))).toBe(true);
-    expect(canChangePair(me('parent'))).toBe(true);
-    expect(canChangePair(me('other_adult'))).toBe(false);
-    expect(canChangePair(me('child'))).toBe(false);
-    expect(canChangePair(null)).toBe(false);
-    expect(canChangePair({ status: 'none' })).toBe(false);
-    expect(canChangePair({ status: 'error' })).toBe(false);
+describe('everyone picks their own (DIP-STEW-144 D-5)', () => {
+  it('says it is their own choice and no longer says parents choose', () => {
+    expect(COLOUR_TEXT.hint).toMatch(/your own choice/i);
+    expect(JSON.stringify(COLOUR_TEXT)).not.toMatch(/parents/i);
+    expect(JSON.stringify(COLOUR_MESSAGES)).not.toMatch(/parents/i);
+  });
+
+  it('the Colours section has no parents-only gate and Settings shows it to everyone', () => {
+    const section = readFileSync(join(MOBILE, 'components', 'ColourSection.tsx'), 'utf8');
+    expect(section).toMatch(/export function ColourSection\(\)/);
+    expect(section).not.toMatch(/canChange|disabled=/);
+    const settings = readFileSync(join(MOBILE, 'app', '(app)', 'settings.tsx'), 'utf8');
+    expect(settings).toMatch(/<ColourSection \/>/);
+    expect(settings).not.toMatch(/canChangePair/);
+  });
+
+  it('the provider reads and saves the person\'s own pair, not the household\'s', () => {
+    const provider = readFileSync(join(MOBILE, 'components', 'ColourPairProvider.tsx'), 'utf8');
+    expect(provider).toMatch(/loadMyPair\(client\)/);
+    expect(provider).toMatch(/saveMyPair\(client, next\)/);
+    expect(provider).not.toMatch(/HouseholdPair|set_household_color_pair/);
   });
 });
 
-describe('loadHouseholdPair', () => {
-  it('reads color_pair from the one household row', async () => {
-    const client = tableClient({ data: [{ color_pair: 'plum' }], error: null });
-    expect(await loadHouseholdPair(client)).toBe('plum');
-    expect(client.columns).toEqual(['color_pair']);
+describe('loadMyPair', () => {
+  it('reads color_pair from the one my_person row', async () => {
+    const { client, calls } = rpcClient({ data: [{ color_pair: 'plum', body_font: 'inter' }], error: null });
+    expect(await loadMyPair(client)).toBe('plum');
+    expect(calls).toEqual([{ fn: 'my_person', args: undefined }]);
   });
 
   it.each([
     ['an unknown name', { data: [{ color_pair: 'teal' }], error: null }],
     ['no row', { data: [], error: null }],
     ['two rows', { data: [{ color_pair: 'plum' }, { color_pair: 'lagoon' }], error: null }],
-    ['an error', { data: null, error: { message: 'x' } }],
+    ['an error', { data: null, error: { code: '42501' } }],
     ['not a list', { data: { color_pair: 'plum' }, error: null }],
     ['a row that is not an object', { data: ['plum'], error: null }],
+    ['a row with no pair', { data: [{ body_font: 'inter' }], error: null }],
   ])('gives null for %s', async (_label, answer) => {
-    expect(await loadHouseholdPair(tableClient(answer))).toBeNull();
+    expect(await loadMyPair(rpcClient(answer).client)).toBeNull();
   });
 
   it('gives null when the call throws', async () => {
-    expect(await loadHouseholdPair(tableClient(new Error('offline')))).toBeNull();
+    expect(await loadMyPair(rpcClient(new Error('offline')).client)).toBeNull();
   });
 });
 
@@ -164,31 +175,27 @@ describe('the pair kept on the phone', () => {
   });
 });
 
-describe('saveHouseholdPair', () => {
-  it('calls set_household_color_pair and returns the stored pair', async () => {
+describe('saveMyPair', () => {
+  it('calls set_my_color_pair and returns the stored pair', async () => {
     const { client, calls } = rpcClient({ data: 'midnight', error: null });
-    expect(await saveHouseholdPair(client, 'midnight')).toEqual({ ok: true, pair: 'midnight' });
-    expect(calls).toEqual([{ fn: 'set_household_color_pair', args: { p_pair: 'midnight' } }]);
-  });
-
-  it('says only parents can change it when refused (42501)', async () => {
-    const { client } = rpcClient({ data: null, error: { code: '42501' } });
-    expect(await saveHouseholdPair(client, 'plum')).toEqual({ ok: false, message: COLOUR_MESSAGES.notAllowed });
+    expect(await saveMyPair(client, 'midnight')).toEqual({ ok: true, pair: 'midnight' });
+    expect(calls).toEqual([{ fn: 'set_my_color_pair', args: { p_pair: 'midnight' } }]);
   });
 
   it.each([
+    ['a refusal (42501)', { data: null, error: { code: '42501' } }],
     ['another error', { data: null, error: { code: '22023' } }],
     ['an unknown answer', { data: 'teal', error: null }],
     ['no answer', { data: null, error: null }],
   ])('fails plainly for %s', async (_label, answer) => {
     const { client } = rpcClient(answer);
-    expect(await saveHouseholdPair(client, 'plum')).toEqual({ ok: false, message: COLOUR_MESSAGES.failed });
+    expect(await saveMyPair(client, 'plum')).toEqual({ ok: false, message: COLOUR_MESSAGES.failed });
   });
 
   it('fails plainly when the call throws, and never sends an unknown name', async () => {
-    expect(await saveHouseholdPair(rpcClient(new Error('offline')).client, 'plum')).toEqual({ ok: false, message: COLOUR_MESSAGES.failed });
+    expect(await saveMyPair(rpcClient(new Error('offline')).client, 'plum')).toEqual({ ok: false, message: COLOUR_MESSAGES.failed });
     const { client, calls } = rpcClient({ data: 'teal', error: null });
-    expect(await saveHouseholdPair(client, 'teal' as ColorPairName)).toEqual({ ok: false, message: COLOUR_MESSAGES.failed });
+    expect(await saveMyPair(client, 'teal' as ColorPairName)).toEqual({ ok: false, message: COLOUR_MESSAGES.failed });
     expect(calls).toEqual([]);
   });
 });

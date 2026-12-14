@@ -287,14 +287,14 @@ isOneToOne: false
                   ]
                 },"people": {
                   Row: {
-                    "auth_user_id": string | null,"birth_month": string | null,"body_font": string,"created_at": string,"deleted_at": string | null,"display_name": string,"first_signed_in_at": string | null,"household_id": string,"id": string,"idle_timeout_minutes": number,"role": Database["public"]['Enums']["person_role"],"sign_in_type": Database["public"]['Enums']["sign_in_type"],"status": Database["public"]['Enums']["person_status"],"username": string | null
+                    "auth_user_id": string | null,"birth_month": string | null,"body_font": string,"color_pair": string | null,"created_at": string,"deleted_at": string | null,"display_name": string,"first_signed_in_at": string | null,"household_id": string,"id": string,"idle_timeout_minutes": number,"role": Database["public"]['Enums']["person_role"],"sign_in_type": Database["public"]['Enums']["sign_in_type"],"status": Database["public"]['Enums']["person_status"],"username": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "auth_user_id"?: string | null,"birth_month"?: string | null,"body_font"?: string,"created_at"?: string,"deleted_at"?: string | null,"display_name": string,"first_signed_in_at"?: string | null,"household_id": string,"id"?: string,"idle_timeout_minutes"?: number,"role": Database["public"]['Enums']["person_role"],"sign_in_type": Database["public"]['Enums']["sign_in_type"],"status"?: Database["public"]['Enums']["person_status"],"username"?: string | null
+                    "auth_user_id"?: string | null,"birth_month"?: string | null,"body_font"?: string,"color_pair"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"display_name": string,"first_signed_in_at"?: string | null,"household_id": string,"id"?: string,"idle_timeout_minutes"?: number,"role": Database["public"]['Enums']["person_role"],"sign_in_type": Database["public"]['Enums']["sign_in_type"],"status"?: Database["public"]['Enums']["person_status"],"username"?: string | null
                   }
                   Update: {
-                    "auth_user_id"?: string | null,"birth_month"?: string | null,"body_font"?: string,"created_at"?: string,"deleted_at"?: string | null,"display_name"?: string,"first_signed_in_at"?: string | null,"household_id"?: string,"id"?: string,"idle_timeout_minutes"?: number,"role"?: Database["public"]['Enums']["person_role"],"sign_in_type"?: Database["public"]['Enums']["sign_in_type"],"status"?: Database["public"]['Enums']["person_status"],"username"?: string | null
+                    "auth_user_id"?: string | null,"birth_month"?: string | null,"body_font"?: string,"color_pair"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"display_name"?: string,"first_signed_in_at"?: string | null,"household_id"?: string,"id"?: string,"idle_timeout_minutes"?: number,"role"?: Database["public"]['Enums']["person_role"],"sign_in_type"?: Database["public"]['Enums']["sign_in_type"],"status"?: Database["public"]['Enums']["person_status"],"username"?: string | null
                   }
                   Relationships: [
                     {
@@ -582,7 +582,7 @@ isOneToOne: false
                            },
 "my_person":
 { Args: Record<PropertyKey, never>; Returns: {
-              "body_font": string,"display_name": string,"is_minor": boolean,"is_owner": boolean,"person_id": string,"role": Database["public"]['Enums']["person_role"]
+              "body_font": string,"color_pair": string,"display_name": string,"is_minor": boolean,"is_owner": boolean,"person_id": string,"role": Database["public"]['Enums']["person_role"]
             }[]
                            },
 "my_two_step_ok":
@@ -656,6 +656,9 @@ isOneToOne: false
                            },
 "set_my_body_font":
 { Args: { "p_font": string }; Returns: string
+                           },
+"set_my_color_pair":
+{ Args: { "p_pair": string }; Returns: string
                            },
 "set_my_idle_timeout":
 { Args: { "p_minutes": number }; Returns: number
