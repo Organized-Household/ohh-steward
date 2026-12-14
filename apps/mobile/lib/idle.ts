@@ -8,6 +8,10 @@
 // S11.10 (DIP-S11.10 D-3): with Face ID on for this person, `lock` says to lock instead of signing
 // out, for a record that can be trusted. The record keeps the time of the last full sign-in on this
 // phone (`signedInMs`, set when a fresh record starts); a record without it never locks.
+// STEW-141 (DIP-STEW-141 D-1, D-2): a generation number drops writes that began before a sign-out or
+// a new sign-in, so a write still under way can't put the previous person's record back; and a new
+// password sign-in replaces whatever record is stored (`startFresh`) instead of meeting it as
+// another person's.
 import { IDLE_TIMEOUT_MINUTES, idleExpired, isIdleMinutes } from '@ohh/shared';
 import type { AuthStorage } from './secure-storage';
 
@@ -59,14 +63,28 @@ export function createIdleGuard(deps: IdleDeps) {
   let current: IdleRecord | null = null;
   let locked: IdleRecord | null = null;
   let lastWriteMs = 0;
+  // D-1: moves on at each sign-out and new sign-in; a write begun under an older one is dropped.
+  let generation = 0;
 
-  async function save(record: IdleRecord) {
+  /** Puts the stored record back in line with the current one, after a write that lost a race. */
+  async function settle() {
+    await (current
+      ? deps.storage.setItem(IDLE_STATE_KEY, JSON.stringify(current))
+      : deps.storage.removeItem(IDLE_STATE_KEY)
+    ).catch(() => undefined);
+  }
+
+  async function save(record: IdleRecord, gen: number = generation) {
+    if (gen !== generation) return;
     current = record;
     lastWriteMs = record.lastActiveMs;
     await deps.storage.setItem(IDLE_STATE_KEY, JSON.stringify(record));
+    // A sign-out or a new sign-in while this write was under way: the newer state wins.
+    if (gen !== generation) await settle();
   }
 
   async function expire(): Promise<IdleCheck> {
+    generation += 1;
     current = null;
     locked = null;
     await deps.storage.removeItem(IDLE_STATE_KEY).catch(() => undefined);
@@ -84,34 +102,56 @@ export function createIdleGuard(deps: IdleDeps) {
   }
 
   async function refreshMinutes() {
+    const gen = generation;
     const minutes = await deps.fetchMinutes().catch(() => null);
     if (current && isIdleMinutes(minutes) && minutes !== current.minutes) {
-      await save({ ...current, minutes });
+      await save({ ...current, minutes }, gen);
     }
   }
 
-  return {
+  function freshRecord(userId: string, now: number): IdleRecord {
+    const fresh: IdleRecord = { userId, minutes: IDLE_TIMEOUT_MINUTES.default, lastActiveMs: now };
+    // The last full sign-in time matters only where locking is offered (S11.10).
+    return deps.lock ? { ...fresh, signedInMs: now } : fresh;
+  }
+
+  const guard = {
     /**
      * The app opened or came back to the front with a stored session. Signs out when the
      * set minutes have passed, or when the record is unreadable or another person's.
      */
     async resumed(userId: string): Promise<IdleCheck> {
-      const stored = parseRecord(await deps.storage.getItem(IDLE_STATE_KEY).catch(() => 'bad'));
+      const gen = generation;
+      const raw = await deps.storage.getItem(IDLE_STATE_KEY).catch(() => 'bad');
+      // D-1: a sign-out or a new sign-in during the read: write nothing. Active only when the new
+      // sign-in was this person's own (its record is already in place); the session layer drops the rest.
+      if (gen !== generation) return current?.userId === userId ? 'active' : 'expired';
+      const stored = parseRecord(raw);
       const now = deps.now();
       if (stored === null) {
         // A fresh sign-in, or a session from a build before this story: start counting now.
-        const fresh: IdleRecord = { userId, minutes: IDLE_TIMEOUT_MINUTES.default, lastActiveMs: now };
-        // The last full sign-in time matters only where locking is offered (S11.10).
-        await save(deps.lock ? { ...fresh, signedInMs: now } : fresh);
+        await save(freshRecord(userId, now), gen);
       } else if (stored === 'bad' || stored.userId !== userId || clockWentBack(stored, now)) {
         return expire();
       } else if (idleExpired(stored.lastActiveMs, stored.minutes, now)) {
         return lockOrExpire(stored);
       } else {
-        await save({ ...stored, lastActiveMs: now });
+        await save({ ...stored, lastActiveMs: now }, gen);
       }
       await refreshMinutes();
       return 'active';
+    },
+
+    /**
+     * DIP-STEW-141 D-2: someone just signed in with their password on this phone. Their own record
+     * replaces whatever is stored (another person's included), counting from now, with this as the
+     * last full sign-in. Called only for a session that arrived while Sign in was showing.
+     */
+    async startFresh(userId: string): Promise<void> {
+      generation += 1;
+      locked = null;
+      current = null;
+      await save(freshRecord(userId, deps.now()));
     },
 
     /** The person touched the app. Signs out if the set minutes passed without a check. */
@@ -164,11 +204,13 @@ export function createIdleGuard(deps: IdleDeps) {
 
     /** The person signed out: forget the record. */
     async signedOut(): Promise<void> {
+      generation += 1;
       current = null;
       locked = null;
       await deps.storage.removeItem(IDLE_STATE_KEY).catch(() => undefined);
     },
   };
+  return guard;
 }
 
 export type IdleGuard = ReturnType<typeof createIdleGuard>;

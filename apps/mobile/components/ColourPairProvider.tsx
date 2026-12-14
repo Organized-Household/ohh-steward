@@ -11,6 +11,7 @@ import { AppState } from 'react-native';
 import {
   COLOUR_MESSAGES,
   createPairChooser,
+  forgetLastPair,
   keepLastPair,
   loadMyPair,
   readLastPair,
@@ -57,6 +58,14 @@ export function ColourPairProvider({ children }: { children: ReactNode }) {
       clearTimeout(timer);
     };
   }, [storage, chooser]);
+
+  // DIP-STEW-141 D-4: signed out, so the kept look goes and the defaults show, so nobody signing in
+  // next opens in the previous person's look. A person who stays signed in keeps theirs at app open.
+  useEffect(() => {
+    if (!ready || state.status !== 'signed-out') return;
+    void forgetLastPair(storage);
+    if (chooser.loaded(DEFAULT_COLOR_PAIR)) setPair(DEFAULT_COLOR_PAIR);
+  }, [ready, state.status, storage, chooser]);
 
   // The person's own pair when signed in, and again each time the app comes back to the front.
   useEffect(() => {

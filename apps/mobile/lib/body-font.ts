@@ -67,6 +67,15 @@ export async function keepLastFont(storage: Pick<AuthStorage, 'setItem'>, font: 
   }
 }
 
+/** DIP-STEW-141 D-4: on sign-out the kept font goes, so the next person never opens in this one's look. */
+export async function forgetLastFont(storage: Pick<AuthStorage, 'removeItem'>): Promise<void> {
+  try {
+    await storage.removeItem(FONT_STORAGE_KEY);
+  } catch {
+    // Nothing to do: the next person's own font replaces it when it loads.
+  }
+}
+
 export type SaveFontResult = { ok: true; font: BodyFontName } | { ok: false; message: string };
 
 export async function saveMyBodyFont(client: RpcClient, font: BodyFontName): Promise<SaveFontResult> {
