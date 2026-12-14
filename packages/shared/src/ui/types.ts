@@ -74,6 +74,8 @@ export interface ScreenProps {
   state?: ScreenState;
   /** Extra space above the content, for a row that floats over the top of the page (DIP-UX6 D-4). */
   contentTopInset?: number;
+  /** Extra space below the content, for a bar that floats over the bottom of the page (DIP-STEW-147 D-3). */
+  contentBottomInset?: number;
   /** Shown for the empty and error states. */
   message?: string;
   children?: ReactNode;

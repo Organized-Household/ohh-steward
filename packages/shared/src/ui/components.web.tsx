@@ -171,7 +171,7 @@ export function Banner({ title, message, tone = 'notice' }: BannerProps) {
   );
 }
 
-export function Screen({ state = 'ready', message, contentTopInset = 0, children }: ScreenProps) {
+export function Screen({ state = 'ready', message, contentTopInset = 0, contentBottomInset = 0, children }: ScreenProps) {
   const box = webBox(screenSpec);
   const top = box.paddingTop ?? box.padding ?? '0px';
   const style = {
@@ -181,7 +181,7 @@ export function Screen({ state = 'ready', message, contentTopInset = 0, children
     maxWidth: rem(sizes.webBase * 30),
     margin: '0 auto',
     width: '100%',
-    paddingBottom: `${space.xxl}px`,
+    paddingBottom: `${space.xxl + contentBottomInset}px`,
     ...(contentTopInset > 0 ? { paddingTop: `calc(${String(top)} + ${contentTopInset}px)` } : {}),
   };
   if (state === 'loading') {

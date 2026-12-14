@@ -19,18 +19,24 @@
 // button stays.
 // DIP-STEW-145 D-1, D-2 (owner, Dec 14): tapping the initials circle opens the profile card, with
 // Preferences and Sign out (both left the Menu, D-6).
+// DIP-STEW-147 (owner, Dec 14): Back left row 2 for a bar at the bottom of the page (BackFooter), with a
+// left arrow and the word Back. It floats over the bottom of the page the way row 2 floats over the top,
+// fades with the title when the page changes, hides while the keyboard is up (B-3 a), and its height is
+// passed to the page as space to leave under its content (D-3). My budget has no Back and no bar.
 import { sizes } from '@ohh/shared';
-import { MENU_COMPACT_HIT_SLOP, MenuButton, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, useFontFamilies, useThemeColors } from '@ohh/shared/ui';
-import { ChevronLeft } from 'lucide-react-native';
+import { MenuButton, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, useFontFamilies, useThemeColors } from '@ohh/shared/ui';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Image, Pressable, Text as RNText, View, type HostInstance } from 'react-native';
+import { Animated, Image, Text as RNText, View, type HostInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // The slot for the owner's logo; replacing this file is all it takes (ships by EAS Update).
 import STEWARD_LOGO from '../assets/steward-logo.png';
+import { estimatedFooterHeight, footerInset, showBackFooter } from '../lib/back-footer';
 import type { BannerContent } from '../lib/banner';
 import type { Me } from '../lib/me';
 import { profileKey } from '../lib/profile-card';
 import { useMenuBounds } from '../lib/menu-bounds';
 import { TITLE_FADE_MS, titleChange } from '../lib/shell';
+import { BackFooter, useKeyboardUp } from './BackFooter';
 import { InitialsAvatar } from './InitialsAvatar';
 import { ProfileCard } from './ProfileCard';
 
@@ -49,7 +55,7 @@ export function FamilyBanner({
   me: Me | null;
   title: string;
   onMenu: () => void;
-  /** Shows the Back arrow after the menu button (every page but My budget). */
+  /** Shows the Back bar at the bottom (every page but My budget; DIP-STEW-147). */
   onBack?: () => void;
   /** The badge count on the menu button (DIP-S5.6 D-3). */
   count?: number;
@@ -57,8 +63,8 @@ export function FamilyBanner({
   onPreferences: () => void;
   /** Signs out from the profile card (DIP-STEW-145 D-5). */
   onSignOut: () => Promise<void>;
-  /** The page, given row 2's height as the space to leave above its content. */
-  children: (topInset: number) => ReactNode;
+  /** The page, given row 2's height as the space to leave above its content, and the Back bar's below it. */
+  children: (topInset: number, bottomInset: number) => ReactNode;
 }) {
   const colors = useThemeColors();
   const fonts = useFontFamilies();
@@ -75,6 +81,10 @@ export function FamilyBanner({
   useEffect(() => () => setLineY(null), [setLineY]);
   const [rowHeight, setRowHeight] = useState<number>(TITLE_ROW_MIN_HEIGHT);
   const row = useTitleFade(title, onBack);
+  const insets = useSafeAreaInsets();
+  const keyboardUp = useKeyboardUp();
+  const [footerHeight, setFooterHeight] = useState<number | null>(null);
+  const bottomInset = footerInset(row.hasBack, keyboardUp, footerHeight ?? estimatedFooterHeight(insets.bottom));
   const [profileOpen, setProfileOpen] = useState(false);
   // The card never carries over to another person: it closes whenever who is signed in changes, so a
   // sign-out then a sign-in (or a switch of accounts) can't open the next person's card by itself.
@@ -139,7 +149,18 @@ export function FamilyBanner({
         />
       ) : null}
       <View style={{ flex: 1 }}>
-        {children(rowHeight)}
+        {children(rowHeight, bottomInset)}
+        {showBackFooter(row.hasBack, keyboardUp) ? (
+          <Animated.View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, opacity: row.opacity }}>
+            <BackFooter
+              onPress={row.back}
+              onLayout={(event) => {
+                const next = Math.ceil(event.nativeEvent.layout.height);
+                if (Number.isFinite(next) && next > 0) setFooterHeight(next);
+              }}
+            />
+          </Animated.View>
+        ) : null}
         <View
           onLayout={(event) => {
             const next = Math.ceil(event.nativeEvent.layout.height);
@@ -163,17 +184,6 @@ export function FamilyBanner({
           />
           <MenuButton compact onPress={onMenu} count={count} />
           <Animated.View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, opacity: row.opacity }}>
-            {row.hasBack ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Back"
-                onPress={row.back}
-                hitSlop={MENU_COMPACT_HIT_SLOP}
-                style={{ minWidth: sizes.minTouch, minHeight: TITLE_ROW_MIN_HEIGHT, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' }}
-              >
-                <ChevronLeft size={24} color={colors.ink} />
-              </Pressable>
-            ) : null}
             <View style={{ flex: 1 }}>
               <RNText
                 accessibilityRole="header"
