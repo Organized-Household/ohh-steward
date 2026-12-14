@@ -9,7 +9,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const read = (file: string) => readFileSync(path.join(repoRoot, file), 'utf8');
 
 describe('accounts never set the main spending flag (DIP-S6.7 B-3)', () => {
-  it.each(['apps/mobile/app/accounts.tsx', 'apps/mobile/app/account.tsx', 'apps/mobile/components/AccountCard.tsx'])(
+  it.each(['apps/mobile/app/(app)/accounts.tsx', 'apps/mobile/app/(app)/account.tsx', 'apps/mobile/components/AccountCard.tsx'])(
     '%s does not mention is_main_spending',
     (file) => {
       expect(read(file)).not.toMatch(/is_main_spending/);

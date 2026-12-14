@@ -66,6 +66,9 @@ export default function RootLayout() {
   // go away"). Each screen draws its own top: Home its family banner, Menu its panel, the others a
   // Back button and title (D-5). The Menu is a side panel over the screen behind it; menu.tsx draws
   // its own slide and dimming.
+  // DIP-UX8 D-1: the signed-in pages live in app/(app)/, whose layout draws the banner once over their
+  // own navigator; this root navigator holds that shell, the pages before sign-in, and the Menu, which
+  // opens over the shell without moving it.
   return (
     <ThemeProvider pair={DEFAULT_COLOR_PAIR}>
       <AuthProvider>

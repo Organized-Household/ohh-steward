@@ -1,13 +1,12 @@
 import { sizes } from '@ohh/shared';
-import { Banner, Button, Card, Screen, Text, useThemeColors } from '@ohh/shared/ui';
+import { Banner, Button, Card, Text, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import { Chip } from '../components/Chip';
-import { SafeTop } from '../components/SafeTop';
-import { TopRow } from '../components/TopRow';
-import { addSpendingHref, editEntryHref, readBudgetParam } from '../lib/add-spending';
+import { Chip } from '../../components/Chip';
+import { ShellPage } from '../../components/ShellPage';
+import { addSpendingHref, editEntryHref, readBudgetParam } from '../../lib/add-spending';
 import {
   accountChips,
   amountLabel,
@@ -25,10 +24,10 @@ import {
   tagsFor,
   type ListEntry,
   type ListState,
-} from '../lib/entries';
-import { budgetLabel } from '../lib/home';
-import { useAuth } from '../lib/session';
-import { asEntryClient, setEntryDeleted } from '../lib/transactions';
+} from '../../lib/entries';
+import { budgetLabel } from '../../lib/home';
+import { useAuth } from '../../lib/session';
+import { asEntryClient, setEntryDeleted } from '../../lib/transactions';
 
 // Transactions (S6.4; DIP-S6.4 B-1 to B-4, D-1 to D-7). One budget, one calendar month, all accounts
 // or one, with who added and who changed each entry. A tap opens the entry on the Add spending
@@ -68,22 +67,19 @@ export default function Transactions() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || list === null) return <Screen state="loading" />;
+  if (state.status === 'loading' || list === null) return <ShellPage title={LIST_TEXT.title} back="/home" state="loading" />;
 
   if (list.status !== 'ok') {
     return (
-      <SafeTop>
-        <Screen>
-          <TopRow title={LIST_TEXT.title} fallback="/home" />
-          {list.status === 'no-budget' ? <Text tone="mid">{LIST_TEXT.noBudget}</Text> : null}
-          {list.status === 'error' ? (
-            <>
-              <Banner tone="error" title={LIST_TEXT.loadFailed} />
-              <Button label={LIST_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
-            </>
-          ) : null}
-        </Screen>
-      </SafeTop>
+      <ShellPage title={LIST_TEXT.title} back="/home">
+        {list.status === 'no-budget' ? <Text tone="mid">{LIST_TEXT.noBudget}</Text> : null}
+        {list.status === 'error' ? (
+          <>
+            <Banner tone="error" title={LIST_TEXT.loadFailed} />
+            <Button label={LIST_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+          </>
+        ) : null}
+      </ShellPage>
     );
   }
 
@@ -117,91 +113,88 @@ export default function Transactions() {
   }
 
   return (
-    <SafeTop>
-      <Screen>
-        <TopRow title={LIST_TEXT.title} fallback="/home" />
+    <ShellPage title={LIST_TEXT.title} back="/home">
 
-        <View style={{ gap: 8, alignItems: 'flex-start' }}>
-          {ok.budgets.length > 1 ? (
-            <Chip
-              label={`${budgetLabel(ok.budget)} ⌄`}
-              accessibilityLabel={`${LIST_TEXT.chooseBudget}, ${budgetLabel(ok.budget)}`}
-              selected={false}
-              onPress={() => setPickingBudget((open) => !open)}
-            />
-          ) : (
-            <Text tone="mid">{budgetLabel(ok.budget)}</Text>
-          )}
-          {pickingBudget
-            ? ok.budgets.map((b) => (
-                <Chip key={b.id} label={budgetLabel(b)} selected={b.id === ok.budget.id} onPress={() => pickBudget(b.id)} />
-              ))
-            : null}
-        </View>
-
-        <MonthStepper state={ok} onStep={step} />
-
-        {ok.accounts.length > 1 ? (
-          <View style={ROW}>
-            <Chip label={LIST_TEXT.allAccounts} selected={chosenAccount === null} onPress={() => setAccountId(null)} />
-            {accountChips(ok.accounts).map((a) => (
-              <Chip key={a.id} label={a.label} selected={chosenAccount === a.id} onPress={() => setAccountId(a.id)} />
-            ))}
-          </View>
-        ) : null}
-
-        {message ? <Banner tone="error" title={message} /> : null}
-
-        {days.length === 0 ? (
-          <View style={{ gap: 8 }}>
-            <Text tone="mid">{LIST_TEXT.empty(monthName(ok.month))}</Text>
-            {canEdit ? (
-              <Button label={LIST_TEXT.addSpending} variant="secondary" onPress={() => router.push(addSpendingHref(ok.budget.id))} />
-            ) : null}
-          </View>
+      <View style={{ gap: 8, alignItems: 'flex-start' }}>
+        {ok.budgets.length > 1 ? (
+          <Chip
+            label={`${budgetLabel(ok.budget)} ⌄`}
+            accessibilityLabel={`${LIST_TEXT.chooseBudget}, ${budgetLabel(ok.budget)}`}
+            selected={false}
+            onPress={() => setPickingBudget((open) => !open)}
+          />
         ) : (
-          days.map((day) => (
-            <View key={day.day} style={{ gap: 8 }}>
-              <Text variant="section">{day.label}</Text>
-              {day.entries.map((entry) => (
-                <EntryRow
-                  key={entry.id}
-                  entry={entry}
-                  state={ok}
-                  showAccount={showAccount}
-                  onPress={entry.isMove ? undefined : () => router.push(editEntryHref(entry.id))}
-                />
-              ))}
-            </View>
-          ))
+          <Text tone="mid">{budgetLabel(ok.budget)}</Text>
         )}
-        {ok.capped ? <Text tone="mid">{LIST_TEXT.capped}</Text> : null}
+        {pickingBudget
+          ? ok.budgets.map((b) => (
+              <Chip key={b.id} label={budgetLabel(b)} selected={b.id === ok.budget.id} onPress={() => pickBudget(b.id)} />
+            ))
+          : null}
+      </View>
 
-        {deleted.length > 0 ? (
-          <View style={{ gap: 8 }}>
-            <Text variant="section">{LIST_TEXT.deletedTitle}</Text>
-            {deleted.map((entry) => (
+      <MonthStepper state={ok} onStep={step} />
+
+      {ok.accounts.length > 1 ? (
+        <View style={ROW}>
+          <Chip label={LIST_TEXT.allAccounts} selected={chosenAccount === null} onPress={() => setAccountId(null)} />
+          {accountChips(ok.accounts).map((a) => (
+            <Chip key={a.id} label={a.label} selected={chosenAccount === a.id} onPress={() => setAccountId(a.id)} />
+          ))}
+        </View>
+      ) : null}
+
+      {message ? <Banner tone="error" title={message} /> : null}
+
+      {days.length === 0 ? (
+        <View style={{ gap: 8 }}>
+          <Text tone="mid">{LIST_TEXT.empty(monthName(ok.month))}</Text>
+          {canEdit ? (
+            <Button label={LIST_TEXT.addSpending} variant="secondary" onPress={() => router.push(addSpendingHref(ok.budget.id))} />
+          ) : null}
+        </View>
+      ) : (
+        days.map((day) => (
+          <View key={day.day} style={{ gap: 8 }}>
+            <Text variant="section">{day.label}</Text>
+            {day.entries.map((entry) => (
               <EntryRow
                 key={entry.id}
                 entry={entry}
                 state={ok}
                 showAccount={showAccount}
-                action={
-                  entry.isMove ? undefined : (
-                  <Button
-                    label={restoring === entry.id ? LIST_TEXT.restoring : LIST_TEXT.restore}
-                    variant="secondary"
-                    disabled={restoring !== null}
-                    onPress={() => void restore(entry)}
-                  />
-                  )
-                }
+                onPress={entry.isMove ? undefined : () => router.push(editEntryHref(entry.id))}
               />
             ))}
           </View>
-        ) : null}
-      </Screen>
-    </SafeTop>
+        ))
+      )}
+      {ok.capped ? <Text tone="mid">{LIST_TEXT.capped}</Text> : null}
+
+      {deleted.length > 0 ? (
+        <View style={{ gap: 8 }}>
+          <Text variant="section">{LIST_TEXT.deletedTitle}</Text>
+          {deleted.map((entry) => (
+            <EntryRow
+              key={entry.id}
+              entry={entry}
+              state={ok}
+              showAccount={showAccount}
+              action={
+                entry.isMove ? undefined : (
+                <Button
+                  label={restoring === entry.id ? LIST_TEXT.restoring : LIST_TEXT.restore}
+                  variant="secondary"
+                  disabled={restoring !== null}
+                  onPress={() => void restore(entry)}
+                />
+                )
+              }
+            />
+          ))}
+        </View>
+      ) : null}
+    </ShellPage>
   );
 }
 
