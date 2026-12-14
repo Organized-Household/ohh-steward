@@ -1,4 +1,4 @@
-import { Banner, Button, Input, Text } from '@ohh/shared/ui';
+import { Banner, Button, Input, Text, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
@@ -32,6 +32,7 @@ const grouped = (secret: string) => secret.replace(/(.{4})(?=.)/g, '$1 ');
 
 export default function TwoStepSetup() {
   const { config, client, state } = useAuth();
+  const colors = useThemeColors();
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ phase: 'starting' });
   const [code, setCode] = useState('');
@@ -149,7 +150,7 @@ export default function TwoStepSetup() {
       <View
         accessible
         accessibilityLabel="QR code for your authenticator app"
-        style={{ alignSelf: 'center', padding: 12, borderRadius: 12, backgroundColor: '#FFFFFF' }}
+        style={{ alignSelf: 'center', padding: 12, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.hair }}
       >
         <SvgXml xml={setup.qrSvg} width={200} height={200} />
       </View>
