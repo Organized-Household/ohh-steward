@@ -1,9 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
+import { AGE_ATTESTATION } from '@ohh/shared';
 import { jsonResponse, readSmallJson } from './kid-sign-in';
 import { checkRegisterForm, type RegisterInput } from './register-form';
 import type { ServerSupabaseSettings } from './server-env';
 
-// POST /api/register (DIP-S4.2 B-3 (a), R-1, R-2, R-5). Every answer is one of the fixed codes
+// POST /api/register (DIP-S4.2 B-3 (a), R-1, R-2, R-5; DIP-S4.6 D-2: no 18+ tick, no Auth call). Every answer is one of the fixed codes
 // below; no Auth or database text reaches the response, and nothing is logged.
 //
 //   200 { status: 'check_email' }   a new email, an email that already has an account, or a
@@ -29,8 +30,11 @@ export type HouseholdOutcome = 'created' | 'already_registered' | 'failed';
 export interface RegisterDeps {
   /** Auth sign-up on a fresh client with the publishable key. Sends the confirmation email. */
   signUp(input: RegisterInput): Promise<SignUpOutcome>;
-  /** register_household with the secret key, for the user id that signUp returned. */
-  createHousehold(userId: string, input: RegisterInput): Promise<HouseholdOutcome>;
+  /**
+   * register_household with the secret key, for the user id that signUp returned. The 18+ wording
+   * version is the server's own (AGE_ATTESTATION), never one from the request (DIP-S4.6 D-2).
+   */
+  createHousehold(userId: string, input: RegisterInput, ageWordingVersion: string): Promise<HouseholdOutcome>;
   /** Removes an Auth user this request made, after the household could not be made. */
   deleteUser(userId: string): Promise<void>;
 }
@@ -122,7 +126,7 @@ export async function handleRegister(
 
   let outcome: HouseholdOutcome;
   try {
-    outcome = await deps.createHousehold(user.id, input);
+    outcome = await deps.createHousehold(user.id, input, AGE_ATTESTATION.version);
   } catch {
     outcome = 'failed';
   }
@@ -161,7 +165,7 @@ export function supabaseRegisterDeps(settings: ServerSupabaseSettings): Register
         user: { id: user.id, createdAt: user.created_at ?? null, identityCount: user.identities?.length ?? 0 },
       };
     },
-    async createHousehold(userId, input) {
+    async createHousehold(userId, input, ageWordingVersion) {
       const { error } = await server.rpc('register_household', {
         p_auth_user_id: userId,
         p_first_name: input.firstName,
@@ -169,6 +173,7 @@ export function supabaseRegisterDeps(settings: ServerSupabaseSettings): Register
         p_plan: input.plan,
         p_billing_period: input.period,
         p_time_zone: input.timeZone,
+        p_age_wording_version: ageWordingVersion,
       });
       if (!error) return 'created';
       return error.message === 'already_registered' ? 'already_registered' : 'failed';

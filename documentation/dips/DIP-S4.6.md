@@ -6,7 +6,7 @@
 | DIP ID | DIP-S4.6 |
 | Author | Persona 5 (Forge v3), written at pick time per the owner's override ("DIPs in repo", Dec 11, 2026) |
 | Date | 2026-12-14 |
-| Readiness | Draft for the reviewer. Three questions (B-1 the wording, B-2 where the record lives and who reads it, B-3 households registered before this story), each with a recommendation. |
+| Readiness | Approved by the reviewer Dec 14, 2026 with (a) for B-1, B-2 and B-3. Build notes from the approval: register_household is dropped and re-created, so its grants are re-applied explicitly after the create (execute revoked from public, anon and authenticated; granted to service_role only), and pgTAP checks that anon and authenticated can't run the new form and that the old form is gone (D-5); the ci.yml branch list gains `stories/family-testing-3` in this story's PR. |
 | Sources | OC-9 (owner's words, Dec 14: "We shouldn't be asking for birthdate, we just need a check box with a text that says "18+" or something to that effect. unless that checkox is ticked, the button to move forward with the registration will not be enabled. Then we save that attestation on record."); owner Dec 13: "The idea is not to have any PII at all"; DIP-S4.2 (the route, `register_household`, R-1 same answer, R-2 one household per sign-in); `apps/web/lib/register.ts`, `register-form.ts`, `app/register/register-content.tsx`; migration `20261213220000_registration.sql`; DIP-S3.4 (account deletion and owner hand-off) |
 
 ## What is already there

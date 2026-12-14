@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { AGE_ATTESTATION } from '@ohh/shared';
 import { REGISTER_MESSAGES, sendRegistration, type RegisterInput } from '../../lib/register-form';
 import RegisterPage, { metadata } from './page';
-import { REGISTER_TEXT, RegisterContent, RegisterDone, initialPlan } from './register-content';
+import { REGISTER_TEXT, RegisterContent, RegisterDone, canSubmit, initialPlan } from './register-content';
 
 // DIP-S4.2 D-1, D-2, D-7, B-5, R-1. Invented names only.
 const noLinks = { appStore: '', googlePlay: '' };
@@ -109,6 +110,7 @@ describe('sending the form (D-3, R-1)', () => {
     plan: 'family',
     period: 'yearly',
     timeZone: 'America/Toronto',
+    ageConfirmed: true,
   };
   const answer = (status: number, body: unknown) => async () =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -158,5 +160,45 @@ describe('sending the form (D-3, R-1)', () => {
       answer(400, { error: 'invalid_input', fields: { email: '<b>Visit a site</b>' } }),
     );
     expect(outcome).toEqual({ kind: 'message', message: REGISTER_MESSAGES.failed });
+  });
+});
+
+describe('the 18+ box (DIP-S4.6 D-1)', () => {
+  it('shows the statement next to an unticked box (AC1, B-1)', () => {
+    const html = render();
+    expect(textOf(html)).toContain(AGE_ATTESTATION.wording);
+    const box = /<input[^>]*id="age-confirmed"[^>]*>/.exec(html)?.[0] ?? '';
+    expect(box).toMatch(/type="checkbox"/);
+    expect(box).not.toMatch(/checked/);
+    expect(html).toMatch(/<label[^>]*for="age-confirmed"/);
+  });
+
+  it('keeps the button off until the box is ticked, and says why (AC1)', () => {
+    const html = render();
+    const button = /<button type="submit"[^>]*>/.exec(html)?.[0] ?? '';
+    expect(button).toMatch(/disabled=""/);
+    expect(button).toMatch(/aria-describedby="age-hint"/);
+    expect(html).toMatch(/<p id="age-hint"[^>]*>Tick the box above to continue\.<\/p>/);
+    expect(canSubmit(false, false)).toBe(false);
+    expect(canSubmit(false, true)).toBe(true);
+    expect(canSubmit(true, true)).toBe(false);
+  });
+
+  it('puts the box right above the button', () => {
+    const html = render();
+    const box = html.indexOf('id="age-confirmed"');
+    const button = html.indexOf('<button type="submit"');
+    expect(box).toBeGreaterThan(html.indexOf('be charged now'));
+    expect(box).toBeLessThan(button);
+  });
+
+  it('asks no birth date (AC4)', () => {
+    const html = render();
+    expect(html).not.toMatch(/type="date"|birth|date of birth|birthday/i);
+  });
+
+  it('gives the box a 44 px tap target and a visible focus ring', () => {
+    expect(css).toMatch(/\.attest \{[^}]*min-height: 2\.75rem;/);
+    expect(css).toMatch(/\.attestBox:focus-visible \{[^}]*outline: 3px solid/);
   });
 });

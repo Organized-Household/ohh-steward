@@ -1,4 +1,7 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { AGE_ATTESTATION } from '@ohh/shared';
 import {
   RegisterLimiter,
   callerAddress,
@@ -22,6 +25,7 @@ const good = {
   plan: 'family',
   period: 'yearly',
   timeZone: 'America/Vancouver',
+  ageConfirmed: true,
 };
 
 function post(body: unknown, headers: Record<string, string> = {}): Request {
@@ -39,7 +43,12 @@ const fresh: SignUpOutcome = {
 
 function fakeDeps(signUp: SignUpOutcome | Error, household: HouseholdOutcome | Error = 'created') {
   const calls: string[] = [];
-  const seen = { signUp: [] as unknown[], household: [] as [string, unknown][], deleted: [] as string[] };
+  const seen = {
+    signUp: [] as unknown[],
+    household: [] as [string, unknown][],
+    versions: [] as string[],
+    deleted: [] as string[],
+  };
   const deps: RegisterDeps = {
     signUp: async (input) => {
       calls.push('signUp');
@@ -47,9 +56,10 @@ function fakeDeps(signUp: SignUpOutcome | Error, household: HouseholdOutcome | E
       if (signUp instanceof Error) throw signUp;
       return signUp;
     },
-    createHousehold: async (userId, input) => {
+    createHousehold: async (userId, input, version) => {
       calls.push('createHousehold');
       seen.household.push([userId, input]);
+      seen.versions.push(version);
       if (household instanceof Error) throw household;
       return household;
     },
@@ -80,6 +90,7 @@ describe('the sign-up form rules (D-3, R-5)', () => {
         plan: 'family',
         period: 'yearly',
         timeZone: 'America/Vancouver',
+        ageConfirmed: true,
       },
     });
   });
@@ -95,6 +106,7 @@ describe('the sign-up form rules (D-3, R-5)', () => {
         password: REGISTER_MESSAGES.passwordMissing,
         plan: REGISTER_MESSAGES.plan,
         period: REGISTER_MESSAGES.period,
+        ageConfirmed: REGISTER_MESSAGES.ageConfirmed,
       },
     });
   });
@@ -245,5 +257,53 @@ describe('POST /api/register (B-3, R-1, R-2)', () => {
       expect(spy).not.toHaveBeenCalled();
       spy.mockRestore();
     }
+  });
+});
+
+describe('the 18+ statement (DIP-S4.6)', () => {
+  const MIGRATIONS = join(__dirname, '..', '..', '..', 'supabase', 'migrations');
+
+  it.each([
+    ['missing', undefined],
+    ['false', false],
+    ['the text "true"', 'true'],
+    ['the number 1', 1],
+    ['null', null],
+  ])('refuses the form when the box is %s, with the field message (AC2)', (_label, value) => {
+    const check = checkRegisterForm({ ...good, ageConfirmed: value });
+    expect(check).toEqual({ ok: false, errors: { ageConfirmed: REGISTER_MESSAGES.ageConfirmed } });
+  });
+
+  it.each([undefined, false, 'true', 1])('answers 400 and never calls Auth when the box is %s (AC2)', async (value) => {
+    const { calls, deps } = fakeDeps(fresh);
+    const result = await send(post({ ...good, ageConfirmed: value }), deps);
+    expect(result.status).toBe(400);
+    expect(result.json).toEqual({ error: 'invalid_input', fields: { ageConfirmed: REGISTER_MESSAGES.ageConfirmed } });
+    expect(calls).toEqual([]);
+  });
+
+  it("records the server's own wording version, whatever the request says (AC3)", async () => {
+    const { seen, deps } = fakeDeps(fresh);
+    const result = await send(
+      post({ ...good, ageWordingVersion: 'made-up', p_age_wording_version: 'made-up', version: 'made-up' }),
+      deps,
+    );
+    expect(result.status).toBe(200);
+    expect(seen.versions).toEqual([AGE_ATTESTATION.version]);
+  });
+
+  it('the database keeps the same words for the version the server sends (B-1)', () => {
+    const file = readdirSync(MIGRATIONS).find((name) => name.endsWith('_age_attestation.sql'));
+    expect(file).toBeDefined();
+    const sql = readFileSync(join(MIGRATIONS, file ?? ''), 'utf8');
+    const seed = /values \('([^']+)', '((?:[^']|'')+)'\)/.exec(sql);
+    expect(seed?.[1]).toBe(AGE_ATTESTATION.version);
+    expect(seed?.[2]?.replace(/''/g, "'")).toBe(AGE_ATTESTATION.wording);
+  });
+
+  it('takes no birth date (AC4)', () => {
+    const check = checkRegisterForm({ ...good, birthDate: '2000-01-01', dateOfBirth: '2000-01-01' });
+    expect(check.ok).toBe(true);
+    if (check.ok) expect(Object.keys(check.value).some((key) => /birth/i.test(key))).toBe(false);
   });
 });

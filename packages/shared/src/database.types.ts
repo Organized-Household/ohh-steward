@@ -560,7 +560,7 @@ isOneToOne: false
 { Args: { "p_actor": string,"p_person_id": string }; Returns: undefined
                            },
 "register_household":
-{ Args: { "p_auth_user_id": string,"p_billing_period": Database["public"]['Enums']["billing_period"],"p_first_name": string,"p_last_name": string,"p_plan": Database["public"]['Enums']["plan_kind"],"p_time_zone": string }; Returns: string
+{ Args: { "p_age_wording_version": string,"p_auth_user_id": string,"p_billing_period": Database["public"]['Enums']["billing_period"],"p_first_name": string,"p_last_name": string,"p_plan": Database["public"]['Enums']["plan_kind"],"p_time_zone": string }; Returns: string
                            },
 "remove_person":
 { Args: { "p_person_id": string }; Returns: string
