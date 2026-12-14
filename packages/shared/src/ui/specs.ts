@@ -105,8 +105,11 @@ export const menuButtonSpec: BoxSpec = {
  * so 29 tall at least (it still grows with large text). It floats over the page with a page-coloured
  * fill at this opacity, so the page shows through it.
  */
-export const TITLE_ROW_MIN_HEIGHT = 29;
+// STEW-148 (owner, Dec 14: "make both smaller, the menu and back bar"): 24 tall at least, 55% of 44,
+// down from 29; the Back bar at the bottom matches it. The title is 2 points smaller (15, from 17).
+export const TITLE_ROW_MIN_HEIGHT = 24;
 export const TITLE_ROW_FILL_OPACITY = 0.8;
+export const TITLE_ROW_TEXT = { size: 15, lineHeight: 20 } as const;
 
 /**
  * The compact menu button for that row (DIP-UX6 D-2): drawn 44 wide and as tall as the row, with
@@ -116,7 +119,8 @@ export const menuButtonCompactSpec: BoxSpec = {
   minHeight: TITLE_ROW_MIN_HEIGHT,
   minWidth: sizes.minTouch,
 };
-export const MENU_COMPACT_HIT_SLOP = { top: 8, bottom: 8, left: 0, right: 0 } as const;
+// STEW-148: 10 above and below keeps the 24-tall row's touch area at 44.
+export const MENU_COMPACT_HIT_SLOP = { top: 10, bottom: 10, left: 0, right: 0 } as const;
 
 export const MENU_ICON_COLOR: ColorToken = 'ink';
 
@@ -144,6 +148,8 @@ export function menuCountLabel(label: string, count: number | undefined): string
 
 /** The menu icon's size and line weight (Lucide's Menu icon). */
 export const MENU_ICON_SIZE = 24;
+/** STEW-148: the compact menu button's icon, scaled down with the slimmer row. */
+export const MENU_COMPACT_ICON_SIZE = 20;
 export const MENU_ICON_STROKE = 2;
 
 /**
