@@ -314,10 +314,43 @@ describe('turning on and off (B-4)', () => {
     expect(two.items.size).toBe(0);
   });
 
-  it('the Settings section hides on a phone without a strong biometric, and says who can reopen', () => {
+  it('the Settings section hides on a phone without a strong biometric (unless blocked), and says who can reopen', () => {
     const source = readFileSync(resolve(__dirname, '../components/FaceUnlockSection.tsx'), 'utf8');
-    expect(source).toMatch(/if \(kind === 'loading' \|\| kind === null\) return null;/);
+    expect(source).toMatch(/if \(kind === 'loading'\) return null;\s*if \(kind === null && !blocked\) return null;/);
     expect(source).toMatch(/FACE_TEXT\.warning/);
     expect(FACE_TEXT.warning).toBe('Anyone whose face or fingerprint is set up on this phone can reopen Steward as you.');
+  });
+});
+
+describe('STEW-146: Face ID turned off for Steward in the iPhone\u2019s Settings', () => {
+  const source = readFileSync(resolve(__dirname, '../components/FaceUnlockSection.tsx'), 'utf8');
+
+  it('locking still signs out and turns the setting off while Face ID is blocked (available() is null)', async () => {
+    const t = guardWith({ face: faceOn(), kind: null, idle: { userId: ME, minutes: 30, lastActiveMs: T0, signedInMs: T0 } });
+    await t.guard.resumed(ME);
+    t.advance(31 * MIN);
+    expect(await t.guard.tick()).toBe('expired');
+    expect(t.signOuts()).toBe(1);
+    expect(t.mem.items.has(faceKey(ME))).toBe(false);
+  });
+
+  it('unlocking still signs out while Face ID is blocked', async () => {
+    const storage = memoryStorage(faceOn()).storage;
+    expect(await tryUnlock({ storage, biometrics: fakeBiometrics(null).biometrics, now: () => T0 }, ME, T0 - DAY)).toBe('sign-out');
+  });
+
+  it('keeps the section with the blocked line and a button to the iPhone\u2019s Settings (D-2)', () => {
+    expect(FACE_TEXT.blocked).toBe('Face ID is turned off for Steward. To use it, open the iPhone\u2019s Settings, tap Steward and turn on Face ID.');
+    expect(FACE_TEXT.openSettings).toBe('Open iPhone Settings');
+    expect(source).toContain('{FACE_TEXT.blocked}');
+    expect(source).toContain('label={FACE_TEXT.openSettings}');
+    expect(source).toContain('Linking.openSettings()');
+    expect(source).toContain('setBlocked(found === null && isBlocked)');
+  });
+
+  it('reads the phone again when the app comes back and after a turn-on try that didn\u2019t pass (D-3)', () => {
+    expect(source).toMatch(/AppState\.addEventListener\('change', \(next\) => \{\s*if \(next === 'active'\) void readPhone\(\);/);
+    expect(source).toMatch(/setMessage\(result === 'not-passed' \? FACE_TEXT\.notPassed : FACE_TEXT\.failed\);[\s\S]{0,120}await readPhone\(\);/);
+    expect(source).toContain('sub.remove()');
   });
 });

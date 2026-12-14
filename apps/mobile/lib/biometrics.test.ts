@@ -7,7 +7,7 @@ vi.mock('expo-local-authentication', () => ({
   AuthenticationType: { FINGERPRINT: 1, FACIAL_RECOGNITION: 2, IRIS: 3 },
 }));
 
-const { kindFrom, resultFrom } = await import('./biometrics');
+const { blockedFrom, kindFrom, resultFrom } = await import('./biometrics');
 
 const STRONG = 3;
 const WEAK = 2;
@@ -44,5 +44,18 @@ describe('the check’s answer', () => {
     for (const error of ['lockout', 'not_enrolled', 'not_available', 'passcode_not_set', 'unknown'] as const) {
       expect(resultFrom({ success: false, error })).toBe('error');
     }
+  });
+});
+
+describe('Face ID turned off for Steward (STEW-146 D-1)', () => {
+  it('is blocked on an iPhone with Face ID that reports no usable biometric', () => {
+    expect(blockedFrom('ios', false, [FACE])).toBe(true);
+  });
+
+  it('is not blocked when Face ID works, on Touch ID, on Android or with no biometric at all', () => {
+    expect(blockedFrom('ios', true, [FACE])).toBe(false);
+    expect(blockedFrom('ios', false, [FINGER])).toBe(false);
+    expect(blockedFrom('ios', false, [])).toBe(false);
+    expect(blockedFrom('android', false, [FACE])).toBe(false);
   });
 });
