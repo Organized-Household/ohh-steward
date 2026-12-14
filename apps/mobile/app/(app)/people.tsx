@@ -1,4 +1,4 @@
-import { peopleManageUrl, resetMemberPasswordUrl, resetPinUrl, type MemberLogin, type PeopleManageAction } from '@ohh/shared';
+import { peopleManageUrl, removeTwoStepUrl, resetMemberPasswordUrl, resetPinUrl, type MemberLogin, type PeopleManageAction } from '@ohh/shared';
 import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -30,6 +30,7 @@ import {
   type PersonRow,
 } from '../../lib/people';
 import { useAuth } from '../../lib/session';
+import { canTurnOffFor, loadPeopleWithTwoStep, turnOffTwoStepFor } from '../../lib/two-step';
 import { otherParentsName, visibilityCardMode, type VisibilityClient } from '../../lib/visibility';
 
 // People (S5.2; DIP-S5.2 B-3, B-6, R-3; S5.1 DIP-S5.1 B-1, B-8). Everyone active in the household
@@ -63,15 +64,19 @@ export default function People() {
   const [retry, setRetry] = useState<Retry>(null);
   const [confirmReset, setConfirmReset] = useState<string | null>(null);
   const [newLogin, setNewLogin] = useState<{ personId: string; name: string; login: MemberLogin } | null>(null);
+  const [withTwoStep, setWithTwoStep] = useState<ReadonlySet<string>>(new Set());
 
   const load = useCallback(async () => {
     if (!client) return;
-    const [people, open, gone] = await Promise.all([
+    const [people, open, gone, twoStep] = await Promise.all([
       loadPeople(client),
       loadInvites(client as unknown as RpcClient),
       loadRemoved(client as unknown as RpcClient),
+      loadPeopleWithTwoStep(client as unknown as RpcClient),
     ]);
     setList(people);
+    // DIP-S3.6 D-5: only parents get anyone back; the database leaves out the viewer.
+    setWithTwoStep(twoStep);
     // Only parents get invites and removed people back; anyone else gets empty lists from the database.
     setInvites(open ?? []);
     setRemoved(gone ?? []);
@@ -181,6 +186,18 @@ export default function People() {
     await load();
   }
 
+  // DIP-S3.6 D-5: a parent turns off someone else's two-step sign-in through the route.
+  async function turnOffFor(person: PersonRow) {
+    if (adminBusy) return;
+    setAdminBusy(true);
+    setMessage(null);
+    setRetry(null);
+    const result = await turnOffTwoStepFor(fetch, removeTwoStepUrl(appEnv), token, person);
+    setAdminBusy(false);
+    setMessage({ ok: result.ok, text: result.message });
+    await load();
+  }
+
   async function makeOwner(person: PersonRow) {
     if (adminBusy) return;
     setAdminBusy(true);
@@ -261,6 +278,8 @@ export default function People() {
               busy={adminBusy}
               onRemove={(target) => manage('remove', target)}
               onMakeOwner={makeOwner}
+              canTwoStep={canTurnOffFor(viewerRole, person.id, withTwoStep)}
+              onTurnOffTwoStep={turnOffFor}
             />
           </View>
         ))}

@@ -4,6 +4,7 @@ import { Link, Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ColourSection } from '../../components/ColourSection';
 import { FontSection } from '../../components/FontSection';
+import { TwoStepSection } from '../../components/TwoStepSection';
 import { ShellPage } from '../../components/ShellPage';
 import { canChangePair } from '../../lib/colour-pair';
 import { DELETE_ACCOUNT_PATH, DELETE_ACCOUNT_TEXT } from '../../lib/delete-account';
@@ -13,6 +14,7 @@ import { loadIdleMinutes, saveIdleMinutes } from '../../lib/idle-settings';
 import { loadMe, type MeResult } from '../../lib/me';
 import { canEditNickname, saveNickname } from '../../lib/nickname';
 import { useAuth } from '../../lib/session';
+import { canUseTwoStep } from '../../lib/two-step';
 
 // Settings (S3.3 AC3, AC4; DIP-S3.3 D-6). It holds the idle timeout; later stories add password and
 // sign out to this menu. DIP-S3.4 D-4: everyone gets Delete account at the bottom, which opens its
@@ -24,6 +26,7 @@ import { useAuth } from '../../lib/session';
 // DIP-S1.6 D-6: everyone sees Colours under the nickname; only parents can pick (rows stay disabled
 // while the role loads).
 // DIP-S1.7 D-6: everyone sees Font under Colours and picks their own font.
+// DIP-S3.6 D-4: adults see Two-step sign-in under Font; children don't (B-1 (a)).
 export default function Settings() {
   const { config, client, state, idle } = useAuth();
   const [minutes, setMinutes] = useState('');
@@ -129,6 +132,7 @@ export default function Settings() {
       ) : null}
       <ColourSection canChange={canChangePair(me)} />
       <FontSection />
+      {canUseTwoStep(me) ? <TwoStepSection /> : null}
       <Button label={DELETE_ACCOUNT_TEXT.settingsButton} variant="secondary" onPress={() => router.push(DELETE_ACCOUNT_PATH)} />
       {settingsDeveloperLinks(process.env.EXPO_PUBLIC_APP_ENV).map((link) => (
         <Link key={link.href} href={link.href} style={{ paddingVertical: 12 }}>

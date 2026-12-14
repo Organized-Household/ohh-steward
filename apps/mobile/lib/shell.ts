@@ -120,9 +120,10 @@ export function openFromMenu(router: ShellRouter, href: string): void {
 
 /**
  * What app/ holds outside the shell's folder (DIP-UX8 D-1): before sign-in there is no household, and
- * the Menu is its panel over the shell. Every other page lives in app/(app)/.
+ * the Menu is its panel over the shell. Every other page lives in app/(app)/. DIP-S3.6 D-3: the
+ * two-step code screen comes before sign-in finishes, so it sits beside Sign in.
  */
-export const PAGES_WITHOUT_SHELL = ['_layout.tsx', 'index.tsx', 'sign-in.tsx', 'forgot-password.tsx', 'menu.tsx'] as const;
+export const PAGES_WITHOUT_SHELL = ['_layout.tsx', 'index.tsx', 'sign-in.tsx', 'forgot-password.tsx', 'two-step.tsx', 'menu.tsx'] as const;
 
 /** The folder of the signed-in pages; brackets keep it out of every address (/home stays /home). */
 export const SHELL_FOLDER = '(app)';

@@ -166,6 +166,7 @@ export function Input({
           autoCapitalize={autoCapitalize ?? (type === 'text' ? 'sentences' : 'none')}
           autoCorrect={autoCorrect ?? type === 'text'}
           autoComplete={autoComplete}
+          textContentType={autoComplete === 'one-time-code' ? 'oneTimeCode' : undefined}
           style={{
             ...nativeBox(inputSpec.field, colors),
             ...nativeText(inputSpec.text, colors, body),

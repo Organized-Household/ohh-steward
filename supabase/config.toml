@@ -9,3 +9,12 @@ major_version = 17
 
 [db.seed]
 enabled = false
+
+# Two-step sign-in with an authenticator app (DIP-S3.6 D-7). Hosted projects have this on by
+# default; written out so the local test stack matches. Texted codes stay off (they cost money).
+[auth.mfa]
+max_enrolled_factors = 10
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
