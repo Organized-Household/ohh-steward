@@ -32,7 +32,26 @@ export function kindFrom(
   return finger ? 'fingerprint' : face ? 'face' : null;
 }
 
-export const phoneBiometrics: Biometrics = {
+/**
+ * DIP-STEW-146 D-1: an iPhone with Face ID that has Face ID turned off for Steward (the person tapped
+ * Don't Allow on iOS's first Face ID prompt, or turned it off in the iPhone's Settings). iOS then
+ * answers "biometry not available", so the module reports no hardware, but the phone still reports
+ * its kind as Face ID. Touch ID and Android have no per-app permission, so they are never blocked.
+ * Exported for tests.
+ */
+export function blockedFrom(
+  os: string,
+  hasHardware: boolean,
+  types: readonly LocalAuthentication.AuthenticationType[],
+): boolean {
+  return os === 'ios' && !hasHardware && types.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION);
+}
+
+/**
+ * The phone's biometrics. `blocked()` is only for the Preferences row (STEW-146); `available()` still
+ * treats a blocked phone as having nothing, so locking and unlocking stay fail-closed.
+ */
+export const phoneBiometrics: Biometrics & { blocked(): Promise<boolean> } = {
   async available() {
     const [hasHardware, enrolled, level, types] = await Promise.all([
       LocalAuthentication.hasHardwareAsync(),
@@ -50,5 +69,12 @@ export const phoneBiometrics: Biometrics = {
       biometricsSecurityLevel: 'strong',
     });
     return resultFrom(answer);
+  },
+  async blocked() {
+    const [hasHardware, types] = await Promise.all([
+      LocalAuthentication.hasHardwareAsync(),
+      LocalAuthentication.supportedAuthenticationTypesAsync(),
+    ]);
+    return blockedFrom(Platform.OS, hasHardware, types);
   },
 };

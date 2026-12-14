@@ -59,6 +59,9 @@ export const FACE_TEXT = {
   signIn: 'Sign in with password',
   tryAgain: 'That didn’t match. Try again.',
   checking: 'Checking…',
+  /** DIP-STEW-146 D-2 (B-1 default): Face ID is turned off for Steward in the iPhone's Settings. */
+  blocked: 'Face ID is turned off for Steward. To use it, open the iPhone’s Settings, tap Steward and turn on Face ID.',
+  openSettings: 'Open iPhone Settings',
 } as const;
 
 function parseFace(raw: string | null, userId: string): FaceRecord | null {
