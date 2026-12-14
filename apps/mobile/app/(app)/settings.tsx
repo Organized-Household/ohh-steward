@@ -8,7 +8,6 @@ import { FontSection } from '../../components/FontSection';
 import { NotificationsSection } from '../../components/NotificationsSection';
 import { TwoStepSection } from '../../components/TwoStepSection';
 import { ShellPage } from '../../components/ShellPage';
-import { canChangePair } from '../../lib/colour-pair';
 import { DELETE_ACCOUNT_PATH, DELETE_ACCOUNT_TEXT } from '../../lib/delete-account';
 import { settingsDeveloperLinks } from '../../lib/design-sample';
 import { loadHouseholdNames, NICKNAME_MAX, type HouseholdNames } from '../../lib/household';
@@ -26,8 +25,8 @@ import { canUseTwoStep } from '../../lib/two-step';
 // DIP-UX2 D-6: parents (the owner included) also see the family nickname, under the idle timeout.
 // The role comes from my_person; while it loads or on error the section stays hidden, and the
 // database refuses anyone else (D-3).
-// DIP-S1.6 D-6: everyone sees Colours under the nickname; only parents can pick (rows stay disabled
-// while the role loads).
+// DIP-S1.6 D-6: everyone sees Colours under the nickname; DIP-STEW-144 D-5: everyone picks their
+// own pair.
 // DIP-S1.7 D-6: everyone sees Font under Colours and picks their own font.
 // DIP-S3.6 D-4: adults see Two-step sign-in under Font; children don't (B-1 (a)).
 // DIP-S11.1 D-4: parents see Notifications under Two-step sign-in (B-3 (a)).
@@ -139,7 +138,7 @@ export default function Settings() {
           ) : null}
         </>
       ) : null}
-      <ColourSection canChange={canChangePair(me)} />
+      <ColourSection />
       <FontSection />
       {canUseTwoStep(me) ? <TwoStepSection /> : null}
       {canGetNotifications(me) && state.status === 'signed-in' ? <NotificationsSection userId={state.session.user.id} /> : null}
