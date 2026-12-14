@@ -499,7 +499,7 @@ isOneToOne: false
                            },
 "household_people":
 { Args: Record<PropertyKey, never>; Returns: {
-              "display_name": string,"id": string,"is_owner": boolean,"role": Database["public"]['Enums']["person_role"],"sign_in_type": Database["public"]['Enums']["sign_in_type"],"username": string
+              "display_name": string,"id": string,"is_minor": boolean,"is_owner": boolean,"role": Database["public"]['Enums']["person_role"],"sign_in_type": Database["public"]['Enums']["sign_in_type"],"username": string
             }[]
                            },
 "household_totals":
@@ -536,7 +536,7 @@ isOneToOne: false
                            },
 "my_person":
 { Args: Record<PropertyKey, never>; Returns: {
-              "display_name": string,"is_owner": boolean,"role": Database["public"]['Enums']["person_role"]
+              "display_name": string,"is_minor": boolean,"is_owner": boolean,"person_id": string,"role": Database["public"]['Enums']["person_role"]
             }[]
                            },
 "prepare_add_child":

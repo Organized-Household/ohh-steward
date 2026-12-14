@@ -2,13 +2,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  addYears,
   allowanceLine,
   allowanceRows,
   CHILD_HOME_TEXT,
   firstName,
   homeKindFor,
-  isUnder18,
   LATELY_LIMIT,
   latelyRows,
   limitView,
@@ -123,17 +121,6 @@ describe('your spending money (B-3)', () => {
 });
 
 describe("today's limit (D-5)", () => {
-  it('is under 18 until the 18th birthday, as is_minor says', () => {
-    expect(isUnder18('2009-03-20', '2027-03-19')).toBe(true);
-    expect(isUnder18('2009-03-20', '2027-03-20')).toBe(false);
-    expect(isUnder18(null, '2027-03-19')).toBe(false);
-  });
-
-  it('moves Feb 29 to Feb 28, as the database does', () => {
-    expect(addYears('2008-02-29', 18)).toBe('2026-02-28');
-    expect(addYears('2008-02-29', 16)).toBe('2024-02-29');
-  });
-
   it("sums today's spending in cents", () => {
     expect(sumAmounts([0.1, 0.2, 2.7])).toBe(3);
     expect(sumAmounts([])).toBe(0);
@@ -332,11 +319,12 @@ const full: Record<string, Answer> = {
   households: { data: [{ time_zone: 'America/Toronto' }], error: null },
   people: {
     data: [
-      { id: 'p-me', display_name: 'Leo Oak', birth_date: '2014-05-01', auth_user_id: 'u-leo' },
-      { id: 'p-dad', display_name: 'Dad', birth_date: null, auth_user_id: 'u-dad' },
+      { id: 'p-me', display_name: 'Leo Oak' },
+      { id: 'p-dad', display_name: 'Dad' },
     ],
     error: null,
   },
+  my_person: { data: [{ display_name: 'Leo Oak', role: 'child', is_owner: false, person_id: 'p-me', is_minor: true }], error: null },
   balance_records: {
     data: [
       { id: 'm', kind: 'account', name: 'Spending', currency: 'CAD', opening_balance: '0', target_amount: null, is_main_spending: true, archived_at: null },
@@ -361,7 +349,7 @@ const full: Record<string, Answer> = {
 describe('loading Child home (D-2, D-9)', () => {
   it("reads only the child's own budget and shows each part", async () => {
     const { db, calls } = fakeDb(full);
-    const state = await loadChildHome(db, 'u-leo', NOW);
+    const state = await loadChildHome(db, NOW);
     expect(state).toMatchObject({
       status: 'ok',
       today: '2026-12-14',
@@ -375,11 +363,22 @@ describe('loading Child home (D-2, D-9)', () => {
     expect(budgetFilters.length).toBeGreaterThanOrEqual(5);
     expect(budgetFilters.every((c) => c.args[1] === 'b-me')).toBe(true);
     expect(calls).toContainEqual({ table: 'daily_limits', op: 'eq', args: ['child_person_id', 'p-me'] });
+    // Names only from people: birth dates and sign-ins are not readable (the fix before S7.4).
+    expect(calls).toContainEqual({ table: 'people', op: 'select', args: ['id, display_name'] });
+    expect(calls).toContainEqual({ table: 'my_person', op: 'rpc', args: [] });
+  });
+
+  it('fails the limit and Lately parts, not the page, when my_person fails', async () => {
+    const { db, calls } = fakeDb({ ...full, my_person: { data: null, error: { message: 'no' } } });
+    const state = await loadChildHome(db, NOW);
+    expect(state).toMatchObject({ status: 'ok', limit: { ok: false }, lately: { ok: false }, spending: { ok: true, value: 31.5 } });
+    expect(calls.some((c) => c.table === 'daily_limits')).toBe(false);
+    expect(await loadChildHome(fakeDb({ ...full, my_person: 'throw' }).db, NOW)).toMatchObject({ status: 'ok', limit: { ok: false } });
   });
 
   it("counts today's spending as the daily-limit trigger does", async () => {
     const { db, calls } = fakeDb(full);
-    await loadChildHome(db, 'u-leo', NOW);
+    await loadChildHome(db, NOW);
     const today = calls.filter((c) => c.table === 'transactions');
     expect(today).toContainEqual({ table: 'transactions', op: 'eq', args: ['direction', 'expense'] });
     expect(today).toContainEqual({ table: 'transactions', op: 'is', args: ['transfer_id', null] });
@@ -392,40 +391,40 @@ describe('loading Child home (D-2, D-9)', () => {
       ...full,
       my_budgets: { data: [budgetRow({ id: 'b-house', kind: 'household', is_mine: false }), budgetRow({ id: 'b-sis', is_mine: false })], error: null },
     });
-    expect(await loadChildHome(db, 'u-leo', NOW)).toEqual({ status: 'no-budget' });
+    expect(await loadChildHome(db, NOW)).toEqual({ status: 'no-budget' });
   });
 
   it('shows no limit line at 18 or over, without reading the limit', async () => {
     const { db, calls } = fakeDb({
       ...full,
-      people: { data: [{ id: 'p-me', display_name: 'Leo Oak', birth_date: '2008-12-14', auth_user_id: 'u-leo' }], error: null },
+      my_person: { data: [{ display_name: 'Leo Oak', role: 'child', is_owner: false, person_id: 'p-me', is_minor: false }], error: null },
     });
-    const state = await loadChildHome(db, 'u-leo', NOW);
+    const state = await loadChildHome(db, NOW);
     expect(state).toMatchObject({ status: 'ok', limit: { ok: true, value: null } });
     expect(calls.some((c) => c.table === 'daily_limits')).toBe(false);
   });
 
   it('shows no limit line when the child has no limit', async () => {
     const { db } = fakeDb({ ...full, daily_limits: { data: [], error: null } });
-    expect(await loadChildHome(db, 'u-leo', NOW)).toMatchObject({ limit: { ok: true, value: null } });
+    expect(await loadChildHome(db, NOW)).toMatchObject({ limit: { ok: true, value: null } });
   });
 
   it('lets one part fail on its own', async () => {
     const { db } = fakeDb({ ...full, allowance_entries: { data: null, error: { message: 'no' } } });
-    const state = await loadChildHome(db, 'u-leo', NOW);
+    const state = await loadChildHome(db, NOW);
     expect(state).toMatchObject({ status: 'ok', allowance: { ok: false }, spending: { ok: true, value: 31.5 } });
   });
 
   it('fails the money and goal parts together when the accounts read fails', async () => {
     const { db } = fakeDb({ ...full, balance_records: { data: null, error: { message: 'no' } } });
-    expect(await loadChildHome(db, 'u-leo', NOW)).toMatchObject({ spending: { ok: false }, goal: { ok: false } });
+    expect(await loadChildHome(db, NOW)).toMatchObject({ spending: { ok: false }, goal: { ok: false } });
   });
 
   it('fails as a whole when the budget read fails or the phone is offline', async () => {
-    expect(await loadChildHome(fakeDb({ ...full, my_budgets: { data: null, error: { message: 'no' } } }).db, 'u-leo', NOW)).toEqual({
+    expect(await loadChildHome(fakeDb({ ...full, my_budgets: { data: null, error: { message: 'no' } } }).db, NOW)).toEqual({
       status: 'error',
     });
-    expect(await loadChildHome(fakeDb({ ...full, my_budgets: 'throw' }).db, 'u-leo', NOW)).toEqual({ status: 'error' });
+    expect(await loadChildHome(fakeDb({ ...full, my_budgets: 'throw' }).db, NOW)).toEqual({ status: 'error' });
   });
 });
 
