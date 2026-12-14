@@ -106,7 +106,7 @@ export default function People() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || list === null || viewerRole === 'loading') return <ShellPage title={PEOPLE_TEXT.title} back="/home" state="loading" />;
+  if (state.status === 'loading' || state.status === 'locked' || list === null || viewerRole === 'loading') return <ShellPage title={PEOPLE_TEXT.title} back="/home" state="loading" />;
 
   if (list.status !== 'ok') {
     return (

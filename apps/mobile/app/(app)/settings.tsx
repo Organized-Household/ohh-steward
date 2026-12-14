@@ -3,6 +3,7 @@ import { Banner, Button, Input, Text } from '@ohh/shared/ui';
 import { Link, Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ColourSection } from '../../components/ColourSection';
+import { FaceUnlockSection } from '../../components/FaceUnlockSection';
 import { FontSection } from '../../components/FontSection';
 import { NotificationsSection } from '../../components/NotificationsSection';
 import { TwoStepSection } from '../../components/TwoStepSection';
@@ -103,6 +104,8 @@ export default function Settings() {
       />
       {message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null}
       <Button label="Save" onPress={() => void save()} disabled={busy} />
+      {/* DIP-S11.10 B-4 (a), B-5 (a): under the idle timeout, for everyone, on a phone with a strong biometric. */}
+      {state.status === 'signed-in' ? <FaceUnlockSection userId={state.session.user.id} /> : null}
       {canEditNickname(me) ? (
         <>
           <Text variant="section" level={2}>

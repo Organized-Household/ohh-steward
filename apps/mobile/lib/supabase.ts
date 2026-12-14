@@ -6,6 +6,9 @@ import type { EnvConfig } from '@ohh/shared';
 import { createSecureStorage } from './secure-storage';
 
 let mainClient: SupabaseClient | null = null;
+// S11.10 (DIP-S11.10 B-1 (a)): while Steward is locked, token refresh is held, even when the app
+// comes to the front.
+let refreshHeld = false;
 
 // The signed-in client. The session lives in the Keychain / Keystore, this device only.
 export function supabaseFor(config: EnvConfig): SupabaseClient {
@@ -22,10 +25,18 @@ export function supabaseFor(config: EnvConfig): SupabaseClient {
   const client = mainClient;
   // Refresh the token only while the app is in front (supabase-js guidance for React Native).
   AppState.addEventListener('change', (state) => {
-    if (state === 'active') void client.auth.startAutoRefresh();
+    if (state === 'active' && !refreshHeld) void client.auth.startAutoRefresh();
     else void client.auth.stopAutoRefresh();
   });
   return client;
+}
+
+/** Holds token refresh while Steward is locked (S11.10), and lets it run again after an unlock. */
+export function holdTokenRefresh(held: boolean): void {
+  refreshHeld = held;
+  if (!mainClient) return;
+  if (held) void mainClient.auth.stopAutoRefresh();
+  else if (AppState.currentState === 'active') void mainClient.auth.startAutoRefresh();
 }
 
 // Where the phone remembers the household code after a child signs in (DIP-S3.2 D-8):
@@ -63,5 +74,11 @@ export function fontStorage() {
 // Where the phone keeps each person's notifications choice and the newest item it has seen
 // (DIP-S11.1 B-5): the same Keychain / Keystore rules as the session.
 export function notifyStorage() {
+  return createSecureStorage(SecureStore, SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY);
+}
+
+// Where the phone keeps each person's Face ID choice and failed-try count (DIP-S11.10 D-1): the
+// same Keychain / Keystore rules as the session, never loosened.
+export function faceStorage() {
   return createSecureStorage(SecureStore, SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY);
 }

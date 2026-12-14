@@ -22,7 +22,11 @@
     "android": {
       "package": "com.organizedhousehold.steward"
     },
-    "plugins": ["expo-router", "expo-notifications"],
+    "plugins": [
+      "expo-router",
+      "expo-notifications",
+      ["expo-local-authentication", { "faceIDPermission": "Steward uses Face ID to reopen the app after it locks." }]
+    ],
     "extra": {
       "eas": {
         "projectId": "1e179153-7972-43a3-bb41-f45d4c389588"
