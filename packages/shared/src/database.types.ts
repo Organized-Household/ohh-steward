@@ -471,6 +471,9 @@ isOneToOne: false
 "cancel_purchase_request":
 { Args: { "p_request_id": string }; Returns: Json
                            },
+"create_adult":
+{ Args: { "p_actor": string,"p_auth_user_id": string,"p_display_name": string,"p_role": Database["public"]['Enums']["person_role"],"p_username": string }; Returns: string
+                           },
 "create_child":
 { Args: { "p_actor": string,"p_auth_user_id": string,"p_birth_month": number,"p_birth_year": number,"p_display_name": string,"p_sign_in_type": Database["public"]['Enums']["sign_in_type"],"p_username": string }; Returns: string
                            },
@@ -492,6 +495,9 @@ isOneToOne: false
 { Args: { "p_budget_id": string }; Returns: {
               "end_date": string,"id": string,"start_date": string
             }[]
+                           },
+"finish_temporary_password":
+{ Args: { "p_person_id": string }; Returns: undefined
                            },
 "hand_off_owner":
 { Args: { "p_person_id": string }; Returns: undefined
@@ -532,6 +538,11 @@ isOneToOne: false
 "mark_allowance_received":
 { Args: { "p_entry_id": string }; Returns: Json
                            },
+"member_login":
+{ Args: { "p_person_id": string }; Returns: {
+              "household_code": string,"username": string
+            }[]
+                           },
 "move_goal_money":
 { Args: { "p_account_id": string,"p_amount": number,"p_direction": string,"p_goal_id": string }; Returns: string
                            },
@@ -548,13 +559,24 @@ isOneToOne: false
               "display_name": string,"is_minor": boolean,"is_owner": boolean,"person_id": string,"role": Database["public"]['Enums']["person_role"]
             }[]
                            },
+"prepare_add_adult":
+{ Args: { "p_display_name": string,"p_role": Database["public"]['Enums']["person_role"],"p_username": string }; Returns: string
+                           },
 "prepare_add_child":
 { Args: { "p_birth_month": number,"p_birth_year": number,"p_display_name": string,"p_sign_in_type": Database["public"]['Enums']["sign_in_type"],"p_username": string }; Returns: string
+                           },
+"prepare_password_reset":
+{ Args: { "p_person_id": string }; Returns: {
+              "actor_person_id": string,"member_auth_user_id": string
+            }[]
                            },
 "prepare_pin_reset":
 { Args: { "p_person_id": string }; Returns: {
               "actor_person_id": string,"child_auth_user_id": string
             }[]
+                           },
+"record_password_reset":
+{ Args: { "p_actor": string,"p_person_id": string }; Returns: undefined
                            },
 "record_pin_reset":
 { Args: { "p_actor": string,"p_person_id": string }; Returns: undefined
@@ -597,10 +619,18 @@ isOneToOne: false
                            },
 "sign_in_has_person":
 { Args: { "p_auth_user_id": string }; Returns: boolean
+                           },
+"username_sign_in_begin":
+{ Args: { "p_login_code": string,"p_username": string }; Returns: {
+              "allowed": boolean,"email": string,"must_set_password": boolean,"paused_until": string,"person_id": string,"sign_in_type": Database["public"]['Enums']["sign_in_type"]
+            }[]
+                           },
+"username_sign_in_succeeded":
+{ Args: { "p_person_id": string }; Returns: undefined
                            }
           }
           Enums: {
-            "allowance_entry_status": "expected"|"received","allowance_frequency": "weekly"|"every_two_weeks"|"monthly","approval_status": "not_needed"|"not_approved"|"approved","audit_kind": "visibility_changed"|"owner_changed"|"role_changed"|"person_status_changed"|"child_budget_edit"|"request_decided"|"pin_reset","balance_record_kind": "account"|"savings"|"goal","billing_period": "monthly"|"yearly","budget_kind": "personal"|"household","notice_kind": "visibility_changed"|"child_deleted_account"|"over_daily_limit","person_role": "parent"|"child"|"other_adult","person_status": "active"|"removed"|"archived","plan_kind": "family"|"individual","purchase_request_status": "pending"|"approved"|"declined"|"cancelled","sign_in_type": "email"|"username_pin"|"none","subscription_status": "unpaid"|"active"|"lapsed"|"cancelled","transaction_direction": "expense"|"income","transaction_source": "manual"|"allowance"|"request"|"system"
+            "allowance_entry_status": "expected"|"received","allowance_frequency": "weekly"|"every_two_weeks"|"monthly","approval_status": "not_needed"|"not_approved"|"approved","audit_kind": "visibility_changed"|"owner_changed"|"role_changed"|"person_status_changed"|"child_budget_edit"|"request_decided"|"pin_reset"|"password_set"|"password_reset","balance_record_kind": "account"|"savings"|"goal","billing_period": "monthly"|"yearly","budget_kind": "personal"|"household","notice_kind": "visibility_changed"|"child_deleted_account"|"over_daily_limit","person_role": "parent"|"child"|"other_adult","person_status": "active"|"removed"|"archived","plan_kind": "family"|"individual","purchase_request_status": "pending"|"approved"|"declined"|"cancelled","sign_in_type": "email"|"username_pin"|"none"|"username_password","subscription_status": "unpaid"|"active"|"lapsed"|"cancelled","transaction_direction": "expense"|"income","transaction_source": "manual"|"allowance"|"request"|"system"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -716,7 +746,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "allowance_entry_status": ["expected", "received"],"allowance_frequency": ["weekly", "every_two_weeks", "monthly"],"approval_status": ["not_needed", "not_approved", "approved"],"audit_kind": ["visibility_changed", "owner_changed", "role_changed", "person_status_changed", "child_budget_edit", "request_decided", "pin_reset"],"balance_record_kind": ["account", "savings", "goal"],"billing_period": ["monthly", "yearly"],"budget_kind": ["personal", "household"],"notice_kind": ["visibility_changed", "child_deleted_account", "over_daily_limit"],"person_role": ["parent", "child", "other_adult"],"person_status": ["active", "removed", "archived"],"plan_kind": ["family", "individual"],"purchase_request_status": ["pending", "approved", "declined", "cancelled"],"sign_in_type": ["email", "username_pin", "none"],"subscription_status": ["unpaid", "active", "lapsed", "cancelled"],"transaction_direction": ["expense", "income"],"transaction_source": ["manual", "allowance", "request", "system"]
+            "allowance_entry_status": ["expected", "received"],"allowance_frequency": ["weekly", "every_two_weeks", "monthly"],"approval_status": ["not_needed", "not_approved", "approved"],"audit_kind": ["visibility_changed", "owner_changed", "role_changed", "person_status_changed", "child_budget_edit", "request_decided", "pin_reset", "password_set", "password_reset"],"balance_record_kind": ["account", "savings", "goal"],"billing_period": ["monthly", "yearly"],"budget_kind": ["personal", "household"],"notice_kind": ["visibility_changed", "child_deleted_account", "over_daily_limit"],"person_role": ["parent", "child", "other_adult"],"person_status": ["active", "removed", "archived"],"plan_kind": ["family", "individual"],"purchase_request_status": ["pending", "approved", "declined", "cancelled"],"sign_in_type": ["email", "username_pin", "none", "username_password"],"subscription_status": ["unpaid", "active", "lapsed", "cancelled"],"transaction_direction": ["expense", "income"],"transaction_source": ["manual", "allowance", "request", "system"]
           }
         }
 } as const

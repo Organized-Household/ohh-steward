@@ -20,7 +20,7 @@ import { PERSON_ROLES, type PersonRole } from './me';
 export const PEOPLE_PATH = '/people';
 export const ADD_CHILD_SCREEN_PATH = '/add-child';
 
-export const SIGN_IN_TYPES = ['email', 'username_pin', 'none'] as const;
+export const SIGN_IN_TYPES = ['email', 'username_pin', 'username_password', 'none'] as const;
 export type SignInType = (typeof SIGN_IN_TYPES)[number];
 
 export interface PersonRow {

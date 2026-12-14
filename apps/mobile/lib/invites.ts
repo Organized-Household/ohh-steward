@@ -19,7 +19,6 @@ import {
 import type { RpcClient } from './idle-settings';
 import type { FetchLike } from './kid-sign-in';
 
-export const INVITE_ADULT_SCREEN_PATH = '/invite-adult';
 
 export interface OpenInvite {
   id: string;
