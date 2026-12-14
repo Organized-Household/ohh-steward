@@ -2,7 +2,9 @@ import { IDLE_TIMEOUT_MINUTES } from '@ohh/shared';
 import { Banner, Button, Input, Text } from '@ohh/shared/ui';
 import { Link, Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { ColourSection } from '../../components/ColourSection';
 import { ShellPage } from '../../components/ShellPage';
+import { canChangePair } from '../../lib/colour-pair';
 import { DELETE_ACCOUNT_PATH, DELETE_ACCOUNT_TEXT } from '../../lib/delete-account';
 import { settingsDeveloperLinks } from '../../lib/design-sample';
 import { loadHouseholdNames, NICKNAME_MAX, type HouseholdNames } from '../../lib/household';
@@ -18,6 +20,8 @@ import { useAuth } from '../../lib/session';
 // DIP-UX2 D-6: parents (the owner included) also see the family nickname, under the idle timeout.
 // The role comes from my_person; while it loads or on error the section stays hidden, and the
 // database refuses anyone else (D-3).
+// DIP-S1.6 D-6: everyone sees Colours under the nickname; only parents can pick (rows stay disabled
+// while the role loads).
 export default function Settings() {
   const { config, client, state, idle } = useAuth();
   const [minutes, setMinutes] = useState('');
@@ -121,6 +125,7 @@ export default function Settings() {
           ) : null}
         </>
       ) : null}
+      <ColourSection canChange={canChangePair(me)} />
       <Button label={DELETE_ACCOUNT_TEXT.settingsButton} variant="secondary" onPress={() => router.push(DELETE_ACCOUNT_PATH)} />
       {settingsDeveloperLinks(process.env.EXPO_PUBLIC_APP_ENV).map((link) => (
         <Link key={link.href} href={link.href} style={{ paddingVertical: 12 }}>

@@ -2,11 +2,11 @@ import { Fraunces_500Medium, Fraunces_600SemiBold } from '@expo-google-fonts/fra
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-google-fonts/inter';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
-import { DEFAULT_COLOR_PAIR } from '@ohh/shared';
-import { ThemeProvider, useThemeColors } from '@ohh/shared/ui';
+import { useThemeColors } from '@ohh/shared/ui';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { View, type HostInstance } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ColourPairProvider } from '../components/ColourPairProvider';
 import { EnvironmentFooter } from '../components/EnvironmentFooter';
 import { DeviceInsetsContext } from '../lib/device-insets';
 import { footerLayout } from '../lib/footer';
@@ -69,9 +69,11 @@ export default function RootLayout() {
   // DIP-UX8 D-1: the signed-in pages live in app/(app)/, whose layout draws the banner once over their
   // own navigator; this root navigator holds that shell, the pages before sign-in, and the Menu, which
   // opens over the shell without moving it.
+  // DIP-S1.6 D-4: the colour pair follows the household. ColourPairProvider needs the signed-in
+  // client, so it sits inside AuthProvider, and it holds the theme for the footer and every screen.
   return (
-    <ThemeProvider pair={DEFAULT_COLOR_PAIR}>
-      <AuthProvider>
+    <AuthProvider>
+      <ColourPairProvider>
         <WithFooter>
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen
@@ -84,7 +86,7 @@ export default function RootLayout() {
             />
           </Stack>
         </WithFooter>
-      </AuthProvider>
-    </ThemeProvider>
+      </ColourPairProvider>
+    </AuthProvider>
   );
 }

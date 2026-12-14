@@ -193,6 +193,7 @@ select is(
   ('categories', 'name'),
   ('daily_limits', 'amount'),
   ('daily_limits', 'child_person_id'),
+  ('households', 'color_pair'),
   ('households', 'id'),
   ('households', 'login_code'),
   ('households', 'name'),
