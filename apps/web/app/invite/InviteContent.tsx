@@ -124,6 +124,7 @@ export function InviteScreen({
               keyboard="number-pad"
               maxLength={9}
               autoCorrect={false}
+              autoComplete="one-time-code"
               value={fields.code}
               onChangeText={(text) => onField('code', text)}
             />

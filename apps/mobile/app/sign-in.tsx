@@ -70,6 +70,8 @@ export default function SignIn() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-in') return <Redirect href="/home" />;
+  // DIP-S3.6 D-3: two-step on, so the code comes next.
+  if (state.status === 'needs-code') return <Redirect href="/two-step" />;
   const appEnv = config.config.appEnv;
 
   function switchMode(next: Mode) {

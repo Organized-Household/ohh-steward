@@ -1,5 +1,5 @@
 import { useThemeColors } from '@ohh/shared/ui';
-import { Stack, useRouter } from 'expo-router';
+import { Redirect, Stack, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { ShellInsetContext } from '../../components/ShellPage';
 import { ShellProvider, useShell } from '../../components/ShellProvider';
 import { ShellTitleProvider, useShellTitle } from '../../components/ShellTitle';
 import { bannerContent } from '../../lib/banner';
+import { useAuth } from '../../lib/session';
 import { goBack, titleListeners, type ShellRouter } from '../../lib/shell';
 
 // The app shell, drawn once for every signed-in page (DIP-UX8 D-1; owner, Dec 13: "I just want to see
@@ -17,7 +18,11 @@ import { goBack, titleListeners, type ShellRouter } from '../../lib/shell';
 // still, and row 2's title and Back fade to the new page's (B-1 a). The environment footer is drawn
 // once below everything by the root layout. The folder's brackets keep it out of every address.
 // DIP-S5.6 D-3: the menu button shows the unread count that My budget last read, on every page.
+// DIP-S3.6 build note 5: while a sign-in still owes its two-step code, every page in this group,
+// however it was opened (a link included), goes to the code screen instead.
 export default function ShellLayout() {
+  const { state } = useAuth();
+  if (state.status === 'needs-code') return <Redirect href="/two-step" />;
   return (
     <ShellProvider>
       <ShellTitleProvider>

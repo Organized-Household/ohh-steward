@@ -62,6 +62,8 @@ export default function Menu() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
+  // DIP-S3.6 build note 5: nothing past sign-in opens until the two-step code is entered.
+  if (state.status === 'needs-code') return <Redirect href="/two-step" />;
 
   const me = result?.status === 'ok' ? result.me : null;
   const groups = menuFor(me);

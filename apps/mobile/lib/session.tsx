@@ -7,8 +7,20 @@ import { mobileConfig, type MobileConfigResult } from './environment';
 import { createIdleGuard, type IdleGuard } from './idle';
 import { loadIdleMinutes } from './idle-settings';
 import { idleStorage, supabaseFor } from './supabase';
+import { sessionNeedsCode } from './two-step';
 
-type SessionState = { status: 'loading' } | { status: 'signed-out' } | { status: 'signed-in'; session: Session };
+// DIP-S3.6 D-3: 'needs-code' is a sign-in whose person has two-step on and hasn't entered the code
+// yet. The database already refuses it everything; the app shows only the code screen.
+export type SessionState =
+  | { status: 'loading' }
+  | { status: 'signed-out' }
+  | { status: 'needs-code'; session: Session }
+  | { status: 'signed-in'; session: Session };
+
+/** The state for a session that passed the idle check: signed in, or still owing its code. */
+export function stateFor(session: Session): SessionState {
+  return sessionNeedsCode(session) ? { status: 'needs-code', session } : { status: 'signed-in', session };
+}
 
 interface AuthContextValue {
   config: MobileConfigResult;
@@ -61,7 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const latest = sessionRef.current;
       if (result === 'active' && latest?.user.id === session.user.id) {
         verified.current = latest.user.id;
-        setState({ status: 'signed-in', session: latest });
+        setState(stateFor(latest));
         schedule();
       }
     },
@@ -81,8 +93,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setTimeout(() => void idle.signedOut().then(schedule), 0);
         return;
       }
+      // A refreshed token, or the code just passed (MFA_CHALLENGE_VERIFIED), for the same person.
       if (verified.current === session.user.id && event !== 'INITIAL_SESSION') {
-        setState({ status: 'signed-in', session });
+        setState(stateFor(session));
         return;
       }
       setState({ status: 'loading' });

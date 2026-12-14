@@ -222,7 +222,7 @@ select ok(not has_function_privilege('anon', 'public.my_two_step_ok()', 'execute
 -- 2. Who has it on (D-2) ----------------------------------------------------------------
 select pg_temp.add_factor('Sam', 'unverified');
 select is(pg_temp.with_two_step('Blake'), 'Avery,Casey', 'a parent sees who has it on (verified only)');
-select is(pg_temp.with_two_step('Avery', 'aal2'), 'Avery,Casey', 'the owner, past the code, sees the same');
+select is(pg_temp.with_two_step('Avery', 'aal2'), 'Casey', 'the owner, past the code, sees the others, never themselves');
 select is(pg_temp.with_two_step('Avery'), '', 'the owner on a password-only session sees nothing');
 select is(pg_temp.with_two_step('Casey', 'aal2'), '', 'an other adult sees nothing');
 select is(pg_temp.with_two_step('Sam'), '', 'a child sees nothing');

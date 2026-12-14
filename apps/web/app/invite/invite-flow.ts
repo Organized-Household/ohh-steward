@@ -15,6 +15,7 @@ import {
   type AuthErrorLike,
   type InviteRole,
   type TwoStepCodeClient,
+  TWO_STEP_CODE_TEXT,
 } from '@ohh/shared';
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -104,7 +105,7 @@ function acceptAnswer(status: number, body: Record<string, unknown>, email: stri
     case 'too_many_tries':
       return { kind: 'retry', message: AUTH_MESSAGES.tooManyTries };
     case 'two_step_needed':
-      return { kind: 'retry', message: INVITE_MESSAGES.failed };
+      return { kind: 'retry', message: TWO_STEP_CODE_TEXT.prompt };
     default:
       return { kind: 'retry', message: INVITE_MESSAGES.failed };
   }

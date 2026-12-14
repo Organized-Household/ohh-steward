@@ -60,6 +60,7 @@ language sql stable security definer set search_path = '' as $$
   from private.current_person() me
   join public.people p on p.household_id = me.household_id
   where me.role = 'parent'
+    and p.id <> me.person_id
     and p.status = 'active'
     and p.deleted_at is null
     and p.auth_user_id is not null
@@ -70,7 +71,7 @@ language sql stable security definer set search_path = '' as $$
     )
 $$;
 comment on function public.people_with_two_step() is
-  'For a signed-in parent: the ids of active people in their household who have two-step sign-in on. Empty for anyone else. Only ids, never authenticator details (DIP-S3.6 D-2, D-5).';
+  'For a signed-in parent: the ids of the other active people in their household who have two-step sign-in on (the caller is left out: they turn their own off in Settings). Empty for anyone else. Only ids, never authenticator details (DIP-S3.6 D-2, D-5).';
 revoke all on function public.people_with_two_step() from public, anon, authenticated;
 grant execute on function public.people_with_two_step() to authenticated;
 

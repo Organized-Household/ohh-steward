@@ -19,6 +19,7 @@ export type NoticeView =
       amount: number;
       occurredOn: string;
     }
+  | { id: string; kind: 'two_step_removed'; createdAt: string; removedBy: string | null; removedByName: string | null }
   | { id: string; kind: 'other'; createdAt: string };
 
 export const NOTICE_TEXT = {
@@ -41,6 +42,11 @@ export const NOTICE_TEXT = {
   overLimitTitle: (name: string) => `${name} went over their daily limit`,
   overLimitBody: (amount: string, day: string) => `${amount} on ${day}. Saved as not approved.`,
   seeSpending: 'See spending',
+  // DIP-S3.6 B-2 (a), build note 2: who turned it off, and when.
+  someone: 'A parent',
+  twoStepRemovedTitle: 'Two-step sign-in turned off',
+  twoStepRemovedBody: (who: string, date: string) =>
+    `${who} turned off two-step sign-in for you on ${date}. Your password alone signs you in now. You can turn it on again in Settings.`,
   failed: 'Couldn’t save. Check your connection and try again.',
 } as const;
 
@@ -82,6 +88,10 @@ function toNotice(value: unknown): NoticeView | null {
       amount: payload.amount,
       occurredOn: payload.occurred_on,
     };
+  }
+  if (row.kind === 'two_step_removed') {
+    const name = typeof payload.removed_by_name === 'string' && payload.removed_by_name.trim() !== '' ? payload.removed_by_name.trim() : null;
+    return { id: row.id, kind: 'two_step_removed', createdAt: row.created_at, removedBy: isId(payload.removed_by) ? payload.removed_by : null, removedByName: name };
   }
   return { id: row.id, kind: 'other', createdAt: row.created_at };
 }
@@ -138,6 +148,10 @@ export function noticeWords(
       title: NOTICE_TEXT.overLimitTitle(name),
       body: NOTICE_TEXT.overLimitBody(formatMoney(notice.amount, currency, 'en-CA'), dayLabel(notice.occurredOn)),
     };
+  }
+  if (notice.kind === 'two_step_removed') {
+    const who = (notice.removedBy ? names.get(notice.removedBy)?.trim() : undefined) || notice.removedByName || NOTICE_TEXT.someone;
+    return { title: NOTICE_TEXT.twoStepRemovedTitle, body: NOTICE_TEXT.twoStepRemovedBody(who, noticeDate(notice.createdAt, timeZone)) };
   }
   if (notice.kind === 'child_deleted_account') {
     return {
