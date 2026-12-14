@@ -25,7 +25,7 @@
 - **D-4. Plain words for each kind.** `{name}` is the person the row is about (`row_id` on `people`), or the budget's name for budget rows.
   - visibility_changed: "Changed what parents can see"
   - owner_changed: "Changed the account owner to {new owner}"
-  - role_changed: "Changed {name}'s role from {old} to {new}" (Parent, Member of the family, Child)
+  - role_changed: "Changed {name}'s role from {old} to {new}" (Parent, Other adult, Child)
   - person_status_changed: "Removed {name}" when `after.deleted_at` is set; otherwise "Changed {name}'s status"
   - child_budget_edit: "{Added|Changed|Removed} {thing} in {budget name}", thing from `table_name`: an entry (transactions), a split (transaction_splits), an account (balance_records), a budget line (budget_lines), the allowance (allowance_schedules)
   - request_decided: "Approved a request to buy" / "Declined a request to buy" (from `after.status`)
