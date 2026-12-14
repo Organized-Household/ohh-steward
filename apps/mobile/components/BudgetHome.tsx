@@ -22,7 +22,9 @@ import {
   daysToGo,
   HOME_TEXT,
   leftToSpend,
+  loadReceived,
   loadSpending,
+  plannedSpending,
   todayIn,
   totalSpent,
   usedShare,
@@ -37,7 +39,6 @@ import {
   PERIOD_TEXT,
   periodLabel,
   planRows,
-  planTotal,
   savePlan,
   setUpBudget,
   setupSteps,
@@ -59,7 +60,7 @@ type Message = { ok: boolean; text: string } | null;
 
 const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
 
-type Shown = { id: string; lines: Map<string, number>; spent: Spending };
+type Shown = { id: string; lines: Map<string, number>; spent: Spending; received: Spending };
 
 export function BudgetHome({
   supabase,
@@ -91,7 +92,11 @@ export function BudgetHome({
   const show = useCallback(
     (result: Home) => {
       setHome(result);
-      setChosen(result.status === 'ok' ? { id: result.currentId, lines: result.lines, spent: result.spent } : null);
+      setChosen(
+        result.status === 'ok'
+          ? { id: result.currentId, lines: result.lines, spent: result.spent, received: result.received }
+          : null,
+      );
       onShown?.('budget' in result ? result.budget : null);
     },
     [onShown],
@@ -304,7 +309,7 @@ export function BudgetHome({
 
   // --- A month: left to spend, its categories and its plan (S6.5 AC2–AC4, S6.2) ---------------
   const { budget, periods } = home;
-  const shown = chosen ?? { id: home.currentId, lines: home.lines, spent: home.spent };
+  const shown = chosen ?? { id: home.currentId, lines: home.lines, spent: home.spent, received: home.received };
   const period = periods.find((p) => p.id === shown.id) ?? periods[0];
   const rows = planRows(home.categories, shown.lines);
   // Edit plan offers the live categories only; a deleted one keeps its old line until S6.3's rules.
@@ -312,7 +317,8 @@ export function BudgetHome({
   const liveRows = rows.filter((r) => liveIds.has(r.categoryId));
   const older = stepPeriod(periods, shown.id, -1);
   const newer = stepPeriod(periods, shown.id, 1);
-  const planned = planTotal(shown.lines);
+  // Left to spend counts Money out only: a Money in line is expected income (DIP-STEW-149 D-3).
+  const planned = plannedSpending(home.categories, shown.lines);
   const spent = totalSpent(shown.spent);
   const left = leftToSpend(planned, spent);
   const money = (amount: number) => formatMoney(amount, budget.currency);
@@ -323,14 +329,14 @@ export function BudgetHome({
     days === null
       ? HOME_TEXT.ofMonth(money(planned), monthName)
       : `${HOME_TEXT.ofThisMonth(money(planned))} · ${days === 0 ? HOME_TEXT.lastDay : HOME_TEXT.daysToGo(days)}`;
-  const spending = categoryRows(home.categories, shown.lines, shown.spent);
+  const spending = categoryRows(home.categories, shown.lines, shown.spent, shown.received);
 
   async function choose(id: string | null) {
     if (!id || busy) return;
     setBusy(true);
     setMessage(null);
-    const [lines, used] = await Promise.all([loadPlan(client, id), loadSpending(client, id)]);
-    if (lines && used) setChosen({ id, lines, spent: used });
+    const [lines, used, received] = await Promise.all([loadPlan(client, id), loadSpending(client, id), loadReceived(client, id)]);
+    if (lines && used && received) setChosen({ id, lines, spent: used, received });
     else setMessage({ ok: false, text: HOME_TEXT.loadFailed });
     setPicking(false);
     setEditing(false);
@@ -414,15 +420,29 @@ export function BudgetHome({
           {spending.length === 0 ? (
             <Text tone="mid">{PERIOD_TEXT.noPlan}</Text>
           ) : (
-            spending.map((row) => (
-              <View key={row.key} style={{ gap: 6 }}>
-                <View style={{ ...ROW, justifyContent: 'space-between' }}>
-                  <Text>{row.name}</Text>
-                  <Text tone={row.spent > row.planned ? 'warn' : 'ink'}>{HOME_TEXT.spentOf(money(row.spent), money(row.planned))}</Text>
+            spending.map((row, index) => {
+              // A Money in row fills toward its plan and is never "over" (DIP-STEW-149 D-3).
+              const income = row.kind === 'income';
+              const over = !income && row.spent > row.planned;
+              return (
+                <View key={row.key} style={{ gap: 6 }}>
+                  {income && spending[index - 1]?.kind !== 'income' ? (
+                    <Text variant="small" tone="mid">
+                      {HOME_TEXT.moneyIn}
+                    </Text>
+                  ) : null}
+                  <View style={{ ...ROW, justifyContent: 'space-between' }}>
+                    <Text>{row.name}</Text>
+                    <Text tone={over ? 'warn' : 'ink'}>
+                      {income
+                        ? HOME_TEXT.receivedOf(money(row.spent), money(row.planned))
+                        : HOME_TEXT.spentOf(money(row.spent), money(row.planned))}
+                    </Text>
+                  </View>
+                  <Bar share={usedShare(row.planned, row.spent)} track="track" fill={over ? 'warn' : 'accent'} />
                 </View>
-                <Bar share={usedShare(row.planned, row.spent)} track="track" fill={row.spent > row.planned ? 'warn' : 'accent'} />
-              </View>
-            ))
+              );
+            })
           )}
         </Card>
       )}

@@ -80,7 +80,7 @@ describe('starter list', () => {
     // Deleted rows never come back from loadCategories, so an all-deleted household reads as empty.
     const { db, calls } = fakeDb({ data: [], error: null });
     const live = await loadCategories(db);
-    expect(calls[0]?.args).toEqual(['categories', 'id, name', 'deleted_at', null]);
+    expect(calls[0]?.args).toEqual(['categories', 'id, name, kind', 'deleted_at', null]);
     expect(live).toEqual([]);
     expect(showSuggestion(true, live ?? [], false)).toBe(true);
   });

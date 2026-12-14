@@ -5,7 +5,16 @@
 // rights. Every decision the screen makes is here.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ACCOUNT_KINDS, loadBudgets, type Budget } from './accounts';
-import { loadSpending, loadTimeZone, pickDefault, sortBudgetsForPicker, type Spending } from './home';
+import {
+  kindOf,
+  loadReceived,
+  loadSpending,
+  loadTimeZone,
+  pickDefault,
+  sortBudgetsForPicker,
+  type CategoryKind,
+  type Spending,
+} from './home';
 import { loadMe } from './me';
 import type { RpcClient } from './idle-settings';
 import { parseAmount, toAmount } from './money';
@@ -65,6 +74,8 @@ export interface CategoryRef {
   id: string;
   name: string;
   deleted: boolean;
+  /** Money in, or Money out when absent (DIP-STEW-149 D-1). */
+  kind?: CategoryKind;
 }
 
 /** One row of a plan: the category, and its amount for the month (null when it has no line). */
@@ -72,6 +83,8 @@ export interface PlanRow {
   categoryId: string;
   name: string;
   amount: number | null;
+  /** 'income' for a Money in row, listed after the others under "Money in"; absent for Money out (DIP-STEW-149 D-4). */
+  kind?: 'income';
 }
 
 export type StepState = 'done' | 'todo' | 'ask-parent' | 'waiting';
@@ -105,6 +118,8 @@ export type BudgetHome =
       categories: CategoryRef[];
       lines: Map<string, number>;
       spent: Spending;
+      /** Money in by category (DIP-STEW-149 D-3). */
+      received: Spending;
       timeZone: string | null;
     };
 
@@ -142,12 +157,31 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 
 /**
  * The plan's rows: every live category (with its amount, or null), then any deleted category that
- * still has a line in this month, each group by name.
+ * still has a line in this month, each group by name. Money out categories come first, then Money
+ * in ones in the same order (DIP-STEW-149 D-4).
  */
 export function planRows(categories: readonly CategoryRef[], lines: ReadonlyMap<string, number>): PlanRow[] {
-  const live = categories.filter((c) => !c.deleted).sort(byName);
-  const gone = categories.filter((c) => c.deleted && lines.has(c.id)).sort(byName);
-  return [...live, ...gone].map((c) => ({ categoryId: c.id, name: c.name, amount: lines.get(c.id) ?? null }));
+  const ordered = (kind: CategoryKind) => {
+    const of = categories.filter((c) => (c.kind ?? 'expense') === kind);
+    return [...of.filter((c) => !c.deleted).sort(byName), ...of.filter((c) => c.deleted && lines.has(c.id)).sort(byName)];
+  };
+  return [...ordered('expense'), ...ordered('income')].map((c) => ({
+    categoryId: c.id,
+    name: c.name,
+    amount: lines.get(c.id) ?? null,
+    ...(c.kind === 'income' ? { kind: 'income' as const } : {}),
+  }));
+}
+
+/** The planned spending typed so far; boxes that can't be read yet count as 0, Money in rows not at all. */
+export function typedTotal(rows: readonly PlanRow[], typed: Readonly<Record<string, string>>): number {
+  let cents = 0;
+  for (const row of rows) {
+    if (row.kind === 'income') continue;
+    const parsed = parseAmount(typed[row.categoryId] ?? '', true);
+    if (parsed.ok) cents += Math.round(parsed.value * 100);
+  }
+  return cents / 100;
 }
 
 /** The plan's total, to the cent. */
@@ -308,14 +342,15 @@ function readPeriods(data: unknown): Period[] | null {
 }
 
 async function loadCategoryRefs(client: PeriodsClient): Promise<CategoryRef[] | null> {
-  const { data, error } = await client.from('categories').select('id, name, deleted_at');
+  const { data, error } = await client.from('categories').select('id, name, deleted_at, kind');
   if (error || !Array.isArray(data)) return null;
   const categories: CategoryRef[] = [];
   for (const row of data as unknown[]) {
     if (typeof row !== 'object' || row === null) return null;
     const r = row as Record<string, unknown>;
     if (!str(r.id) || typeof r.name !== 'string') return null;
-    categories.push({ id: r.id, name: r.name, deleted: r.deleted_at !== null && r.deleted_at !== undefined });
+    const deleted = r.deleted_at !== null && r.deleted_at !== undefined;
+    categories.push({ id: r.id, name: r.name, deleted, ...(kindOf(r.kind) === 'income' ? { kind: 'income' as const } : {}) });
   }
   return categories;
 }
@@ -389,12 +424,13 @@ export async function loadBudgetHome(client: PeriodsClient, pickedId?: string | 
     const listed = await client.from('periods').select('id, start_date, end_date').eq('budget_id', budget.id);
     const periods = listed.error ? null : readPeriods(listed.data);
     if (!periods) return { status: 'error' };
-    const [lines, spent, timeZone] = await Promise.all([
+    const [lines, spent, received, timeZone] = await Promise.all([
       loadPlan(client, thisMonth.id),
       loadSpending(client, thisMonth.id),
+      loadReceived(client, thisMonth.id),
       loadTimeZone(client),
     ]);
-    if (!lines || !spent) return { status: 'error' };
+    if (!lines || !spent || !received) return { status: 'error' };
     return {
       status: 'ok',
       budget,
@@ -404,6 +440,7 @@ export async function loadBudgetHome(client: PeriodsClient, pickedId?: string | 
       categories,
       lines,
       spent,
+      received,
       timeZone,
     };
   } catch {

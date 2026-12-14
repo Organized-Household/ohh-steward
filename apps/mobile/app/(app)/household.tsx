@@ -92,7 +92,7 @@ export default function Household() {
 
   const shown = screen;
   const filter = shown.budgets.some((b) => b.id === filterId) ? filterId : null;
-  const cards = totalsCards(shown.rows, shown.budgets, shown.categories, filter);
+  const cards = totalsCards(shown.rows, shown.budgets, shown.categories, filter, shown.incomeIds);
   const note = leftOutNote(shown.leftOut);
   const older = stepMonth(shown.months, shown.month, -1);
   const newer = stepMonth(shown.months, shown.month, 1);
