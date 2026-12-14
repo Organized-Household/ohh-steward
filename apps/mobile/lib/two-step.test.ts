@@ -181,6 +181,10 @@ describe('a parent turns it off for someone else (D-5)', () => {
     expect((seen[0]?.init.headers as Record<string, string>).authorization).toBe('Bearer tok');
     expect(await turnOffTwoStepFor(answering(403, { error: 'not_allowed' }), 'u', 't', ana)).toEqual({ ok: false, message: TWO_STEP_TEXT.personNotAllowed });
     expect(await turnOffTwoStepFor(answering(500, { error: 'not_finished' }), 'u', 't', ana)).toEqual({ ok: false, message: TWO_STEP_TEXT.personNotFinished });
+    expect(await turnOffTwoStepFor(answering(409, { error: 'nothing_to_remove' }), 'u', 't', ana)).toEqual({
+      ok: false,
+      message: 'Two-step sign-in is already off for Ana.',
+    });
     expect(
       await turnOffTwoStepFor(async () => {
         throw new Error('offline');

@@ -74,11 +74,21 @@ describe('remove two-step sign-in route (DIP-S3.6 D-5)', () => {
     expect(calls.log).toEqual([]);
   });
 
-  it('finishes a retry when nothing is left to delete', async () => {
-    const { calls, deps } = fakeDeps({ listFactorIds: async () => [] });
-    expect((await read(await handleRemoveTwoStep(post(goodBody), deps))).status).toBe(204);
+  it('answers 409 nothing_to_remove and records nothing when the member has no authenticator', async () => {
+    const { calls, deps } = fakeDeps({
+      listFactorIds: async (authUserId) => {
+        calls.list.push(authUserId);
+        return [];
+      },
+    });
+    const result = await read(await handleRemoveTwoStep(post(goodBody), deps));
+    expect(result.status).toBe(409);
+    expect(result.json).toEqual({ error: 'nothing_to_remove' });
+    expect(result.cache).toBe('no-store');
+    expect(calls.list).toEqual([MEMBER_AUTH]);
     expect(calls.remove).toHaveLength(0);
-    expect(calls.record).toEqual([[PARENT, MEMBER]]);
+    expect(calls.record).toHaveLength(0);
+    expect(calls.log).toEqual([]);
   });
 
   it('refuses a bad body with 400 and makes no call', async () => {

@@ -43,10 +43,20 @@ export async function handleRemoveTwoStep(request: Request, deps: RemoveTwoStepD
   }
   if (target === null) return jsonResponse(403, { error: 'not_allowed' });
 
-  // Every authenticator goes, verified or half set up. None left (a retry) is fine.
+  // Every authenticator goes, verified or half set up. With none at all there is nothing to turn
+  // off, so nobody is signed out and no history or notice is written (a false "removed" would be
+  // a way to sign any member out everywhere).
+  let factorIds: string[];
+  try {
+    factorIds = await deps.listFactorIds(target.memberAuthUserId);
+  } catch {
+    return jsonResponse(503, { error: 'unavailable' });
+  }
+  if (factorIds.length === 0) return jsonResponse(409, { error: 'nothing_to_remove' });
+
   let removed = 0;
   try {
-    for (const factorId of await deps.listFactorIds(target.memberAuthUserId)) {
+    for (const factorId of factorIds) {
       await deps.deleteFactor(target.memberAuthUserId, factorId);
       removed += 1;
     }
@@ -58,7 +68,7 @@ export async function handleRemoveTwoStep(request: Request, deps: RemoveTwoStepD
   try {
     await deps.record(target.actorPersonId, input.personId);
   } catch {
-    deps.log(`remove-two-step: authenticators removed but sessions and history not finished for person ${input.personId}`);
+    deps.log(`remove-two-step: not_finished, authenticators removed but sessions and history not recorded for person ${input.personId}`);
     return jsonResponse(500, { error: 'not_finished' });
   }
   return emptyResponse(204);

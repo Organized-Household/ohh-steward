@@ -289,5 +289,15 @@ describe('a parent turns off another person\'s two-step (B-2, D-5)', () => {
     const after = await signIn(blake);
     expect(await myTwoStepOk(after)).toBe(true);
     expect(await seesHousehold(after)).toBe(1);
+
+    // With nothing left to turn off, a second try changes nothing: no sign-out, no history.
+    const again = await handleRemoveTwoStep(removeRequest(await accessToken(owner), blake.personId!), supabaseRemoveTwoStepDeps(settings));
+    expect(again.status).toBe(409);
+    expect(await again.json()).toEqual({ error: 'nothing_to_remove' });
+    expect(
+      await sql(`select count(*) from public.audit_events where kind = 'two_step_removed' and row_id = :'id';`, { id: blake.personId! }),
+    ).toBe('1');
+    expect((await after.auth.refreshSession()).error).toBeNull();
+    expect(await seesHousehold(after)).toBe(1);
   });
 });

@@ -61,7 +61,8 @@ export const TWO_STEP_TEXT = {
   personYes: (name: string) => `Turn off for ${name}`,
   personDone: (name: string) => `Two-step sign-in is off for ${name}. They’re signed out everywhere.`,
   personNotAllowed: 'You can’t do this for this person.',
-  personNotFinished: 'It’s turned off, but the change wasn’t saved in full. Try again.',
+  personNotFinished: 'It’s turned off, but the change wasn’t saved in full. Ask the Steward team to finish it.',
+  personNothingToRemove: (name: string) => `Two-step sign-in is already off for ${name}.`,
   personNotConfigured: 'Turning off two-step sign-in is not set up yet.',
   personFailed: 'Couldn’t reach Steward. Check your connection and try again.',
 } as const;
@@ -342,6 +343,7 @@ export async function turnOffTwoStepFor(
   if (status === 204) return { ok: true, message: TWO_STEP_TEXT.personDone(person.displayName) };
   if (error === 'not_allowed') return { ok: false, message: TWO_STEP_TEXT.personNotAllowed };
   if (error === 'not_finished') return { ok: false, message: TWO_STEP_TEXT.personNotFinished };
+  if (error === 'nothing_to_remove') return { ok: false, message: TWO_STEP_TEXT.personNothingToRemove(person.displayName) };
   if (error === 'not_configured') return { ok: false, message: TWO_STEP_TEXT.personNotConfigured };
   return { ok: false, message: TWO_STEP_TEXT.personFailed };
 }
