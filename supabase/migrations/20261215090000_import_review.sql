@@ -13,8 +13,9 @@ language sql immutable set search_path = '' as $$
   select lower(btrim(regexp_replace(regexp_replace(coalesce(p_description, ''), '[0-9#]', '', 'g'), '\s+', ' ', 'g')));
 $$;
 comment on function private.import_match_key(text) is 'The key an imported description is matched on: lower case, digits and # removed, spaces collapsed and trimmed (STEW-140 B-2).';
-revoke all on function private.import_match_key(text) from public, anon;
-grant execute on function private.import_match_key(text) to authenticated;
+-- Only the definer functions below call it; the view repeats the expression (s2_4: signed-in
+-- callers run only the three policy helpers in private).
+revoke all on function private.import_match_key(text) from public, anon, authenticated;
 
 -- 2. Remembered categories (D-2) --------------------------------------------------------------
 create table public.category_memory (
@@ -133,7 +134,8 @@ create policy import_rows_parent_delete on public.import_rows for delete to auth
 
 -- 4. The list as the Import page shows it (B-3 (a)) -----------------------------------------
 -- A row looks like a copy when the budget already has an entry with the same date, amount,
--- type and match key, or an earlier row in the list does. Runs with the caller's rights.
+-- type and match key, or an earlier row in the list does. Runs with the caller's rights, so the
+-- match key is written out here (the same expression as private.import_match_key).
 create view public.import_review with (security_invoker = true) as
 select
   r.id,
@@ -155,7 +157,8 @@ select
         and t.occurred_on = r.occurred_on
         and t.amount = r.amount
         and t.direction = r.direction
-        and private.import_match_key(t.description) = private.import_match_key(r.description)
+        and lower(btrim(regexp_replace(regexp_replace(coalesce(t.description, ''), '[0-9#]', '', 'g'), '\s+', ' ', 'g')))
+          = lower(btrim(regexp_replace(regexp_replace(coalesce(r.description, ''), '[0-9#]', '', 'g'), '\s+', ' ', 'g')))
     )
     or exists (
       select 1 from public.import_rows o
@@ -163,7 +166,8 @@ select
         and o.occurred_on = r.occurred_on
         and o.amount = r.amount
         and o.direction = r.direction
-        and private.import_match_key(o.description) = private.import_match_key(r.description)
+        and lower(btrim(regexp_replace(regexp_replace(coalesce(o.description, ''), '[0-9#]', '', 'g'), '\s+', ' ', 'g')))
+          = lower(btrim(regexp_replace(regexp_replace(coalesce(r.description, ''), '[0-9#]', '', 'g'), '\s+', ' ', 'g')))
         and (o.created_at, o.id) < (r.created_at, r.id)
     )
   ) as looks_like_copy
@@ -174,49 +178,44 @@ revoke all on table public.import_review from anon, authenticated;
 grant select on table public.import_review to authenticated;
 
 -- 5. Remembering on approval (D-2) -------------------------------------------------------------
--- Security definer because nobody may write category_memory from the phone. It checks for itself
--- that the caller is a parent of the household, that every row id is a row of that household
--- still in the list, and that it runs inside approve_import_rows (a transaction-local setting
--- only that function sets).
-create function private.remember_import_categories(p_row_ids uuid[]) returns void
+-- A statement trigger on the rows approve_import_rows deletes. It runs as its owner because
+-- nobody may write category_memory from the phone, and no signed-in caller can run it directly.
+-- It acts only while approve_import_rows is running (a transaction-local setting that function
+-- sets), and checks for itself that the caller is a parent of the household every deleted row
+-- belongs to. A plain Remove remembers nothing.
+create function private.remember_import_categories() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
   v_household uuid;
-  v_wanted integer;
-  v_found integer;
 begin
   if coalesce(current_setting('app.approving_import', true), '') <> 'on' then
-    raise exception 'not_allowed' using errcode = '42501';
+    return null;
   end if;
   select me.household_id into v_household from private.current_person() me where me.role = 'parent';
-  if v_household is null then
-    raise exception 'not_allowed' using errcode = '42501';
-  end if;
-  select count(distinct x) into v_wanted from unnest(p_row_ids) x;
-  select count(*) into v_found
-  from public.import_rows r
-  where r.id = any(p_row_ids) and r.household_id = v_household;
-  if v_wanted = 0 or v_found <> v_wanted then
+  if v_household is null or exists (select 1 from old_rows o where o.household_id <> v_household) then
     raise exception 'not_allowed' using errcode = '42501';
   end if;
 
   insert into public.category_memory as m (household_id, direction, match_key, category_id, updated_at)
-  select distinct on (r.direction, private.import_match_key(r.description))
-    r.household_id, r.direction, private.import_match_key(r.description), r.category_id, now()
-  from public.import_rows r
+  select distinct on (o.direction, private.import_match_key(o.description))
+    o.household_id, o.direction, private.import_match_key(o.description), o.category_id, now()
+  from old_rows o
   join public.categories c
-    on c.id = r.category_id and c.household_id = r.household_id and c.deleted_at is null
-  where r.id = any(p_row_ids)
-    and r.household_id = v_household
-    and private.import_match_key(r.description) <> ''
-  order by r.direction, private.import_match_key(r.description), r.created_at desc, r.id desc
+    on c.id = o.category_id and c.household_id = o.household_id and c.deleted_at is null
+  where private.import_match_key(o.description) <> ''
+  order by o.direction, private.import_match_key(o.description), o.created_at desc, o.id desc
   on conflict (household_id, direction, match_key)
     do update set category_id = excluded.category_id, updated_at = excluded.updated_at;
+  return null;
 end;
 $$;
-comment on function private.remember_import_categories(uuid[]) is 'Remembers the categories picked on import rows being approved (STEW-140). Checks the caller, the rows and that approve_import_rows is running.';
-revoke all on function private.remember_import_categories(uuid[]) from public, anon;
-grant execute on function private.remember_import_categories(uuid[]) to authenticated;
+comment on function private.remember_import_categories() is 'Remembers the categories of import rows as approve_import_rows removes them (STEW-140). Checks the caller and that approving is running.';
+revoke all on function private.remember_import_categories() from public, anon, authenticated;
+
+create trigger import_rows_remember
+  after delete on public.import_rows
+  referencing old table as old_rows
+  for each statement execute function private.remember_import_categories();
 
 -- 6. Approving (D-2) -----------------------------------------------------------------------------
 -- Runs with the caller's rights, so the entries are written under the same rules as Add spending
@@ -247,11 +246,10 @@ begin
   where r.id = any(p_row_ids)
   order by r.occurred_on, r.created_at, r.id;
 
+  -- The delete trigger remembers the categories while this flag is on (section 5).
   perform set_config('app.approving_import', 'on', true);
-  perform private.remember_import_categories(p_row_ids);
-  perform set_config('app.approving_import', '', true);
-
   delete from public.import_rows r where r.id = any(p_row_ids);
+  perform set_config('app.approving_import', '', true);
   return v_found;
 end;
 $$;

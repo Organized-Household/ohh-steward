@@ -166,10 +166,13 @@ create function pg_temp.stage(p_person text, p_account text, p_description text,
                               p_day int default 2, p_direction text default 'expense', p_category text default null)
 returns text
 language sql as $$
+  -- The account's household and budget are looked up as the test owner, so a caller who can't
+  -- see the account still sends a real row and is refused by the rules, not by an empty select.
   select pg_temp.try_as(p_person, format(
     'insert into public.import_rows (household_id, budget_id, balance_record_id, occurred_on, description, amount, direction, category_id)
-     select household_id, budget_id, id, %L, %L, %s, %L, %L from public.balance_records where id = %L',
-    pg_temp.month(0) + p_day, p_description, p_amount, p_direction, pg_temp.id(p_category), pg_temp.id(p_account)))
+     values (%L, %L, %L, %L, %L, %s, %L, %L)',
+    a.household_id, a.budget_id, a.id, pg_temp.month(0) + p_day, p_description, p_amount, p_direction, pg_temp.id(p_category)))
+  from public.balance_records a where a.id = pg_temp.id(p_account)
 $$;
 
 -- The newest review row with this description.
@@ -194,12 +197,6 @@ create function pg_temp.memory() returns text
 language sql as $$
   select coalesce(string_agg(m.direction || ':' || m.match_key || '=' || c.name, ',' order by m.direction, m.match_key), '')
   from public.category_memory m join public.categories c on c.id = m.category_id
-$$;
-
-create function pg_temp.remember_sql(p_description text) returns text
-language sql as $$
-  select format('select private.remember_import_categories(array[%L]::uuid[]) from (select set_config(''app.approving_import'', ''on'', true)) s',
-                pg_temp.row_id(p_description))
 $$;
 
 -- Setup -------------------------------------------------------------------------------
@@ -235,8 +232,9 @@ select ok(not has_column_privilege('authenticated', 'public.import_rows', 'creat
           and not has_column_privilege('authenticated', 'public.import_rows', 'description', 'UPDATE'),
           'the phone sets neither who added a row nor changes its text');
 select ok(not has_function_privilege('anon', 'public.approve_import_rows(uuid[])', 'EXECUTE')
-          and not has_function_privilege('anon', 'private.remember_import_categories(uuid[])', 'EXECUTE'),
-          'anon approves nothing');
+          and not has_function_privilege('authenticated', 'private.remember_import_categories()', 'EXECUTE')
+          and not has_function_privilege('authenticated', 'private.import_match_key(text)', 'EXECUTE'),
+          'anon approves nothing, and nobody runs the private steps directly');
 
 -- The match key (B-2 (a)) ------------------------------------------------------------------
 select is(private.import_match_key('COSTCO WHOLESALE #1234'), 'costco wholesale', 'capitals, digits and # are ignored');
@@ -279,12 +277,13 @@ select is(pg_temp.try_as('Pat', format('update public.import_rows set category_i
 select is(pg_temp.try_as('Kit', pg_temp.approve_sql('COSTCO WHOLESALE #1234')), '42501', 'a child cannot approve');
 select is(pg_temp.try_as('Hugo', pg_temp.approve_sql('COSTCO WHOLESALE #1234')), '23503',
           'a parent of another household cannot approve this household''s rows');
-select is(pg_temp.try_as('Kit', pg_temp.remember_sql('COSTCO WHOLESALE #1234')), '42501',
-          'a child cannot write remembered categories');
-select is(pg_temp.try_as('Hugo', pg_temp.remember_sql('COSTCO WHOLESALE #1234')), '42501',
-          'a parent of another household cannot write them');
-select is(pg_temp.try_as('Olive', format('select private.remember_import_categories(array[%L]::uuid[])',
-          pg_temp.row_id('COSTCO WHOLESALE #1234'))), '42501', 'remembering only happens while approving');
+select ok(pg_temp.try_as('Kit', 'select private.remember_import_categories()') in ('42501', '0A000'),
+          'a child cannot run the remember step');
+select is(pg_temp.try_as('Hugo', format(
+          'select set_config(''app.approving_import'', ''on'', true); delete from public.import_rows where id = %L',
+          pg_temp.row_id('COSTCO WHOLESALE #1234'))), 'ok:0', 'a parent of another household cannot remove or remember these rows');
+select is((select count(*) from public.import_rows where description = 'COSTCO WHOLESALE #1234'), 1::bigint,
+          'the row is still in the list');
 select is(pg_temp.memory(), '', 'nothing has been remembered');
 
 -- Approving (D-2) ---------------------------------------------------------------------------------
