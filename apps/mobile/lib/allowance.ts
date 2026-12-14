@@ -9,7 +9,7 @@
 // Every decision the screens make is here.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadBudgets, type Budget } from './accounts';
-import { isUnder18, shortDate } from './child-home';
+import { shortDate } from './child-home';
 import { addMonths } from './goals';
 import { loadTimeZone, todayIn, type HomeClient } from './home';
 import { formatMoney, parseAmount, toAmount } from './money';
@@ -281,6 +281,7 @@ export interface NewLimitRow {
 /** The reads and writes these screens make; the Supabase client provides them. */
 export interface AllowanceClient {
   rpc(fn: 'my_budgets'): PromiseLike<Result>;
+  rpc(fn: 'household_people'): PromiseLike<Result>;
   rpc(fn: 'mark_allowance_received', args: { p_entry_id: string }): PromiseLike<Result>;
   from(table: string): {
     select(columns: string): Query;
@@ -445,7 +446,7 @@ export async function loadAllowanceChild(client: AllowanceClient, budgetId: stri
     if (!budget) return { status: 'unavailable' };
     const today = todayIn(timeZone, now);
 
-    const [owner, accounts, schedules, entries, people] = await Promise.all([
+    const [owner, accounts, schedules, entries, people, household] = await Promise.all([
       client.from('budgets').select('household_id, owner_person_id').eq('id', budgetId),
       client
         .from('balance_records')
@@ -462,7 +463,9 @@ export async function loadAllowanceChild(client: AllowanceClient, budgetId: stri
         .eq('budget_id', budgetId)
         .order('due_date', { ascending: false })
         .limit(HISTORY_LIMIT),
-      client.from('people').select('id, display_name, birth_date'),
+      client.from('people').select('id, display_name'),
+      // Under 18 comes from the database (is_minor, parents only): clients can't read birth dates.
+      client.rpc('household_people'),
     ]);
 
     const ownerRow = owner.error || !Array.isArray(owner.data) ? null : row(owner.data[0]);
@@ -472,14 +475,15 @@ export async function loadAllowanceChild(client: AllowanceClient, budgetId: stri
     const entryList = readRows(entries, toHistoryEntry);
     const peopleRows = readRows(people, (v) => {
       const r = row(v);
-      return r && str(r.id) && typeof r.display_name === 'string' && strOrNull(r.birth_date)
-        ? { id: r.id, name: r.display_name, birthDate: r.birth_date }
-        : null;
+      return r && str(r.id) && typeof r.display_name === 'string' ? { id: r.id, name: r.display_name } : null;
     });
-    if (!accountList || !scheduleList || !entryList || !peopleRows) return { status: 'error' };
+    const minorRows = readRows(household, (v) => {
+      const r = row(v);
+      return r && str(r.id) ? { id: r.id, minor: r.is_minor === true } : null;
+    });
+    if (!accountList || !scheduleList || !entryList || !peopleRows || !minorRows) return { status: 'error' };
     const peopleList = peopleRows.map((p) => [p.id, p.name] as const);
     const childPersonId = ownerRow.owner_person_id;
-    const birthDate = peopleRows.find((p) => p.id === childPersonId)?.birthDate ?? null;
 
     const limits = await client.from('daily_limits').select('amount').eq('child_person_id', childPersonId);
     const limitList = readRows(limits, (v) => toAmount(row(v)?.amount));
@@ -511,7 +515,7 @@ export async function loadAllowanceChild(client: AllowanceClient, budgetId: stri
       accounts: accountList,
       schedule: newestByBudget(scheduleList).get(budgetId) ?? null,
       history: historyRows(withDates, new Map(peopleList), budget.currency, today, budget.canEdit),
-      minor: isUnder18(birthDate, today),
+      minor: minorRows.find((p) => p.id === childPersonId)?.minor ?? false,
       limit: limitList[0] ?? null,
     };
   } catch {

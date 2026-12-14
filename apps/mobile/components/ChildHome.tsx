@@ -26,11 +26,9 @@ import { GoalBar } from './GoalBar';
 
 export function ChildHome({
   supabase,
-  authUserId,
   onBudget,
 }: {
   supabase: SupabaseClient;
-  authUserId: string;
   onBudget?: (budgetId: string | null) => void;
 }) {
   const client = useMemo(() => asChildHomeClient(supabase), [supabase]);
@@ -41,10 +39,10 @@ export function ChildHome({
   const [markFailed, setMarkFailed] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const result = await loadChildHome(client, authUserId);
+    const result = await loadChildHome(client);
     setState(result);
     onBudget?.(result.status === 'ok' ? result.budget.id : null);
-  }, [client, authUserId, onBudget]);
+  }, [client, onBudget]);
 
   // Read again each time Home comes into view (D-9), like the budget page.
   useFocusEffect(
