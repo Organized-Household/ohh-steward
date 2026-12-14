@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(81);
+select plan(83);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -280,7 +280,7 @@ select is(pg_temp.add_as('Auntie', 'X Person', 'other_adult', 'x_person', (selec
 select is(pg_temp.reads('Avery', null), '1/5/1/1', 'the owner, with no password change, reads as before');
 
 -- 5. Username sign-in for children and adults (D-3, D-4) --------------------------------
-select ok((select person_id = pg_temp.id('Auntie') and email like '%@members.ohh-steward.invalid'
+select ok((select person_id = pg_temp.id('Auntie') and email like '%' || '@members.ohh-steward.invalid'
                   and sign_in_type = 'username_password' and must_set_password and allowed
            from pg_temp.try_user(pg_temp.code('a'), 'test_auntie')),
           'an adult is found, with their hidden address, and must set a password');
@@ -379,6 +379,12 @@ select ok((select actor_person_id = pg_temp.id('Avery') and household_id = pg_te
 select throws_ok($$ select public.record_password_reset(pg_temp.id('Avery'), gen_random_uuid()) $$, 'P0002', 'not_found',
                  'an unknown person is refused');
 
+select is((select household_code || '/' || username from public.member_login(pg_temp.id('Auntie'))),
+          pg_temp.code('a') || '/test_auntie',
+          'member_login gives the household code and username to show once');
+select is((select count(*)::int from public.member_login(pg_temp.id('Avery'))), 0,
+          'member_login gives nothing for a person with no username');
+
 -- 8. Who may call what ------------------------------------------------------------------
 select ok(has_function_privilege('authenticated', 'public.prepare_add_adult(text, public.person_role, text)', 'execute')
           and not has_function_privilege('anon', 'public.prepare_add_adult(text, public.person_role, text)', 'execute'),
@@ -389,12 +395,13 @@ select ok(has_function_privilege('authenticated', 'public.prepare_password_reset
 select ok(bool_and(has_function_privilege('service_role', f, 'execute')
                    and not has_function_privilege('authenticated', f, 'execute')
                    and not has_function_privilege('anon', f, 'execute')),
-          'create_adult, username sign-in, finish and record reset: the server only')
+          'create_adult, username sign-in, finish, record reset and member_login: the server only')
   from unnest(array['public.create_adult(uuid, text, public.person_role, text, uuid)',
                     'public.username_sign_in_begin(text, text)',
                     'public.username_sign_in_succeeded(uuid)',
                     'public.finish_temporary_password(uuid)',
-                    'public.record_password_reset(uuid, uuid)']) f;
+                    'public.record_password_reset(uuid, uuid)',
+                    'public.member_login(uuid)']) f;
 select ok(bool_and(not has_function_privilege('authenticated', f, 'execute')
                    and not has_function_privilege('anon', f, 'execute')),
           'the private helpers are not callable by clients')

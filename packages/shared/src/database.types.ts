@@ -538,6 +538,11 @@ isOneToOne: false
 "mark_allowance_received":
 { Args: { "p_entry_id": string }; Returns: Json
                            },
+"member_login":
+{ Args: { "p_person_id": string }; Returns: {
+              "household_code": string,"username": string
+            }[]
+                           },
 "move_goal_money":
 { Args: { "p_account_id": string,"p_amount": number,"p_direction": string,"p_goal_id": string }; Returns: string
                            },

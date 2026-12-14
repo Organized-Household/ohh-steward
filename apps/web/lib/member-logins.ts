@@ -457,13 +457,12 @@ export function supabaseMemberLoginDeps(settings: ServerSupabaseSettings): Membe
       if (error) throw new Error('deleteUser failed');
     },
     async loginNames(personId) {
-      const person = await server.from('people').select('username, household_id').eq('id', personId).single();
-      const username = text(person.data?.username);
-      const householdId = text(person.data?.household_id);
-      if (person.error || username === null || householdId === null) throw new Error('people read failed');
-      const household = await server.from('households').select('login_code').eq('id', householdId).single();
-      const householdCode = text(household.data?.login_code);
-      if (household.error || householdCode === null) throw new Error('households read failed');
+      const { data, error } = await server.rpc('member_login', { p_person_id: personId });
+      const first: unknown = Array.isArray(data) ? data[0] : undefined;
+      const row = typeof first === 'object' && first !== null ? (first as Record<string, unknown>) : {};
+      const householdCode = text(row.household_code);
+      const username = text(row.username);
+      if (error || householdCode === null || username === null) throw new Error('member_login failed');
       return { householdCode, username };
     },
     async begin(householdCode, username) {

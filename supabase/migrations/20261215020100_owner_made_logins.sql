@@ -326,6 +326,19 @@ comment on function public.record_password_reset(uuid, uuid) is
   'Server only (service_role). After the owner reset an adult''s password: a temporary password stands again, tries are cleared, every session ends so its access tokens are refused, and the password_reset history row is written (never the password) (DIP-S3.7 D-3; build note 1).';
 
 -- 6. Grants -------------------------------------------------------------------------------------
+-- The login to show once after add or reset (B-3): the household code and the username. Read with
+-- the server key only, after create_adult or record_password_reset; nothing secret is returned.
+create function public.member_login(p_person_id uuid)
+returns table (household_code text, username text)
+language sql stable security definer set search_path = '' as $$
+  select h.login_code, p.username
+  from public.people p
+  join public.households h on h.id = p.household_id
+  where p.id = p_person_id and p.username is not null
+$$;
+comment on function public.member_login(uuid) is
+  'S3.7 (DIP-S3.7 B-3): a person''s household code and username, for the login shown once after Add an adult or Reset password. Server key only.';
+
 revoke all on function public.prepare_add_adult(text, public.person_role, text) from public, anon, authenticated, service_role;
 revoke all on function public.create_adult(uuid, text, public.person_role, text, uuid) from public, anon, authenticated, service_role;
 revoke all on function public.username_sign_in_begin(text, text) from public, anon, authenticated, service_role;
@@ -333,6 +346,7 @@ revoke all on function public.username_sign_in_succeeded(uuid) from public, anon
 revoke all on function public.finish_temporary_password(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.prepare_password_reset(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.record_password_reset(uuid, uuid) from public, anon, authenticated, service_role;
+revoke all on function public.member_login(uuid) from public, anon, authenticated, service_role;
 
 grant execute on function public.prepare_add_adult(text, public.person_role, text) to authenticated;
 grant execute on function public.prepare_password_reset(uuid) to authenticated;
@@ -341,3 +355,4 @@ grant execute on function public.username_sign_in_begin(text, text) to service_r
 grant execute on function public.username_sign_in_succeeded(uuid) to service_role;
 grant execute on function public.finish_temporary_password(uuid) to service_role;
 grant execute on function public.record_password_reset(uuid, uuid) to service_role;
+grant execute on function public.member_login(uuid) to service_role;
