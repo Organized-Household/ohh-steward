@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { AGE_ATTESTATION } from '@ohh/shared';
 import { REGISTER_MESSAGES, sendRegistration, type RegisterInput } from '../../lib/register-form';
 import RegisterPage, { metadata } from './page';
-import { REGISTER_TEXT, RegisterContent, RegisterDone, canSubmit, initialPlan } from './register-content';
+import { initialPlan } from './plan';
+import { REGISTER_TEXT, RegisterContent, RegisterDone, canSubmit } from './register-content';
 
 // DIP-S4.2 D-1, D-2, D-7, B-5, R-1. Invented names only.
 const noLinks = { appStore: '', googlePlay: '' };

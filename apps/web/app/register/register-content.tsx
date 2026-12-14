@@ -66,12 +66,6 @@ export const PERIOD_TEXT: Readonly<Record<BillingPeriod, { name: string; unit: s
   yearly: { name: 'Yearly · 1 month free', unit: '/year', renews: 'Renews every year. Prices in US dollars.' },
 };
 
-/** The plan from the home page's link (?plan=), or Family. */
-export function initialPlan(value: unknown): PlanId {
-  const first = Array.isArray(value) ? value[0] : value;
-  return first === 'individual' ? 'individual' : 'family';
-}
-
 type Fields = { firstName: string; lastName: string; email: string; password: string };
 
 /** The button works only once the 18+ box is ticked, and not while sending (DIP-S4.6 D-1). */
