@@ -144,7 +144,9 @@ describe('TC-11.10-1: with Face ID on, the idle time locks instead of signing ou
     // The unlock refreshes with the server before any state with a session is set.
     const unlockBody = session.slice(session.indexOf('const unlock = useCallback'));
     expect(unlockBody.indexOf('refreshSession()')).toBeGreaterThan(-1);
-    expect(unlockBody.indexOf('refreshSession()')).toBeLessThan(unlockBody.indexOf('setState(stateFor(session))'));
+    // DIP-S3.6-F1: the state is worked out (stateFor) and set only after the refresh.
+    expect(unlockBody.indexOf('refreshSession()')).toBeLessThan(unlockBody.indexOf('await stateFor(client, session)'));
+    expect(unlockBody.indexOf('await stateFor(client, session)')).toBeLessThan(unlockBody.indexOf('setState(next)'));
     const layout = readFileSync(resolve(__dirname, '../app/_layout.tsx'), 'utf8');
     expect(layout).toMatch(/display: locked \? 'none' : 'flex'/);
     expect(layout).toMatch(/key=\{generation\}/);

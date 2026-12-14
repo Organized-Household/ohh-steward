@@ -14,6 +14,8 @@ import {
   nextAuthenticatorName,
   qrSvgFrom,
   removeAuthenticator,
+  resolveSessionKind,
+  serverTwoStep,
   sessionNeedsCode,
   startSetup,
   tokenLevel,
@@ -54,6 +56,58 @@ describe('whether a sign-in still owes its code (D-3)', () => {
     expect(sessionNeedsCode({ access_token: token({ aal: 'aal2' }), user: { factors: verified } })).toBe(false);
     expect(sessionNeedsCode({ access_token: token({ aal: 'aal1' }), user: { factors: [{ status: 'unverified' }] } })).toBe(false);
     expect(sessionNeedsCode({ access_token: token({ aal: 'aal1' }), user: {} })).toBe(false);
+  });
+});
+
+// DIP-S3.6-F1: the database answers when the session's own copy of the account misses an authenticator.
+describe('asking the database whether a sign-in owes its code (DIP-S3.6-F1)', () => {
+  const answering = (result: { data: unknown; error: { code?: string } | null } | 'throw') => {
+    const calls: string[] = [];
+    const client = {
+      rpc(fn: string) {
+        calls.push(fn);
+        if (result === 'throw') return Promise.reject(new Error('offline'));
+        return Promise.resolve(result);
+      },
+    };
+    return { client, calls };
+  };
+
+  it('reads my_two_step_ok: true, false, or unknown for an error, a wrong shape or a failed call', async () => {
+    expect(await serverTwoStep(answering({ data: true, error: null }).client)).toBe('ok');
+    expect(await serverTwoStep(answering({ data: false, error: null }).client)).toBe('needs-code');
+    expect(await serverTwoStep(answering({ data: null, error: { code: '42501' } }).client)).toBe('unknown');
+    expect(await serverTwoStep(answering({ data: 'false', error: null }).client)).toBe('unknown');
+    expect(await serverTwoStep(answering('throw').client)).toBe('unknown');
+    const { client, calls } = answering({ data: true, error: null });
+    await serverTwoStep(client);
+    expect(calls).toEqual(['my_two_step_ok']);
+  });
+
+  it('sends a sign-in to the code screen when the database says so, even with no authenticator in the session', async () => {
+    const { client, calls } = answering({ data: false, error: null });
+    expect(await resolveSessionKind(client, { access_token: token({ aal: 'aal1' }), user: {} })).toBe('needs-code');
+    expect(await resolveSessionKind(client, { access_token: token({}), user: { factors: [] } })).toBe('needs-code');
+    expect(calls).toEqual(['my_two_step_ok', 'my_two_step_ok']);
+  });
+
+  it('keeps two-step optional: no authenticator and the database agrees means signed in', async () => {
+    expect(await resolveSessionKind(answering({ data: true, error: null }).client, { access_token: token({ aal: 'aal1' }), user: {} })).toBe('signed-in');
+  });
+
+  it('uses the session first and skips the network when the answer is already known', async () => {
+    const owes = answering({ data: true, error: null });
+    expect(await resolveSessionKind(owes.client, { access_token: token({ aal: 'aal1' }), user: { factors: [{ status: 'verified' }] } })).toBe('needs-code');
+    expect(owes.calls).toEqual([]);
+    const passed = answering({ data: false, error: null });
+    expect(await resolveSessionKind(passed.client, { access_token: token({ aal: 'aal2' }), user: {} })).toBe('signed-in');
+    expect(passed.calls).toEqual([]);
+  });
+
+  it('goes on as signed in when the database cannot be asked (D-2)', async () => {
+    expect(await resolveSessionKind(answering('throw').client, { access_token: token({ aal: 'aal1' }), user: {} })).toBe('signed-in');
+    expect(await resolveSessionKind(answering({ data: null, error: { code: 'PGRST' } }).client, { access_token: token({ aal: 'aal1' }), user: {} })).toBe('signed-in');
+    expect(await resolveSessionKind(null, { access_token: token({ aal: 'aal1' }), user: {} })).toBe('signed-in');
   });
 });
 

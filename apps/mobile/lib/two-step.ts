@@ -126,6 +126,31 @@ export function sessionNeedsCode(session: SessionLike): boolean {
   return (tokenLevel(session.access_token) ?? 'aal1') !== 'aal2';
 }
 
+/** The database's own answer (my_two_step_ok, DIP-S3.6 D-1, D-6), or 'unknown' when it can't be read. */
+export type ServerTwoStep = 'ok' | 'needs-code' | 'unknown';
+
+export async function serverTwoStep(client: RpcClient): Promise<ServerTwoStep> {
+  try {
+    const { data, error } = await client.rpc('my_two_step_ok');
+    if (error || typeof data !== 'boolean') return 'unknown';
+    return data ? 'ok' : 'needs-code';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/**
+ * DIP-S3.6-F1 D-1, D-2: whether this sign-in shows the code screen. The session's own copy of the
+ * account first (no network), then aal2 (no network), then the database itself, because the copy in
+ * the sign-in response can miss a verified authenticator. When the database can't be asked, go on
+ * as signed in: the database still refuses a session that owes its code.
+ */
+export async function resolveSessionKind(client: RpcClient | null, session: SessionLike): Promise<'needs-code' | 'signed-in'> {
+  if (sessionNeedsCode(session)) return 'needs-code';
+  if (tokenLevel(session.access_token) === 'aal2' || client === null) return 'signed-in';
+  return (await serverTwoStep(client)) === 'needs-code' ? 'needs-code' : 'signed-in';
+}
+
 // --- The code screen (D-3) --------------------------------------------------------------------
 
 export { verifyTwoStepCode };
