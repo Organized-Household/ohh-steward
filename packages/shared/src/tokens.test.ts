@@ -39,6 +39,7 @@ describe('colour tokens', () => {
       const colors = themeColors(pair);
       expect(colors.good).toBe('#1F6B4C');
       expect(colors.warn).toBe('#A8492A');
+      expect(colors.caution).toBe('#8A5A00');
       expect(colors.inputBorder).toBe('#8C917F');
       expect(colors.onDark).toBe(colors.bg);
     }

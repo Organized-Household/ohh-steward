@@ -126,6 +126,8 @@ export const sharedColors = {
   good: '#1F6B4C',
   /** Declined, over limit, errors. */
   warn: '#A8492A',
+  /** Close to a limit: the warning step between good and warn (DIP-STEW-119 D-1, B-1). */
+  caution: '#8A5A00',
   /** Text field and unselected switch borders. Inputs always sit on `card`. */
   inputBorder: '#8C917F',
 } as const;
@@ -133,6 +135,7 @@ export const sharedColors = {
 export interface ThemeColors extends PairColors {
   good: string;
   warn: string;
+  caution: string;
   inputBorder: string;
   /** Text and icons on `dark`: the pair's `bg`. */
   onDark: string;
@@ -157,6 +160,7 @@ export const COLOR_TOKENS: readonly ColorToken[] = [
   'muted',
   'good',
   'warn',
+  'caution',
   'inputBorder',
   'onDark',
 ];

@@ -44,6 +44,7 @@ export const TEXT_PAIRS: readonly (readonly [ColorToken, ColorToken])[] = [
   ['good', 'card'],
   ['warn', 'card'],
   ['warn', 'bg'],
+  ['caution', 'card'],
   ['muted', 'hair'],
 ];
 

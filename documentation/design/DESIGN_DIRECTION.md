@@ -40,6 +40,7 @@ Shared in every pair:
 |---|---|---|
 | `good` | #1F6B4C | approved, money in, success |
 | `warn` | #A8492A | declined, over limit, errors |
+| `caution` | #8A5A00 | near a limit: the warning step between good and warn (DIP-STEW-119) |
 | `inputBorder` | #8C917F | text field and unselected switch borders (3:1 or better on every `card`) |
 | `onDark` | the pair's `bg` | text and icons on `dark` |
 
