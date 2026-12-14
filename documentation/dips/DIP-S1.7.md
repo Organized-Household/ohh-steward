@@ -6,7 +6,7 @@
 | DIP ID | DIP-S1.7 |
 | Author | Persona 5 (Forge v3), written at pick time per the owner's override ("DIPs in repo", Dec 11, 2026) |
 | Date | 2026-12-14 |
-| Readiness | Draft for the reviewer. Three questions (B-1 whose font it is, B-2 headings, B-3 the two fonts without medium weights), each with a recommendation. |
+| Readiness | Approved by the reviewer Dec 14: B-1 (a), B-2 (a), B-3 (a), with three build notes (keep my_person's grants and S3.7 session rule, with a pgTAP check that a temporary-password session gets no row; confirm both fingerprints and give the added update size; the preview line is fixed text). Built; see As built below. |
 | Sources | OC-8 (owner, Dec 14: "Batch 3 Fonts only. I am assuming that currently we're using 1 font across the whole app."); DESIGN_DIRECTION.md (Fraunces display, Inter body); `packages/shared/src/tokens.ts` (`fonts`, `nativeFontFamilies`, `typeScale`); `packages/shared/src/ui/style-native.ts` (`nativeText`, `font_weight_not_bundled`); `components.native.tsx` (`ThemeProvider`); `apps/mobile/app/_layout.tsx` (`useFonts`); DIP-S1.6 (colour pair: provider, phone copy, Settings section); `lib/me.ts` (`my_person`) |
 
 ## What is already there
@@ -107,5 +107,10 @@ Text size, a heading-font choice, dark mode (Day-2), the web site's fonts, a hou
 5. As Kai, tap Nunito. Kai's screens change. Sign out and back in as Dana: still Atkinson.
 6. On a second phone or tablet, sign in as Dana: Atkinson there too.
 
-## Readiness
-Draft. Waiting on the reviewer for B-1, B-2, B-3.
+## As built (deviations and notes)
+- `set_my_body_font` finds the caller through `private.current_person()` (there is no no-argument `current_person_id()`); same rules.
+- `people.body_font` gets no client column grant: the phone reads it only through `my_person()`, which is narrower than D-2's "same as display_name". pgTAP checks a direct read and update are both refused.
+- `my_person()` keeps its grants and its body; `body_font` is added last. The two older shape checks (`b2_client_reads`, `s6_1_my_person`) now expect the new column.
+- The shared `ThemeProvider` is unchanged; a separate shared `BodyFontProvider` with `useBodyFont`, `useFontFamilies` and `useFontFamily` carries the font, and the phone's `BodyFontProvider` (in `components/`) sits inside `ColourPairProvider`.
+- Fonts are imported from each package's per-weight entry (`@expo-google-fonts/<font>/<weight>`), not the package root. This also applies to Inter and Fraunces in `app/_layout.tsx`, which used to pull every weight and italic of both. Net effect on the update: the five new fonts add about 1.56 MB; dropping the unused Inter and Fraunces files removes about 6.5 MB; so the update is about 4.9 MB smaller than before.
+- Fingerprints checked after the build: Android 522c6149f8a766247772e4ffc9853066cbb80e74, iOS cbb8d83bd38c0792724ee9b7ab133e73880ec83b (unchanged).

@@ -53,3 +53,9 @@ export function resetClientFor(config: EnvConfig): SupabaseClient {
 export function colourStorage() {
   return createSecureStorage(SecureStore, SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY);
 }
+
+// Where the phone keeps the last body font it showed (DIP-S1.7 D-3): one of six names, nothing
+// private, kept with the same store so no new native module is needed.
+export function fontStorage() {
+  return createSecureStorage(SecureStore, SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY);
+}

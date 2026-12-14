@@ -17,8 +17,8 @@
 // pages' navigator as its child, so it never slides or measures again on a page change. When the page
 // changes, row 2's title and Back fade out and the new ones fade in (150 ms in all, B-1 a); the menu
 // button stays.
-import { nativeFontFamilies, sizes } from '@ohh/shared';
-import { MENU_COMPACT_HIT_SLOP, MenuButton, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, useThemeColors } from '@ohh/shared/ui';
+import { sizes } from '@ohh/shared';
+import { MENU_COMPACT_HIT_SLOP, MenuButton, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, useFontFamilies, useThemeColors } from '@ohh/shared/ui';
 import { ChevronLeft } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Image, Pressable, Text as RNText, View, type HostInstance } from 'react-native';
@@ -51,6 +51,7 @@ export function FamilyBanner({
   children: (topInset: number) => ReactNode;
 }) {
   const colors = useThemeColors();
+  const fonts = useFontFamilies();
   const { setLineY } = useMenuBounds();
   const rowRef = useRef<HostInstance>(null);
   const measureLine = useCallback(() => {
@@ -92,12 +93,12 @@ export function FamilyBanner({
         <View style={{ flex: 1, minHeight: sizes.minTouch, justifyContent: 'center' }}>
           <RNText
             accessibilityRole="header"
-            style={{ fontFamily: nativeFontFamilies.body[600], fontSize: 19, lineHeight: 24, color: colors.ink }}
+            style={{ fontFamily: fonts.body[600], fontSize: 19, lineHeight: 24, color: colors.ink }}
           >
             {content.title}
           </RNText>
           {content.poweredBy ? (
-            <RNText style={{ fontFamily: nativeFontFamilies.body[400], fontSize: 12, lineHeight: 16, color: colors.muted, marginTop: 1 }}>
+            <RNText style={{ fontFamily: fonts.body[400], fontSize: 12, lineHeight: 16, color: colors.muted, marginTop: 1 }}>
               Powered by Steward
             </RNText>
           ) : null}
@@ -143,7 +144,7 @@ export function FamilyBanner({
             <View style={{ flex: 1 }}>
               <RNText
                 accessibilityRole="header"
-                style={{ fontFamily: nativeFontFamilies.body[600], fontSize: 17, lineHeight: 24, color: colors.ink, textAlign: 'right' }}
+                style={{ fontFamily: fonts.body[600], fontSize: 17, lineHeight: 24, color: colors.ink, textAlign: 'right' }}
               >
                 {row.title}
               </RNText>

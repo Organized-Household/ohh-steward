@@ -2,8 +2,7 @@
 // Menu's circle: gold with dark text for adults, light green with dark text for children. Screen
 // readers hear "Signed in as <name>"; it is not a button. With no person yet (loading, error, no
 // household) the same 40x40 space stays empty, so the family name doesn't rewrap when it appears.
-import { nativeFontFamilies } from '@ohh/shared';
-import { useThemeColors } from '@ohh/shared/ui';
+import { useFontFamilies, useThemeColors } from '@ohh/shared/ui';
 import { Text, View } from 'react-native';
 import { initialsOf, type Me } from '../lib/me';
 
@@ -11,6 +10,7 @@ export const AVATAR_SIZE = 40;
 
 export function InitialsAvatar({ me }: { me: Me | null }) {
   const colors = useThemeColors();
+  const fonts = useFontFamilies();
   if (!me) return <View style={{ width: AVATAR_SIZE, height: AVATAR_SIZE }} />;
   return (
     <View
@@ -29,7 +29,7 @@ export function InitialsAvatar({ me }: { me: Me | null }) {
       }}
     >
       <Text
-        style={{ fontFamily: nativeFontFamilies.body[600], fontSize: 15, lineHeight: 20, color: colors.dark }}
+        style={{ fontFamily: fonts.body[600], fontSize: 15, lineHeight: 20, color: colors.dark }}
       >
         {initialsOf(me.displayName)}
       </Text>

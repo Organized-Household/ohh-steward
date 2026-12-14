@@ -1,5 +1,5 @@
 // Pure React Native style objects from the specs (no react-native import, so tests can read them).
-import { nativeFontFamilies, typeScale, type ThemeColors } from '../tokens';
+import { DEFAULT_BODY_FONT, nativeFontFamiliesFor, typeScale, type BodyFontName, type ThemeColors } from '../tokens';
 import type { BoxSpec, TextSpec } from './specs';
 
 export interface NativeBoxStyle {
@@ -47,10 +47,13 @@ export function nativeBox(spec: BoxSpec, colors: ThemeColors): NativeBoxStyle {
   return style;
 }
 
-/** Sizes are in points and scale with the phone's text setting (React Native's default). */
-export function nativeText(spec: TextSpec, colors: ThemeColors): NativeTextStyle {
+/**
+ * Sizes are in points and scale with the phone's text setting (React Native's default). Body
+ * text uses the person's own font (S1.7); headings stay in Fraunces.
+ */
+export function nativeText(spec: TextSpec, colors: ThemeColors, body: BodyFontName = DEFAULT_BODY_FONT): NativeTextStyle {
   const type = typeScale[spec.variant];
-  const fontFamily = nativeFontFamilies[type.font][type.weight];
+  const fontFamily = nativeFontFamiliesFor(body)[type.font][type.weight];
   if (!fontFamily) throw new Error('font_weight_not_bundled');
   const style: NativeTextStyle = {
     fontFamily,
