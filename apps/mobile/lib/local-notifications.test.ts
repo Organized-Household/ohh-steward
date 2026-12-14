@@ -305,3 +305,13 @@ describe('oneAtATime', () => {
     expect(order).toEqual(['start a', 'end a', 'start b', 'start c', 'end c']);
   });
 });
+
+// DIP-S11.1-F1: local notifications only (owner's choice). The plugin must not add the iPhone push
+// entitlement, which the ad-hoc provisioning profile doesn't have.
+describe('local notifications only on iPhone (DIP-S11.1-F1)', () => {
+  it('app.json turns off remote notifications in the expo-notifications plugin', () => {
+    const app = JSON.parse(readFileSync(resolve(__dirname, '../app.json'), 'utf8')) as { expo: { plugins: unknown[] } };
+    const entry = app.expo.plugins.find((plugin) => (Array.isArray(plugin) ? plugin[0] : plugin) === 'expo-notifications');
+    expect(entry).toEqual(['expo-notifications', { enableRemoteNotifications: false }]);
+  });
+});
