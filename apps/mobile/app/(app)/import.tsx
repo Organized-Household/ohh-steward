@@ -241,7 +241,6 @@ export default function Import() {
           <ImportPreview
             drafts={read.drafts}
             refused={read.refused}
-            categories={ok.categories}
             currency={budget.currency}
             accounts={offered}
             accountId={account?.id ?? null}
