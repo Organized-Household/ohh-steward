@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { AGE_ATTESTATION } from '@ohh/shared';
+import { AGE_ATTESTATION, AGE_ATTESTATIONS } from '@ohh/shared';
 import {
   RegisterLimiter,
   callerAddress,
@@ -290,6 +290,23 @@ describe('the 18+ statement (DIP-S4.6)', () => {
     );
     expect(result.status).toBe(200);
     expect(seen.versions).toEqual([AGE_ATTESTATION.version]);
+  });
+
+  it('records the Individual wording version for an Individual sign-up (DIP-STEW-142 D-3)', async () => {
+    const { seen, deps } = fakeDeps(fresh);
+    const result = await send(post({ ...good, plan: 'individual', ageWordingVersion: 'age-18-v1' }), deps);
+    expect(result.status).toBe(200);
+    expect(seen.versions).toEqual([AGE_ATTESTATIONS.individual.version]);
+    expect(AGE_ATTESTATIONS.individual.version).toBe('age-18-individual-v1');
+  });
+
+  it('the database keeps the same words for the Individual version (DIP-STEW-142 D-3)', () => {
+    const file = readdirSync(MIGRATIONS).find((name) => name.endsWith('_individual_age_wording.sql'));
+    expect(file).toBeDefined();
+    const sql = readFileSync(join(MIGRATIONS, file ?? ''), 'utf8');
+    const seed = /values \('([^']+)', '((?:[^']|'')+)'\)/.exec(sql);
+    expect(seed?.[1]).toBe(AGE_ATTESTATIONS.individual.version);
+    expect(seed?.[2]?.replace(/''/g, "'")).toBe(AGE_ATTESTATIONS.individual.wording);
   });
 
   it('the database keeps the same words for the version the server sends (B-1)', () => {

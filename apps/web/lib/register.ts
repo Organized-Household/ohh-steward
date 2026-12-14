@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { AGE_ATTESTATION } from '@ohh/shared';
+import { ageAttestationFor } from '@ohh/shared';
 import { jsonResponse, readSmallJson } from './kid-sign-in';
 import { checkRegisterForm, type RegisterInput } from './register-form';
 import type { ServerSupabaseSettings } from './server-env';
@@ -32,7 +32,8 @@ export interface RegisterDeps {
   signUp(input: RegisterInput): Promise<SignUpOutcome>;
   /**
    * register_household with the secret key, for the user id that signUp returned. The 18+ wording
-   * version is the server's own (AGE_ATTESTATION), never one from the request (DIP-S4.6 D-2).
+   * version is the server's own, picked from the plan (ageAttestationFor), never one from the request
+   * (DIP-S4.6 D-2; DIP-STEW-142 D-3).
    */
   createHousehold(userId: string, input: RegisterInput, ageWordingVersion: string): Promise<HouseholdOutcome>;
   /** Removes an Auth user this request made, after the household could not be made. */
@@ -126,7 +127,7 @@ export async function handleRegister(
 
   let outcome: HouseholdOutcome;
   try {
-    outcome = await deps.createHousehold(user.id, input, AGE_ATTESTATION.version);
+    outcome = await deps.createHousehold(user.id, input, ageAttestationFor(input.plan).version);
   } catch {
     outcome = 'failed';
   }

@@ -1,5 +1,5 @@
 import {
-  AGE_ATTESTATION,
+  ageAttestationFor,
   AUTH_MESSAGES,
   isBillingPeriod,
   isPlanId,
@@ -27,6 +27,7 @@ export const REGISTER_MESSAGES = {
   ageHint: 'Tick the box above to continue.',
   tooManyTries: AUTH_MESSAGES.tooManyTries,
   failed: "We couldn't create your household. Check your connection and try again.",
+  failedIndividual: "We couldn't create your account. Check your connection and try again.",
   notConfigured: "Sign-up isn't open on this site yet.",
 } as const;
 
@@ -43,7 +44,15 @@ const REGISTER_FIELDS: readonly RegisterField[] = [
 ];
 
 /** The 18+ statement shown beside the checkbox (DIP-S4.6 B-1). */
-export const AGE_STATEMENT = AGE_ATTESTATION.wording;
+/** The 18+ statement the page shows for a plan (DIP-STEW-142 D-3). */
+export function ageStatementFor(plan: PlanId): string {
+  return ageAttestationFor(plan).wording;
+}
+
+/** The "couldn't create" message for a plan: an Individual account isn't a household (DIP-STEW-142 D-2). */
+export function registerFailedMessage(plan: PlanId): string {
+  return plan === 'individual' ? REGISTER_MESSAGES.failedIndividual : REGISTER_MESSAGES.failed;
+}
 
 export interface RegisterInput {
   firstName: string;
@@ -153,7 +162,7 @@ export async function sendRegistration(input: RegisterInput, fetchImpl: FetchLik
     const parsed: unknown = await response.json().catch(() => ({}));
     if (typeof parsed === 'object' && parsed !== null) body = parsed as Record<string, unknown>;
   } catch {
-    return { kind: 'message', message: REGISTER_MESSAGES.failed };
+    return { kind: 'message', message: registerFailedMessage(input.plan) };
   }
   if (response.status === 200 && body.status === 'check_email') return { kind: 'check_email' };
   if (response.status === 400 && body.error === 'weak_password') {
@@ -174,5 +183,5 @@ export async function sendRegistration(input: RegisterInput, fetchImpl: FetchLik
   if (response.status === 503 && body.error === 'not_configured') {
     return { kind: 'message', message: REGISTER_MESSAGES.notConfigured };
   }
-  return { kind: 'message', message: REGISTER_MESSAGES.failed };
+  return { kind: 'message', message: registerFailedMessage(input.plan) };
 }
