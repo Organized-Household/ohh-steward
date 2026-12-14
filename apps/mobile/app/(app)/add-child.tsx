@@ -4,6 +4,7 @@ import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Chip } from '../../components/Chip';
+import { LoadProblem } from '../../components/LoadProblem';
 import { ShellPage } from '../../components/ShellPage';
 import { loadMe } from '../../lib/me';
 import {
@@ -29,7 +30,9 @@ type Done = { name: string; username: string | null; householdCode: string | nul
 export default function AddChild() {
   const { config, client, state } = useAuth();
   const router = useRouter();
-  const [isParent, setIsParent] = useState<boolean | null>(null);
+  // DIP-STEW-139 D-4: a failed "who am I" read is its own state, never read as "not a parent".
+  const [isParent, setIsParent] = useState<boolean | 'error' | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [displayName, setDisplayName] = useState('');
   const [year, setYear] = useState('');
   const [month, setMonth] = useState('');
@@ -45,16 +48,24 @@ export default function AddChild() {
     if (!client || state.status !== 'signed-in') return;
     let active = true;
     void loadMe(client).then((result) => {
-      if (active) setIsParent(result.status === 'ok' && result.me.role === 'parent');
+      if (active) setIsParent(result.status === 'error' ? 'error' : result.status === 'ok' && result.me.role === 'parent');
     });
     return () => {
       active = false;
     };
-  }, [client, state.status]);
+  }, [client, state.status, attempt]);
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
   if (state.status === 'loading' || state.status === 'locked' || isParent === null) return <ShellPage title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH} state="loading" />;
+
+  if (isParent === 'error') {
+    return (
+      <ShellPage title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH}>
+        <LoadProblem fallback={PEOPLE_TEXT.loadFailed} onTryAgain={() => setAttempt((n) => n + 1)} />
+      </ShellPage>
+    );
+  }
 
   if (!isParent) {
     return (

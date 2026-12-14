@@ -1,6 +1,5 @@
-import { Banner, Button } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddSpendingButton } from '../../components/AddSpendingButton';
@@ -20,6 +19,7 @@ import { phoneNotifier } from '../../lib/notifier';
 import { badgeCount, loadNotices, markNoticeRead, withoutNotice, type LoadedNotices, type NoticesClient } from '../../lib/notices';
 import { useAuth } from '../../lib/session';
 import { notifyStorage } from '../../lib/supabase';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // Placeholder Home (DIP-S3.1 D-7, DIP-S3.2 D-9, DIP-S3.3 D-6, DIP-S6.1 D-8): later stories fill it.
 // DIP-UX1 D-4: the family banner (menu button, emblem, the household's name, "Powered by Steward")
@@ -63,7 +63,7 @@ export default function Home() {
   const userId = state.status === 'signed-in' ? state.session.user.id : null;
   const me = read !== null && read.userId === userId ? read.result : null;
   const [childBudget, setChildBudget] = useState<string | null>(null);
-  const { setBadge } = useShell();
+  const { setBadge, refresh: refreshShell } = useShell();
   const signedIn = state.status === 'signed-in';
   const noticesClient = client as unknown as NoticesClient | null;
   const requestsClient = client as unknown as ApprovalsClient | null;
@@ -154,16 +154,26 @@ export default function Home() {
     [noticesClient, readNotices],
   );
 
+  // DIP-STEW-139 D-1, D-6: a pull reloads the role, the notices, a parent's requests, the shell's banner
+  // and menu badge, and the body shown (its own reload, handed up by BudgetHome or ChildHome).
+  const bodyRefresh = useRef<(() => Promise<void>) | null>(null);
+  const setBodyRefresh = useCallback((refresh: (() => Promise<void>) | null) => {
+    bodyRefresh.current = refresh;
+  }, []);
+  const pullRefresh = useCallback(async () => {
+    refreshShell();
+    await Promise.all([readMe(), readNotices(), readRequests(), bodyRefresh.current?.()]);
+  }, [refreshShell, readMe, readNotices, readRequests]);
+
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
   if (state.status === 'loading') return <ShellPage title={HOME_TITLE} state="loading" />;
   const kind = homeKindFor(me);
   if (kind === 'loading') return <ShellPage title={HOME_TITLE} state="loading" />;
-  if (kind === 'error') {
+  if (kind === 'error' || kind === 'refused') {
     return (
-      <ShellPage title={HOME_TITLE}>
-        <Banner tone="error" title={CHILD_HOME_TEXT.loadFailed} />
-        <Button label={CHILD_HOME_TEXT.tryAgain} variant="secondary" onPress={() => void readMe()} />
+      <ShellPage title={HOME_TITLE} onRefresh={readMe}>
+        <LoadProblem fallback={CHILD_HOME_TEXT.loadFailed} onTryAgain={() => readMe()} {...(kind === 'refused' ? { known: 'refused' as const } : {})} />
       </ShellPage>
     );
   }
@@ -172,9 +182,10 @@ export default function Home() {
       <ShellPage
         title={CHILD_HOME_TEXT.hi(firstName(me.me.displayName))}
         after={<AddSpendingButton budgetId={childBudget} bottom={insets.bottom} />}
+        onRefresh={pullRefresh}
       >
         <NoticeCards loaded={notices} onGotIt={gotIt} />
-        <ChildHome supabase={client} onBudget={setChildBudget} />
+        <ChildHome supabase={client} onBudget={setChildBudget} onRefreshReady={setBodyRefresh} />
       </ShellPage>
     );
   }
@@ -182,10 +193,11 @@ export default function Home() {
     <ShellPage
       title={shown ? budgetLabel(shown) : HOME_TITLE}
       after={<AddSpendingButton budgetId={shown?.id ?? null} bottom={insets.bottom} />}
+      onRefresh={pullRefresh}
     >
       <NoticeCards loaded={notices} onGotIt={gotIt} />
       <RequestCard summary={summary} />
-      <BudgetHome supabase={client} onShown={setShown} />
+      <BudgetHome supabase={client} onShown={setShown} onRefreshReady={setBodyRefresh} />
     </ShellPage>
   );
 }

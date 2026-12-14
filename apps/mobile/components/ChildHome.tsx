@@ -5,10 +5,10 @@
 // "I got it" (S7.2 D-4), which marks the oldest expected entry received. Ask to buy opens the
 // Ask to buy page (S7.4 D-3). Above "Lately", "Answers" lists the child's requests a parent answered
 // in the last 7 days (DIP-S7.5 B-1); Lately says which parent approved a request expense (B-2).
-import { Banner, Button, Card, HeaderBlock, Text, useThemeColors } from '@ohh/shared/ui';
+import { Button, Card, HeaderBlock, Text, useThemeColors } from '@ohh/shared/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { addSpendingHref } from '../lib/add-spending';
 import { ASK_TO_BUY_PATH } from '../lib/ask-to-buy';
@@ -25,13 +25,18 @@ import {
 import { goalHref } from '../lib/goals';
 import { formatSigned } from '../lib/money';
 import { GoalBar } from './GoalBar';
+import { CheckedEmpty } from './CheckedEmpty';
+import { LoadProblem } from './LoadProblem';
 
 export function ChildHome({
   supabase,
   onBudget,
+  onRefreshReady,
 }: {
   supabase: SupabaseClient;
   onBudget?: (budgetId: string | null) => void;
+  /** Hands My budget this body's reload for pull down to refresh (DIP-STEW-139 D-1), or null when it goes. */
+  onRefreshReady?: (refresh: (() => Promise<void>) | null) => void;
 }) {
   const client = useMemo(() => asChildHomeClient(supabase), [supabase]);
   const router = useRouter();
@@ -53,16 +58,22 @@ export function ChildHome({
     }, [load]),
   );
 
+  useEffect(() => {
+    if (!onRefreshReady) return;
+    onRefreshReady(load);
+    return () => onRefreshReady(null);
+  }, [onRefreshReady, load]);
+
   if (state === null) return <Text tone="mid">…</Text>;
   if (state.status === 'error') {
     return (
       <View style={{ gap: 12 }}>
-        <Banner tone="error" title={CHILD_HOME_TEXT.loadFailed} />
-        <Button label={CHILD_HOME_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+        <LoadProblem fallback={CHILD_HOME_TEXT.loadFailed} onTryAgain={() => load()} />
       </View>
     );
   }
-  if (state.status === 'no-budget') return <Text tone="mid">{CHILD_HOME_TEXT.noBudget}</Text>;
+  // DIP-STEW-139 D-5: "no budget" shows only once a check reached the server with a good session.
+  if (state.status === 'no-budget') return <CheckedEmpty text={CHILD_HOME_TEXT.noBudget} fallback={CHILD_HOME_TEXT.loadFailed} onTryAgain={() => load()} />;
 
   const { budget, today } = state;
   const cash = (amount: number) => money(amount, budget.currency);

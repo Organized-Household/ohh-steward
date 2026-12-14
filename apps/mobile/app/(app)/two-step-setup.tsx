@@ -16,6 +16,7 @@ import {
   startSetup,
   type PendingSetup,
 } from '../../lib/two-step';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // Turning on two-step sign-in, or adding the backup (S3.6; DIP-S3.6 D-4, B-4 (a)). It renders through
 // ShellPage, so it has the family banner and Back like every other page. The set-up key, the QR picture
@@ -90,8 +91,7 @@ export default function TwoStepSetup() {
   if (phase.phase === 'failed') {
     return (
       <ShellPage title={TWO_STEP_TEXT.setupTitle} back="/settings">
-        <Banner tone="error" title={phase.message} />
-        <Button label={TWO_STEP_TEXT.tryAgain} variant="secondary" onPress={() => setAttempt((n) => n + 1)} />
+        <LoadProblem fallback={phase.message} onTryAgain={() => setAttempt((n) => n + 1)} />
       </ShellPage>
     );
   }

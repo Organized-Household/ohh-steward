@@ -22,6 +22,7 @@ export function ShellPage({
   state,
   message,
   after,
+  onRefresh,
   children,
 }: {
   title: string;
@@ -31,6 +32,8 @@ export function ShellPage({
   message?: string;
   /** Drawn over the page, outside its scrolling area (My budget's "+" button). */
   after?: ReactNode;
+  /** Pull down to refresh (DIP-STEW-139 D-1): the page's own reload, the same one Try again runs. */
+  onRefresh?: () => Promise<unknown> | void;
   children?: ReactNode;
 }) {
   useShellPage(back === undefined ? { title } : { title, back });
@@ -44,7 +47,7 @@ export function ShellPage({
   const bottomInset = useContext(ShellBottomInsetContext);
   return (
     <View style={{ flex: 1 }}>
-      <Screen state={state} message={message} contentTopInset={topInset} contentBottomInset={bottomInset}>
+      <Screen state={state} message={message} contentTopInset={topInset} contentBottomInset={bottomInset} onRefresh={onRefresh}>
         {children}
       </Screen>
       {after}

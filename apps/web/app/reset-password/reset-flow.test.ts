@@ -55,6 +55,23 @@ describe('opening the reset link (TC-3.1-3)', () => {
       message: AUTH_MESSAGES.linkExpired,
     });
   });
+  // DIP-STEW-139 D-7: no answer from the server is "offline", so the page offers Try again with the
+  // tokens it still holds; an expired link keeps its message (above).
+  it('answers offline when the connection dropped, and tries again with the same tokens', async () => {
+    const link = `#access_token=${AT}&refresh_token=${RT}&type=recovery`;
+    const dropped = fakeAuth({ setSession: { status: 0, code: undefined } as AuthErrorLike });
+    expect(await openRecoveryLink(dropped.auth, link)).toEqual({ ready: false, offline: true });
+    const thrown: RecoveryAuth = {
+      ...fakeAuth().auth,
+      setSession: async () => {
+        throw new TypeError('Failed to fetch');
+      },
+    };
+    expect(await openRecoveryLink(thrown, link)).toEqual({ ready: false, offline: true });
+    const back = fakeAuth();
+    expect(await openRecoveryLink(back.auth, link)).toEqual({ ready: true });
+    expect(back.calls).toEqual([`setSession ${AT} ${RT}`]);
+  });
 });
 
 describe('choosing the new password (TC-3.1-3)', () => {

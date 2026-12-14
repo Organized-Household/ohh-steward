@@ -17,6 +17,7 @@ import {
 } from '../../lib/accounts';
 import { loadHouseholdId } from '../../lib/categories';
 import { useAuth } from '../../lib/session';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // Accounts (S6.7 AC1–AC3; DIP-S6.7 D-2, D-3). One section per budget the person may view, their own
 // first. Add account shows only where my_budgets() says the person may edit; the database refuses
@@ -68,9 +69,8 @@ export default function Accounts() {
 
   if (sections === 'error') {
     return (
-      <ShellPage title={ACCOUNT_TEXT.title} back="/home">
-        <Banner tone="error" title={ACCOUNT_TEXT.loadFailed} />
-        <Button label={ACCOUNT_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
+      <ShellPage title={ACCOUNT_TEXT.title} back="/home" onRefresh={reload}>
+        <LoadProblem fallback={ACCOUNT_TEXT.loadFailed} onTryAgain={() => reload()} />
       </ShellPage>
     );
   }
@@ -109,7 +109,7 @@ export default function Accounts() {
   const open = (id: string) => router.push({ pathname: '/account', params: { id } });
 
   return (
-    <ShellPage title={ACCOUNT_TEXT.title} back="/home">
+    <ShellPage title={ACCOUNT_TEXT.title} back="/home" onRefresh={reload}>
       {addingTo === null ? banner : null}
       {sections.map((section) => {
         const { budget } = section;

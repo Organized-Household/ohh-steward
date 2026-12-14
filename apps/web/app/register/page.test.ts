@@ -144,9 +144,8 @@ describe('the Individual sign-up says "account", not "household" (DIP-STEW-142)'
   });
 
   it('says "account" when an Individual sign-up fails', async () => {
-    const offline = async () => {
-      throw new Error('offline');
-    };
+    // The server answered but couldn't create it (a dropped connection has its own line since STEW-139).
+    const offline = async () => new Response(JSON.stringify({ error: 'unavailable' }), { status: 503 });
     const base: RegisterInput = {
       firstName: 'Sage',
       lastName: 'Holt',
@@ -163,6 +162,27 @@ describe('the Individual sign-up says "account", not "household" (DIP-STEW-142)'
       kind: 'message',
       message: REGISTER_MESSAGES.failed,
     });
+  });
+});
+
+describe('a dropped connection (DIP-STEW-139 D-7)', () => {
+  it('says the phone or laptop is offline when the form never reached the server', async () => {
+    const input: RegisterInput = {
+      firstName: 'Sage',
+      lastName: 'Holt',
+      email: 'sage@example.com',
+      password: 'maple-Syrup-42',
+      plan: 'family',
+      period: 'monthly',
+      timeZone: 'America/Toronto',
+      ageConfirmed: true,
+    };
+    const dropped = async (): Promise<Response> => {
+      throw new TypeError('Failed to fetch');
+    };
+    expect(await sendRegistration(input, dropped)).toEqual({ kind: 'message', message: REGISTER_MESSAGES.offline });
+    expect(await sendRegistration({ ...input, plan: 'individual' }, dropped)).toEqual({ kind: 'message', message: REGISTER_MESSAGES.offline });
+    expect(REGISTER_MESSAGES.offline).toMatch(/offline/);
   });
 });
 
@@ -216,7 +236,8 @@ describe('sending the form (D-3, R-1)', () => {
       await sendRegistration(input, async () => {
         throw new Error('offline');
       }),
-    ).toEqual({ kind: 'message', message: REGISTER_MESSAGES.failed });
+      // DIP-STEW-139 D-7: a form that never reached the server says so.
+    ).toEqual({ kind: 'message', message: REGISTER_MESSAGES.offline });
   });
 
   it('shows only its own messages, never text from the answer', async () => {

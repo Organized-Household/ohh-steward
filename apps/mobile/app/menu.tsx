@@ -4,9 +4,11 @@ import { Redirect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { CloseButton } from '../components/CloseButton';
+import { useProblemKind } from '../components/LoadProblem';
 import { MenuRow } from '../components/MenuRow';
 import { useDeviceInsets } from '../lib/device-insets';
 import { loadHouseholdNames, type HouseholdPlan, type HouseholdTableClient } from '../lib/household';
+import { loadProblemView } from '../lib/load-problem';
 import { loadMe, type MeResult } from '../lib/me';
 import { MENU_BACKDROP_OPACITY, MENU_SLIDE_MS, MENU_TEXT, initialOf, menuBand, menuFor, menuPanelWidth, roleLine } from '../lib/menu';
 import { useMenuBounds } from '../lib/menu-bounds';
@@ -63,6 +65,7 @@ export default function Menu() {
       active = false;
     };
   }, [client, state.status, attempt]);
+  const problem = loadProblemView(useProblemKind(result?.status === 'error', attempt), MENU_TEXT.loadFailed);
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
@@ -184,7 +187,9 @@ export default function Menu() {
 
         {result?.status === 'error' ? (
           <View style={{ marginTop: space.xl, gap: space.m }}>
-            <Banner title={MENU_TEXT.loadFailed} tone="error" />
+            {/* DIP-STEW-139 D-2, D-4: the Menu keeps its layout and takes the panel's wording. Sign out stays
+                off the Menu (DIP-STEW-145 D-6); it is on the profile card. */}
+            <Banner title={problem.text} tone="error" />
             <Button label={MENU_TEXT.tryAgain} variant="accent" onPress={() => setAttempt((n) => n + 1)} />
           </View>
         ) : null}

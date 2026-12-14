@@ -76,6 +76,11 @@ export interface ScreenProps {
   contentTopInset?: number;
   /** Extra space below the content, for a bar that floats over the bottom of the page (DIP-STEW-147 D-3). */
   contentBottomInset?: number;
+  /**
+   * Pull down to refresh (DIP-STEW-139 D-1): the page's own reload. The spinner shows until it settles.
+   * Phones only; the web ignores it.
+   */
+  onRefresh?: () => Promise<unknown> | void;
   /** Shown for the empty and error states. */
   message?: string;
   children?: ReactNode;

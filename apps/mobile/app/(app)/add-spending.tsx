@@ -51,6 +51,7 @@ import {
   type FormInput,
   type FormState,
 } from '../../lib/transactions';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // Add spending, and edit one entry (S6.3; DIP-S6.3 D-1 to D-6; pattern: AddSpending). "+" opens it
 // with the budget being looked at; `?entry=<id>` opens one entry to change (B-2). Who added and who
@@ -112,8 +113,7 @@ export default function AddSpending() {
         {form.status === 'no-budget' ? <Text>{ENTRY_TEXT.noBudget}</Text> : null}
         {form.status === 'error' ? (
           <>
-            <Banner tone="error" title={ENTRY_TEXT.loadFailed} />
-            <Button label={ENTRY_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+            <LoadProblem fallback={ENTRY_TEXT.loadFailed} onTryAgain={() => load()} />
           </>
         ) : null}
       </ShellPage>

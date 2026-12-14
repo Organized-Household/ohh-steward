@@ -26,6 +26,7 @@ import {
 } from '../../lib/ask-to-buy';
 import { formatMoney } from '../../lib/money';
 import { useAuth } from '../../lib/session';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // Ask to buy (S7.4; DIP-S7.4 D-2, B-2; pattern: AskParent). A child under 18 asks a parent before
 // buying. The page sits inside the (app) shell like every other page. The database decides who may
@@ -62,13 +63,12 @@ export default function AskToBuy() {
 
   if (page.status !== 'ok') {
     return (
-      <ShellPage title={ASK_TEXT.title} back="/home">
+      <ShellPage title={ASK_TEXT.title} back="/home" onRefresh={load}>
         {page.status === 'adult' ? <Text>{ASK_TEXT.adultsOnly}</Text> : null}
         {page.status === 'no-budget' ? <Text>{ASK_TEXT.noBudget}</Text> : null}
         {page.status === 'error' ? (
           <>
-            <Banner tone="error" title={ASK_TEXT.loadFailed} />
-            <Button label={ASK_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+            <LoadProblem fallback={ASK_TEXT.loadFailed} onTryAgain={() => load()} />
           </>
         ) : null}
       </ShellPage>
@@ -131,7 +131,7 @@ export default function AskToBuy() {
   // After sending: who can see it, and the way back (AC1, AC2).
   if (sent) {
     return (
-      <ShellPage title={ASK_TEXT.title} back="/home">
+      <ShellPage title={ASK_TEXT.title} back="/home" onRefresh={load}>
         <Text variant="section" level={2}>
           {ASK_TEXT.waiting}
         </Text>
@@ -151,7 +151,7 @@ export default function AskToBuy() {
   const amount = typedAmount(input.amountText);
 
   return (
-    <ShellPage title={ASK_TEXT.title} back="/home">
+    <ShellPage title={ASK_TEXT.title} back="/home" onRefresh={load}>
       {notice ? <Banner tone="notice" title={notice} /> : null}
       {message ? <Banner tone="error" title={message} /> : null}
 

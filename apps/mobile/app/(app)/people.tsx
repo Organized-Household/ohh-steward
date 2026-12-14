@@ -35,6 +35,7 @@ import {
 import { useAuth } from '../../lib/session';
 import { canTurnOffFor, loadPeopleWithTwoStep, turnOffTwoStepFor } from '../../lib/two-step';
 import { otherParentsName, visibilityCardMode, type VisibilityClient } from '../../lib/visibility';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // People (S5.2; DIP-S5.2 B-3, B-6, R-3; S5.1 DIP-S5.1 B-1, B-8). Everyone active in the household
 // with their role, open invites (each holds a place), the plan's places, "Add a child" and "Invite an
@@ -116,9 +117,8 @@ export default function People() {
 
   if (list.status !== 'ok') {
     return (
-      <ShellPage title={PEOPLE_TEXT.title} back="/home">
-        <Banner tone="error" title={PEOPLE_TEXT.loadFailed} />
-        <Button label={PEOPLE_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+      <ShellPage title={PEOPLE_TEXT.title} back="/home" onRefresh={load}>
+        <LoadProblem fallback={PEOPLE_TEXT.loadFailed} onTryAgain={() => load()} />
       </ShellPage>
     );
   }
@@ -217,7 +217,7 @@ export default function People() {
   }
 
   return (
-    <ShellPage title={PEOPLE_TEXT.title} back="/home">
+    <ShellPage title={PEOPLE_TEXT.title} back="/home" onRefresh={load}>
       <Text tone="mid">{placesLine(used, ok.maxPlaces)}</Text>
       {message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null}
       {retry ? (

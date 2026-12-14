@@ -47,8 +47,9 @@ describe('which Home a person lands on (D-1, reviewer note 3)', () => {
     expect(homeKindFor({ status: 'error' })).toBe('error');
   });
 
-  it('keeps the budget page\'s "no budget" line for someone with no person', () => {
-    expect(homeKindFor({ status: 'none' })).toBe('budget');
+  it('treats someone with no person as a refused session (DIP-STEW-139 B-2)', () => {
+    // DIP-STEW-139 B-2 (a): no person row is a refused session, not an empty budget page.
+    expect(homeKindFor({ status: 'none' })).toBe('refused');
   });
 
   it('picks the body from the role read on the page, never from the address', () => {

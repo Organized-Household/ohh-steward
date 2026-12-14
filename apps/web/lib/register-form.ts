@@ -29,6 +29,9 @@ export const REGISTER_MESSAGES = {
   failed: "We couldn't create your household. Check your connection and try again.",
   failedIndividual: "We couldn't create your account. Check your connection and try again.",
   notConfigured: "Sign-up isn't open on this site yet.",
+  // DIP-STEW-139 D-7: when the form never reached the server. It names the page's own button, since this
+  // page has no Try again.
+  offline: 'You’re offline, or the connection dropped. When you’re back online, send the form again.',
 } as const;
 
 export type RegisterField = 'firstName' | 'lastName' | 'email' | 'password' | 'plan' | 'period' | 'ageConfirmed';
@@ -162,7 +165,8 @@ export async function sendRegistration(input: RegisterInput, fetchImpl: FetchLik
     const parsed: unknown = await response.json().catch(() => ({}));
     if (typeof parsed === 'object' && parsed !== null) body = parsed as Record<string, unknown>;
   } catch {
-    return { kind: 'message', message: registerFailedMessage(input.plan) };
+    // fetch threw: the form never reached the server (DIP-STEW-139 D-7).
+    return { kind: 'message', message: REGISTER_MESSAGES.offline };
   }
   if (response.status === 200 && body.status === 'check_email') return { kind: 'check_email' };
   if (response.status === 400 && body.error === 'weak_password') {

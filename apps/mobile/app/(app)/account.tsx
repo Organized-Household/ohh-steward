@@ -15,6 +15,7 @@ import {
 } from '../../lib/accounts';
 import { formatMoney, formatSigned } from '../../lib/money';
 import { useAuth } from '../../lib/session';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // One account (S6.7 AC1, AC2; DIP-S6.7 D-4; pattern: Goal history): current and opening balance,
 // the latest entries, and Archive or Restore where the person may edit. Archive asks in place first.
@@ -55,13 +56,12 @@ export default function AccountScreen() {
 
   if (detail.status !== 'ok') {
     return (
-      <ShellPage title={ACCOUNT_TEXT.title} back="/accounts">
+      <ShellPage title={ACCOUNT_TEXT.title} back="/accounts" onRefresh={reload}>
         {detail.status === 'unavailable' ? (
           <Text>{ACCOUNT_TEXT.unavailable}</Text>
         ) : (
           <>
-            <Banner tone="error" title={ACCOUNT_TEXT.loadFailed} />
-            <Button label={ACCOUNT_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
+            <LoadProblem fallback={ACCOUNT_TEXT.loadFailed} onTryAgain={() => reload()} />
           </>
         )}
       </ShellPage>
@@ -83,7 +83,7 @@ export default function AccountScreen() {
   }
 
   return (
-    <ShellPage title={account.name} back="/accounts">
+    <ShellPage title={account.name} back="/accounts" onRefresh={reload}>
       <View style={ROW}>
         <Text tone="mid">{KIND_LABELS[account.kind]}</Text>
         {isSpendingMoney(account) ? <Badge label={ACCOUNT_TEXT.spendingMoney} tone="accent" /> : null}

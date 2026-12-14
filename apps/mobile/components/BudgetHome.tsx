@@ -12,7 +12,7 @@ import type { ColorToken } from '@ohh/shared';
 import { Banner, Button, Card, HeaderBlock, Text, useThemeColors } from '@ohh/shared/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { ACCOUNTS_PATH, asAccountsClient, type Budget } from '../lib/accounts';
 import { addCategories, loadHouseholdId, STARTER_CATEGORIES } from '../lib/categories';
@@ -52,6 +52,8 @@ import {
 } from '../lib/periods';
 import { AddAccountForm } from './AddAccountForm';
 import { PlanFields } from './PlanFields';
+import { CheckedEmpty } from './CheckedEmpty';
+import { LoadProblem } from './LoadProblem';
 
 type Message = { ok: boolean; text: string } | null;
 
@@ -59,7 +61,16 @@ const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'cente
 
 type Shown = { id: string; lines: Map<string, number>; spent: Spending };
 
-export function BudgetHome({ supabase, onShown }: { supabase: SupabaseClient; onShown?: (budget: Budget | null) => void }) {
+export function BudgetHome({
+  supabase,
+  onShown,
+  onRefreshReady,
+}: {
+  supabase: SupabaseClient;
+  onShown?: (budget: Budget | null) => void;
+  /** Hands My budget this body's reload for pull down to refresh (DIP-STEW-139 D-1), or null when it goes. */
+  onRefreshReady?: (refresh: (() => Promise<void>) | null) => void;
+}) {
   const client = useMemo(() => asPeriodsClient(supabase), [supabase]);
   const accounts = useMemo(() => asAccountsClient(supabase), [supabase]);
   const router = useRouter();
@@ -113,18 +124,29 @@ export function BudgetHome({ supabase, onShown }: { supabase: SupabaseClient; on
     }, [client, supabase, picked, show]),
   );
 
+  // DIP-STEW-139 D-1: a pull reloads the budget shown, but leaves a plan being edited alone, so nothing
+  // typed is lost.
+  useEffect(() => {
+    if (!onRefreshReady) return;
+    onRefreshReady(async () => {
+      if (editing) return;
+      show(await loadBudgetHome(client, picked));
+    });
+    return () => onRefreshReady(null);
+  }, [onRefreshReady, editing, client, picked, show]);
+
   const banner = message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null;
 
   if (home === null) return <Text tone="mid">…</Text>;
   if (home.status === 'error') {
     return (
       <View style={{ gap: 12 }}>
-        <Banner tone="error" title={HOME_TEXT.loadFailed} />
-        <Button label={PERIOD_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
+        <LoadProblem fallback={HOME_TEXT.loadFailed} onTryAgain={() => reload()} />
       </View>
     );
   }
-  if (home.status === 'no-budget') return <Text tone="mid">{PERIOD_TEXT.noBudget}</Text>;
+  // DIP-STEW-139 D-5: "no budget" shows only once a check reached the server with a good session.
+  if (home.status === 'no-budget') return <CheckedEmpty text={PERIOD_TEXT.noBudget} fallback={HOME_TEXT.loadFailed} onTryAgain={() => reload()} />;
 
   function pickBudget(id: string) {
     if (busy) return;
