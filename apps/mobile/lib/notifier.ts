@@ -58,6 +58,9 @@ export const phoneNotifier: Notifier = {
   async setBadge(count: number) {
     await Notifications.setBadgeCountAsync(Math.max(0, count));
   },
+  async dismissAll() {
+    await Notifications.dismissAllNotificationsAsync();
+  },
 };
 
 /** The data of a tapped notification, or null. */

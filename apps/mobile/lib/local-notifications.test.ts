@@ -43,6 +43,7 @@ function memoryStorage(initial: Record<string, string> = {}) {
 function fakeNotifier(permission: Permission = 'granted', answer: Permission = 'granted') {
   const shown: LocalNotification[] = [];
   const badges: number[] = [];
+  const dismissed: number[] = [];
   const notifier: Notifier = {
     permission: vi.fn(async () => permission),
     requestPermission: vi.fn(async () => answer),
@@ -52,8 +53,11 @@ function fakeNotifier(permission: Permission = 'granted', answer: Permission = '
     setBadge: vi.fn(async (n: number) => {
       badges.push(n);
     }),
+    dismissAll: vi.fn(async () => {
+      dismissed.push(shown.length);
+    }),
   };
-  return { notifier, shown, badges };
+  return { notifier, shown, badges, dismissed };
 }
 
 const request = (id: string, createdAt: string): NotifyItem => ({ kind: 'request', id, createdAt });
@@ -226,11 +230,17 @@ describe('TC-11.1-2: with notifications off or not allowed, only the in-app badg
     expect(badges.at(-1)).toBe(0);
   });
 
-  it('sign-out clears the icon number, even if the phone fails', async () => {
-    const { notifier, badges } = fakeNotifier();
+  it('sign-out clears the icon number and removes the notifications, even if the phone fails', async () => {
+    const { notifier, badges, dismissed } = fakeNotifier();
     await clearOnSignOut(notifier);
     expect(badges).toEqual([0]);
+    expect(dismissed).toHaveLength(1);
     notifier.setBadge = vi.fn(async () => {
+      throw new Error('no module');
+    });
+    await expect(clearOnSignOut(notifier)).resolves.toBeUndefined();
+    expect(dismissed).toHaveLength(2);
+    notifier.dismissAll = vi.fn(async () => {
       throw new Error('no module');
     });
     await expect(clearOnSignOut(notifier)).resolves.toBeUndefined();

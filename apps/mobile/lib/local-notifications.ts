@@ -83,6 +83,8 @@ export interface Notifier {
   requestPermission(): Promise<Permission>;
   show(notification: LocalNotification): Promise<void>;
   setBadge(count: number): Promise<void>;
+  /** Removes Steward's notifications from the phone's list. */
+  dismissAll(): Promise<void>;
 }
 
 function parseState(raw: string | null, userId: string): NotifyState | null {
@@ -209,9 +211,13 @@ export async function turnOff(storage: AuthStorage, notifier: Notifier, userId: 
   }
 }
 
-/** Sign-out clears the icon number (B-4); the person's choice stays for their next sign-in. */
+/**
+ * Sign-out clears the icon number (B-4) and removes Steward's notifications from the phone's list,
+ * so they don't stay on a shared phone or tablet. The person's choice stays for their next sign-in.
+ */
 export async function clearOnSignOut(notifier: Notifier): Promise<void> {
   await notifier.setBadge(0).catch(() => undefined);
+  await notifier.dismissAll().catch(() => undefined);
 }
 
 /** The items Home read, as this file takes them: pending requests and visibility notices only. */
