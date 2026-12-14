@@ -142,3 +142,46 @@ export function addChildUrl(appEnv: AppEnv): string {
 export function resetPinUrl(appEnv: AppEnv): string {
   return `${WEB_BASE_URL[appEnv]}${RESET_PIN_PATH}`;
 }
+
+// Remove, restore and delete for good (DIP-S5.5 D-2). Shared by the phone and the web route.
+
+export const PEOPLE_MANAGE_PATH = '/api/people/manage';
+
+export const PEOPLE_MANAGE_ACTIONS = ['remove', 'restore', 'delete'] as const;
+export type PeopleManageAction = (typeof PEOPLE_MANAGE_ACTIONS)[number];
+
+export interface PeopleManageBody {
+  action: PeopleManageAction;
+  /** Lower-cased. */
+  personId: string;
+}
+
+const MANAGE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The request body, checked; only action and personId are read. Null for anything else. */
+export function parsePeopleManageBody(raw: unknown): PeopleManageBody | null {
+  if (!isPlainObject(raw) || typeof raw.personId !== 'string' || typeof raw.action !== 'string') return null;
+  if (!(PEOPLE_MANAGE_ACTIONS as readonly string[]).includes(raw.action)) return null;
+  const personId = raw.personId.toLowerCase();
+  if (!MANAGE_UUID.test(personId)) return null;
+  return { action: raw.action as PeopleManageAction, personId };
+}
+
+/**
+ * The route's error codes. auth_retry: the database step was done but the sign-in step was not
+ * (remove or restore); a retry repeats only the sign-in step. sign_in_not_deleted: the person was
+ * deleted, but their (already blocked) sign-in was not.
+ */
+export type PeopleManageError =
+  | 'invalid_input'
+  | 'not_signed_in'
+  | 'not_allowed'
+  | 'limit_reached'
+  | 'auth_retry'
+  | 'sign_in_not_deleted'
+  | 'not_configured'
+  | 'unavailable';
+
+export function peopleManageUrl(appEnv: AppEnv): string {
+  return `${WEB_BASE_URL[appEnv]}${PEOPLE_MANAGE_PATH}`;
+}

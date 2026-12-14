@@ -2,7 +2,8 @@
 // every budget. Parents add, rename and delete; delete only sets deleted_at, so past spending
 // keeps its label. The database is the real gate (S2.4 rules and the live-name index); the phone
 // checks names first so most mistakes are answered without a call, and maps the database's
-// refusals to the same plain messages. Every decision the screen makes is here.
+// refusals to the same plain messages. Every decision the screen makes is here. S5.5 (DIP-S5.5
+// B-1 a) adds the Deleted list and Restore: a parent clears deleted_at under the same S2.4 rules.
 
 /** Same limit as the database's categories name check (characters a person sees). */
 export const CATEGORY_NAME_MAX = 60;
@@ -46,6 +47,8 @@ export const CATEGORY_TEXT = {
   tryAgain: 'Try again',
   renameLabel: (name: string) => `New name for “${name}”`,
   confirmDelete: (name: string) => `Delete “${name}”? Past spending keeps this label.`,
+  deletedTitle: 'Deleted categories',
+  restore: 'Restore',
 } as const;
 
 export const CATEGORY_MESSAGES = {
@@ -59,6 +62,8 @@ export const CATEGORY_MESSAGES = {
   renamed: 'Category renamed.',
   deleted: 'Category deleted.',
   addedMany: 'Categories added.',
+  restored: 'Category restored.',
+  restoreDuplicate: (name: string) => `A category called “${name}” already exists. Rename it first.`,
 } as const;
 
 /** Trimmed outer spaces; inner spaces are kept as typed. */
@@ -128,9 +133,12 @@ type Result = PromiseLike<{ data: unknown; error: DbError | null }>;
 
 export interface CategoryTableClient {
   from(table: 'categories'): {
-    select(columns: 'id, name'): { is(column: 'deleted_at', value: null): Result };
+    select(columns: 'id, name'): {
+      is(column: 'deleted_at', value: null): Result;
+      not(column: 'deleted_at', operator: 'is', value: null): Result;
+    };
     insert(rows: { household_id: string; name: string }[]): Result;
-    update(values: { name: string } | { deleted_at: string }): {
+    update(values: { name: string } | { deleted_at: string | null }): {
       eq(column: 'id', value: string): { select(columns: 'id'): Result };
     };
   };
@@ -144,6 +152,26 @@ function isCategory(value: unknown): value is Category {
   if (typeof value !== 'object' || value === null) return false;
   const row = value as Record<string, unknown>;
   return typeof row.id === 'string' && typeof row.name === 'string' && row.name.trim() !== '';
+}
+
+function readRows(data: unknown, error: DbError | null): Category[] | null {
+  if (error || !Array.isArray(data)) return null;
+  const rows: Category[] = [];
+  for (const row of data as unknown[]) {
+    if (!isCategory(row)) return null;
+    rows.push({ id: row.id, name: row.name });
+  }
+  return sortCategories(rows);
+}
+
+/** The deleted categories, sorted, for the Restore list; null when the answer can't be read. */
+export async function loadDeletedCategories(client: CategoryTableClient): Promise<Category[] | null> {
+  try {
+    const { data, error } = await client.from('categories').select('id, name').not('deleted_at', 'is', null);
+    return readRows(data, error);
+  } catch {
+    return null;
+  }
 }
 
 /** The live (not deleted) categories, sorted; null when the answer can't be read. */
@@ -212,13 +240,14 @@ export async function addCategories(
 async function updateOne(
   client: CategoryTableClient,
   id: string,
-  values: { name: string } | { deleted_at: string },
+  values: { name: string } | { deleted_at: string | null },
   name: string,
   success: string,
+  onError: (error: DbError) => string = (error) => messageFor(error, name),
 ): Promise<SaveResult> {
   try {
     const { data, error } = await client.from('categories').update(values).eq('id', id).select('id');
-    if (error) return { ok: false, message: messageFor(error, name) };
+    if (error) return { ok: false, message: onError(error) };
     // RLS hides the row from anyone who may not change it, so nothing changes and no row comes back.
     if (!Array.isArray(data) || data.length !== 1) return { ok: false, message: CATEGORY_MESSAGES.notAllowed };
     return { ok: true, message: success };
@@ -242,4 +271,20 @@ export async function renameCategory(
 /** Soft delete: the row stays, so past spending keeps its label. */
 export async function deleteCategory(client: CategoryTableClient, category: Category, now = new Date()): Promise<SaveResult> {
   return updateOne(client, category.id, { deleted_at: now.toISOString() }, category.name, CATEGORY_MESSAGES.deleted);
+}
+
+/**
+ * Brings a deleted category back. The phone checks the live list first; the database's live-name
+ * index has the last word (23505) when someone else used the name meanwhile.
+ */
+export async function restoreCategory(
+  client: CategoryTableClient,
+  category: Category,
+  existing: readonly Category[],
+): Promise<SaveResult> {
+  const clash = existing.find((c) => sameNameKey(c.name) === sameNameKey(category.name));
+  if (clash) return { ok: false, message: CATEGORY_MESSAGES.restoreDuplicate(clash.name) };
+  return updateOne(client, category.id, { deleted_at: null }, category.name, CATEGORY_MESSAGES.restored, (error) =>
+    error.code === '23505' ? CATEGORY_MESSAGES.restoreDuplicate(normalizeName(category.name)) : messageFor(error, category.name),
+  );
 }
