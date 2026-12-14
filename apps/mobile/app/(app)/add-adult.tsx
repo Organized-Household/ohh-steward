@@ -40,7 +40,7 @@ export default function AddAdult() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || isParent === null) return <ShellPage title={ADD_ADULT_TEXT.title} back={PEOPLE_PATH} state="loading" />;
+  if (state.status === 'loading' || state.status === 'locked' || isParent === null) return <ShellPage title={ADD_ADULT_TEXT.title} back={PEOPLE_PATH} state="loading" />;
 
   if (!isParent) {
     return (

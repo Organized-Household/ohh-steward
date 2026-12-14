@@ -1,12 +1,20 @@
 // Who is signed in, for the screens. Starts as "loading" until the stored session is read and,
 // for a stored session, until the idle check has passed (S3.3, DIP-S3.3 D-1, D-3).
+// S11.10 (DIP-S11.10 D-3, build notes 3, 4): with Face ID on, the idle time passing makes the state
+// 'locked' instead of signing out. While locked no session is given to the screens, token refresh
+// is held and nothing from the household is drawn (LockGate). An unlock refreshes the session with
+// the server before anything shows; a refresh that fails signs out.
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, View } from 'react-native';
+import { phoneBiometrics } from './biometrics';
 import { mobileConfig, type MobileConfigResult } from './environment';
-import { createIdleGuard, type IdleGuard } from './idle';
+import { forgetFace, readFace, shouldLock, tryUnlock, type BiometricKind, type UnlockOutcome } from './face-unlock';
+import { createIdleGuard, type IdleCheck, type IdleGuard } from './idle';
 import { loadIdleMinutes } from './idle-settings';
-import { idleStorage, supabaseFor } from './supabase';
+import { clearOnSignOut } from './local-notifications';
+import { phoneNotifier } from './notifier';
+import { faceStorage, holdTokenRefresh, idleStorage, supabaseFor } from './supabase';
 import { sessionNeedsCode } from './two-step';
 
 // DIP-S3.6 D-3: 'needs-code' is a sign-in whose person has two-step on and hasn't entered the code
@@ -14,6 +22,7 @@ import { sessionNeedsCode } from './two-step';
 export type SessionState =
   | { status: 'loading' }
   | { status: 'signed-out' }
+  | { status: 'locked'; userId: string; kind: BiometricKind | null }
   | { status: 'needs-code'; session: Session }
   | { status: 'signed-in'; session: Session };
 
@@ -27,9 +36,22 @@ interface AuthContextValue {
   client: SupabaseClient | null;
   state: SessionState;
   idle: IdleGuard | null;
+  /** S11.10: one unlock try from the lock screen. */
+  unlock: () => Promise<UnlockOutcome>;
+  /** S11.10: "Sign in with password" on the lock screen: a full sign-out. */
+  signOutFromLock: () => Promise<void>;
+  /** S11.10: Face ID is on for the signed-in person on this phone (for the app-switcher cover). */
+  faceOn: boolean;
+  setFaceOn: (on: boolean) => void;
+  /** S11.10: true while the app is away from the front with Face ID on: cover the screen. */
+  covered: boolean;
+  /** S11.10: changes at each unlock, so every screen starts again with fresh reads. */
+  generation: number;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+const faceDeps = () => ({ storage: faceStorage(), biometrics: phoneBiometrics, now: () => Date.now() });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [config] = useState(mobileConfig);
@@ -44,12 +66,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             await client.auth.signOut({ scope: 'local' });
           },
           fetchMinutes: () => loadIdleMinutes(client),
+          // DIP-S11.10 D-3: lock instead, when Face ID is on and allowed for this record.
+          lock: (record) => shouldLock(faceDeps(), record.userId, record.signedInMs),
         })
       : null,
   );
-  const [state, setState] = useState<SessionState>(client ? { status: 'loading' } : { status: 'signed-out' });
+  const [state, setStateRaw] = useState<SessionState>(client ? { status: 'loading' } : { status: 'signed-out' });
+  const stateRef = useRef<SessionState>(state);
+  const setState = useCallback((next: SessionState) => {
+    stateRef.current = next;
+    setStateRaw(next);
+  }, []);
+  const [faceOn, setFaceOnRaw] = useState(false);
+  const faceOnRef = useRef(false);
+  const setFaceOn = useCallback((on: boolean) => {
+    faceOnRef.current = on;
+    setFaceOnRaw(on);
+  }, []);
+  const [covered, setCovered] = useState(false);
+  const [generation, setGeneration] = useState(0);
   const sessionRef = useRef<Session | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // While an unlock refreshes the session, the refresh's own auth event isn't a new sign-in.
+  const unlocking = useRef(false);
+  const afterIdle = useRef<(result: IdleCheck) => void>(() => undefined);
 
   const schedule = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -57,10 +97,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const ms = idle?.msUntilExpiry();
     if (idle && ms !== null && ms !== undefined) {
       timer.current = setTimeout(() => {
-        void idle.tick().then(schedule);
+        void idle.tick().then((result) => afterIdle.current(result));
       }, ms);
     }
   }, [idle]);
+
+  const enterLock = useCallback(
+    async (userId: string) => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      holdTokenRefresh(true);
+      setState({ status: 'locked', userId, kind: null });
+      const kind = await phoneBiometrics.available().catch(() => null);
+      const now = stateRef.current;
+      if (now.status === 'locked' && now.userId === userId) setState({ status: 'locked', userId, kind });
+    },
+    [setState],
+  );
+
+  // After a timer or touch check: lock when the guard locked, otherwise keep the timer going.
+  afterIdle.current = (result: IdleCheck) => {
+    const session = sessionRef.current;
+    if (result === 'locked' && session) void enterLock(session.user.id);
+    else schedule();
+  };
 
   // A stored or new session is shown only after the idle check says it is still active.
   // `verified` holds the user whose session passed the check since the app came to the front.
@@ -71,13 +131,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       verified.current = null;
       const result = await idle.resumed(session.user.id);
       const latest = sessionRef.current;
-      if (result === 'active' && latest?.user.id === session.user.id) {
+      if (latest?.user.id !== session.user.id) return;
+      if (result === 'locked') {
+        await enterLock(session.user.id);
+        return;
+      }
+      if (result === 'active') {
         verified.current = latest.user.id;
+        holdTokenRefresh(false);
         setState(stateFor(latest));
         schedule();
+        const face = await readFace(faceStorage(), latest.user.id);
+        setFaceOn(face !== null);
       }
     },
-    [idle, schedule],
+    [idle, schedule, enterLock, setState, setFaceOn],
   );
 
   useEffect(() => {
@@ -86,13 +154,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // supabase-js: no awaited Supabase call inside this callback, so the check runs after it.
     const { data } = client.auth.onAuthStateChange((event, session) => {
       if (!active) return;
+      const before = stateRef.current;
+      const previous = sessionRef.current?.user.id ?? (before.status === 'locked' ? before.userId : null);
       sessionRef.current = session;
       if (!session) {
         verified.current = null;
+        holdTokenRefresh(false);
+        setFaceOn(false);
         setState({ status: 'signed-out' });
+        // DIP-S11.1 B-4: the app icon's number goes to zero when nobody is signed in.
+        void clearOnSignOut(phoneNotifier);
+        // DIP-S11.10 B-4 (a): signing out removes Face ID for this person on this phone.
+        if (previous) void forgetFace(faceStorage(), previous);
         setTimeout(() => void idle.signedOut().then(schedule), 0);
         return;
       }
+      // The unlock's own refresh: the unlock finishes the state itself.
+      if (unlocking.current) return;
+      // While locked, nothing shows until an unlock (build note 3).
+      if (before.status === 'locked' && before.userId === session.user.id && event !== 'INITIAL_SESSION') return;
       // A refreshed token, or the code just passed (MFA_CHALLENGE_VERIFIED), for the same person.
       if (verified.current === session.user.id && event !== 'INITIAL_SESSION') {
         setState(stateFor(session));
@@ -104,11 +184,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const appState = AppState.addEventListener('change', (next) => {
       const session = sessionRef.current;
       if (next === 'active') {
+        setCovered(false);
         if (session) {
-          setState({ status: 'loading' });
+          // A locked app stays on the lock screen while it checks again.
+          if (stateRef.current.status !== 'locked') setState({ status: 'loading' });
           void check(session);
         }
       } else {
+        // Build note 3: with Face ID on, cover the app before the phone takes its app-switcher picture.
+        if (faceOnRef.current) setCovered(true);
         void idle.backgrounded();
       }
     });
@@ -118,15 +202,62 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       appState.remove();
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [client, idle, check, schedule]);
+  }, [client, idle, check, schedule, setState, setFaceOn]);
 
   const onTouch = useCallback(() => {
-    if (idle && sessionRef.current) void idle.touched().then(schedule);
+    if (idle && sessionRef.current && stateRef.current.status !== 'locked') {
+      void idle.touched().then((result) => afterIdle.current(result));
+    }
     return false;
-  }, [idle, schedule]);
+  }, [idle]);
+
+  const signOutFromLock = useCallback(async () => {
+    if (!client) return;
+    await client.auth.signOut({ scope: 'local' }).catch(() => undefined);
+  }, [client]);
+
+  const unlock = useCallback(async (): Promise<UnlockOutcome> => {
+    const record = idle?.lockedRecord() ?? null;
+    const now = stateRef.current;
+    if (!client || !idle || record === null || now.status !== 'locked' || now.userId !== record.userId) {
+      await signOutFromLock();
+      return 'sign-out';
+    }
+    const outcome = await tryUnlock(faceDeps(), record.userId, record.signedInMs);
+    if (outcome === 'try-again') return outcome;
+    if (outcome === 'sign-out') {
+      await signOutFromLock();
+      return outcome;
+    }
+    // Build note 4: refresh with the server before showing anything. A cutoff, a removed two-step,
+    // a revoked token or a lapsed session fails here and signs out; nothing cached shows first.
+    unlocking.current = true;
+    let session: Session | null = null;
+    try {
+      const { data, error } = await client.auth.refreshSession();
+      session = !error && data.session?.user.id === record.userId ? data.session : null;
+    } catch {
+      session = null;
+    } finally {
+      unlocking.current = false;
+    }
+    if (session === null) {
+      await signOutFromLock();
+      return 'sign-out';
+    }
+    sessionRef.current = session;
+    await idle.unlocked();
+    verified.current = session.user.id;
+    holdTokenRefresh(false);
+    setGeneration((g) => g + 1);
+    setState(stateFor(session));
+    setFaceOn(true);
+    schedule();
+    return 'unlocked';
+  }, [client, idle, schedule, setState, signOutFromLock, setFaceOn]);
 
   return (
-    <AuthContext.Provider value={{ config, client, state, idle }}>
+    <AuthContext.Provider value={{ config, client, state, idle, unlock, signOutFromLock, faceOn, setFaceOn, covered, generation }}>
       <View style={{ flex: 1 }} onStartShouldSetResponderCapture={onTouch}>
         {children}
       </View>
