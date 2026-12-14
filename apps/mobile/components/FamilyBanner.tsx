@@ -2,7 +2,7 @@
 // alias with "Powered by Steward" under it, then the signed-in person's initials circle at the right
 // (DIP-UX4 D-4), with a hairline under the row. Row 2, below the hairline: one slim row with the menu
 // button at the left and the screen's title beside it (owner, Dec 13: "option 3, below, with a title";
-// DIP-UX4 D-1). The emblem is the OHh Steward logo until households have an emblem (DIP-UX3 D-4). A long
+// DIP-UX4 D-1). The emblem is the Steward icon in the person's colour pair (DIP-STEW-150 D-6) until households have an emblem (DIP-UX3 D-4). A long
 // name wraps rather than being cut off, since no text in the app is cut (S1.4 AC4).
 // The bottom of the hairline is measured in window coordinates for the Menu panel, which opens just
 // below it (DIP-UX4 D-2); it is measured again whenever row 1 changes height.
@@ -30,8 +30,6 @@ import { MenuButton, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, TITLE_ROW_TEX
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Image, Text as RNText, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-// The slot for the owner's logo; replacing this file is all it takes (ships by EAS Update).
-import STEWARD_LOGO from '../assets/steward-logo.png';
 import { estimatedFooterHeight, footerInset, showBackFooter } from '../lib/back-footer';
 import type { BannerContent } from '../lib/banner';
 import type { Me } from '../lib/me';
@@ -39,6 +37,8 @@ import { profileKey } from '../lib/profile-card';
 import { useMenuBounds } from '../lib/menu-bounds';
 import { TITLE_FADE_MS, titleChange } from '../lib/shell';
 import { BackFooter, useKeyboardUp } from './BackFooter';
+import { BRAND_IMAGES } from './brand-images';
+import { useColourPair } from './ColourPairProvider';
 import { InitialsAvatar } from './InitialsAvatar';
 import { ProfileCard } from './ProfileCard';
 
@@ -69,6 +69,7 @@ export function FamilyBanner({
   children: (topInset: number, bottomInset: number) => ReactNode;
 }) {
   const colors = useThemeColors();
+  const { pair } = useColourPair();
   const fonts = useFontFamilies();
   const { setLineY } = useMenuBounds();
   const rowRef = useRef<HostInstance>(null);
@@ -113,7 +114,7 @@ export function FamilyBanner({
         }}
       >
         <Image
-          source={STEWARD_LOGO}
+          source={BRAND_IMAGES[pair].emblem}
           resizeMode="contain"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
