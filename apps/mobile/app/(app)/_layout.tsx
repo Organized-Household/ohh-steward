@@ -16,6 +16,7 @@ import { goBack, titleListeners, type ShellRouter } from '../../lib/shell';
 // Only the navigator's area slides when a page opens or closes; the banner and row 2 stay mounted and
 // still, and row 2's title and Back fade to the new page's (B-1 a). The environment footer is drawn
 // once below everything by the root layout. The folder's brackets keep it out of every address.
+// DIP-S5.6 D-3: the menu button shows the unread count that My budget last read, on every page.
 export default function ShellLayout() {
   return (
     <ShellProvider>
@@ -30,7 +31,7 @@ function ShellFrame() {
   const colors = useThemeColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { data } = useShell();
+  const { data, badge } = useShell();
   const { shown, show } = useShellTitle();
   const back = shown?.back;
   const listeners = useCallback(({ route }: { route: { key: string } }) => titleListeners(route.key, show), [show]);
@@ -42,6 +43,7 @@ function ShellFrame() {
         title={shown?.title ?? ''}
         onMenu={() => router.push('/menu')}
         onBack={back === undefined ? undefined : () => goBack(router as unknown as ShellRouter, back)}
+        count={badge}
       >
         {(topInset) => (
           <ShellInsetContext.Provider value={topInset}>

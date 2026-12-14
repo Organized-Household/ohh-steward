@@ -74,6 +74,15 @@ describe('every signed-in page sits in the shell, drawn once above them (DIP-UX7
     expect(layout).toContain('<ShellProvider>');
   });
 
+  it("shows My budget's unread count on the shell's menu button, on every page (DIP-S5.6 D-3)", () => {
+    expect(layout).toMatch(/<FamilyBanner\b[^]*?\bcount=\{badge\}/);
+    expect(readFileSync(join(SHELL_DIR, 'home.tsx'), 'utf8')).toMatch(/setBadge\(badgeCount\(/);
+    expect(readFileSync(join(COMPONENTS_DIR, 'FamilyBanner.tsx'), 'utf8')).toMatch(/<MenuButton compact onPress=\{onMenu\} count=\{count\} \/>/);
+    const provider = readFileSync(join(COMPONENTS_DIR, 'ShellProvider.tsx'), 'utf8');
+    expect(provider).toMatch(/setBadge\(0\)/);
+    expect(provider).toMatch(/badge: signedIn \? badge : 0/);
+  });
+
   it('draws the banner nowhere else', () => {
     const elsewhere = [
       ...readdirSync(APP_DIR).filter((name) => name.endsWith('.tsx')).map((name) => join(APP_DIR, name)),

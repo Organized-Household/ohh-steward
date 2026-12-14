@@ -1,14 +1,18 @@
-import { resetPinUrl } from '@ohh/shared';
+import { peopleManageUrl, resetPinUrl, type PeopleManageAction } from '@ohh/shared';
 import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { ShellPage } from '../../components/ShellPage';
 import { InviteActions } from '../../components/InviteActions';
+import { PersonAdminActions } from '../../components/PersonAdminActions';
+import { RemovedPeopleCard } from '../../components/RemovedPeopleCard';
+import { VisibilityCard } from '../../components/VisibilityCard';
 import { loadHouseholdAlias, type HouseholdTableClient } from '../../lib/household';
 import type { RpcClient } from '../../lib/idle-settings';
 import { cancelInvite, INVITE_ADULT_SCREEN_PATH, INVITE_TEXT, invitedLine, loadInvites, placesUsed, type OpenInvite } from '../../lib/invites';
 import { loadMe, type PersonRole } from '../../lib/me';
+import { handOffOwner, loadRemoved, managePerson, PEOPLE_ADMIN_TEXT, type AdminResult, type RemovedPerson } from '../../lib/people-admin';
 import {
   ADD_CHILD_SCREEN_PATH,
   canAddChild,
@@ -24,18 +28,24 @@ import {
   type PersonRow,
 } from '../../lib/people';
 import { useAuth } from '../../lib/session';
+import { otherParentsName, visibilityCardMode, type VisibilityClient } from '../../lib/visibility';
 
 // People (S5.2; DIP-S5.2 B-3, B-6, R-3; S5.1 DIP-S5.1 B-1, B-8). Everyone active in the household
 // with their role, open invites (each holds a place), the plan's places, "Add a child" and "Invite an
 // adult" while a place is free, and Reset PIN on a child who signs in with a username and PIN.
-// Actions show for parents only; the database and the web routes check again.
+// Actions show for parents only; the database and the web routes check again. S5.3 (DIP-S5.3) adds the
+// "Privacy between parents" card: the owner changes it, any other parent sees it read-only. S5.5
+// (DIP-S5.5) adds Remove from household and Make account owner on each row, and the Removed list with
+// Restore and Delete for good; each asks first, and the database and the route decide who may.
 type Message = { ok: boolean; text: string } | null;
+type Retry = { action: PeopleManageAction; person: { id: string; displayName: string } } | null;
 
 export default function People() {
   const { config, client: supabase, state } = useAuth();
   const client = useMemo(() => (supabase ? (supabase as unknown as PeopleClient) : null), [supabase]);
   const router = useRouter();
   const [viewerRole, setViewerRole] = useState<PersonRole | null | 'loading'>('loading');
+  const [viewerIsOwner, setViewerIsOwner] = useState(false);
   const [list, setList] = useState<PeopleState | null>(null);
   const [resetting, setResetting] = useState<string | null>(null);
   const [pin, setPin] = useState('');
@@ -44,13 +54,21 @@ export default function People() {
   const [invites, setInvites] = useState<OpenInvite[]>([]);
   const [names, setNames] = useState({ inviter: '', household: '' });
   const [cancelling, setCancelling] = useState<string | null>(null);
+  const [removed, setRemoved] = useState<RemovedPerson[]>([]);
+  const [adminBusy, setAdminBusy] = useState(false);
+  const [retry, setRetry] = useState<Retry>(null);
 
   const load = useCallback(async () => {
     if (!client) return;
-    const [people, open] = await Promise.all([loadPeople(client), loadInvites(client as unknown as RpcClient)]);
+    const [people, open, gone] = await Promise.all([
+      loadPeople(client),
+      loadInvites(client as unknown as RpcClient),
+      loadRemoved(client as unknown as RpcClient),
+    ]);
     setList(people);
-    // Only parents get invites back; anyone else gets an empty list from the database.
+    // Only parents get invites and removed people back; anyone else gets empty lists from the database.
     setInvites(open ?? []);
+    setRemoved(gone ?? []);
   }, [client]);
 
   useEffect(() => {
@@ -59,6 +77,7 @@ export default function People() {
     void Promise.all([loadMe(supabase), loadHouseholdAlias(supabase as unknown as HouseholdTableClient)]).then(([result, alias]) => {
       if (!active) return;
       setViewerRole(result.status === 'ok' ? result.me.role : null);
+      setViewerIsOwner(result.status === 'ok' && result.me.isOwner);
       setNames({ inviter: result.status === 'ok' ? result.me.displayName : '', household: alias.status === 'ok' ? alias.alias : '' });
     });
     return () => {
@@ -125,11 +144,44 @@ export default function People() {
   }
 
   const placeFree = canAddChild(viewerRole, used, ok.maxPlaces);
+  const viewer = viewerRole === null ? null : { role: viewerRole, isOwner: viewerIsOwner };
+
+  function show(result: AdminResult, again: Retry) {
+    setMessage({ ok: result.ok, text: result.message });
+    setRetry(!result.ok && result.retry ? again : null);
+  }
+
+  // Remove, restore or delete through the route; a failed sign-in step can be tried again (DIP-S5.5 D-2).
+  async function manage(action: PeopleManageAction, person: { id: string; displayName: string }) {
+    if (adminBusy) return;
+    setAdminBusy(true);
+    setMessage(null);
+    setRetry(null);
+    const result = await managePerson(fetch, peopleManageUrl(appEnv), token, action, person);
+    setAdminBusy(false);
+    show(result, { action, person });
+    await load();
+  }
+
+  async function makeOwner(person: PersonRow) {
+    if (adminBusy) return;
+    setAdminBusy(true);
+    setMessage(null);
+    setRetry(null);
+    const result = await handOffOwner(rpc, person);
+    setAdminBusy(false);
+    show(result, null);
+    if (result.ok) setViewerIsOwner(false);
+    await load();
+  }
 
   return (
     <ShellPage title={PEOPLE_TEXT.title} back="/home">
       <Text tone="mid">{placesLine(used, ok.maxPlaces)}</Text>
       {message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null}
+      {retry ? (
+        <Button label={adminBusy ? PEOPLE_ADMIN_TEXT.working : PEOPLE_ADMIN_TEXT.tryAgain} onPress={() => void manage(retry.action, retry.person)} disabled={adminBusy} />
+      ) : null}
       <Card>
         {ok.people.map((person) => (
           <View key={person.id} style={{ gap: 6, paddingVertical: 6 }}>
@@ -160,9 +212,30 @@ export default function People() {
                 <Button label={PEOPLE_TEXT.resetPin} variant="secondary" onPress={() => startReset(person)} />
               )
             ) : null}
+            <PersonAdminActions
+              viewer={viewer}
+              person={person}
+              busy={adminBusy}
+              onRemove={(target) => manage('remove', target)}
+              onMakeOwner={makeOwner}
+            />
           </View>
         ))}
       </Card>
+      <RemovedPeopleCard
+        people={viewerRole === 'parent' ? removed : []}
+        busy={adminBusy}
+        onRestore={(target) => manage('restore', target)}
+        onDelete={(target) => manage('delete', target)}
+      />
+      <VisibilityCard
+        mode={visibilityCardMode(viewerRole === null ? null : { role: viewerRole, isOwner: viewerIsOwner })}
+        client={client as unknown as VisibilityClient}
+        householdId={ok.household.id}
+        parentVisibility={ok.household.parentVisibility}
+        otherParent={otherParentsName(ok.people)}
+        onSaved={(parentVisibility) => setList({ ...ok, household: { ...ok.household, parentVisibility } })}
+      />
       {viewerRole === 'parent' && invites.length > 0 ? (
         <>
           <Text variant="section" level={2}>

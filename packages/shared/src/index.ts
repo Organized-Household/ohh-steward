@@ -9,3 +9,4 @@ export * from './plans';
 export * from './store-links';
 export * from './people';
 export * from './invites';
+export * from './account';

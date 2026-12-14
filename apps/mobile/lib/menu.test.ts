@@ -69,6 +69,14 @@ describe('menuFor', () => {
     expect(row(otherAdult)).toBeUndefined();
   });
 
+  it('opens Household totals at /household for parents only (DIP-S6.6 D-3, AC3)', () => {
+    const row = (me: Me) => menuFor(me).flatMap((g) => g.rows).find((r) => r.label === 'Household totals');
+    expect(row(owner)?.href).toBe('/household');
+    expect(row(parent)?.href).toBe('/household');
+    expect(row(child)).toBeUndefined();
+    expect(row(otherAdult)).toBeUndefined();
+  });
+
   it('opens People and privacy at /people for parents only (DIP-S5.2 B-3)', () => {
     const row = (me: Me) => menuFor(me).flatMap((g) => g.rows).find((r) => r.label === 'People and privacy');
     expect(row(owner)?.href).toBe('/people');
@@ -100,7 +108,7 @@ describe('menuFor', () => {
       .map((f) => `/${f.replace(/\.tsx$/, '')}`);
     const all = MENU_GROUPS.flatMap((g) => g.rows);
     const ready = all.filter((r) => r.href !== null);
-    expect(ready.map((r) => r.label)).toEqual(['My budget', 'Accounts', 'Add spending', 'Transactions', 'Savings goals', 'People and privacy', 'Categories']);
+    expect(ready.map((r) => r.label)).toEqual(['My budget', 'Accounts', 'Household totals', 'Requests to approve', 'Add spending', 'Transactions', 'Ask to buy', 'Savings goals', 'People and privacy', 'Categories', 'Allowance and limits']);
     for (const row of ready) expect(routes).toContain(row.href);
     for (const row of all.filter((r) => r.href === null)) expect(row.href).toBeNull();
   });

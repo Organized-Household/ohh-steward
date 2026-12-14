@@ -20,6 +20,9 @@ import {
   inputSpec,
   menuButtonCompactSpec,
   menuButtonSpec,
+  menuCountLabel,
+  menuCountSpec,
+  menuCountText,
   passwordToggleLabel,
   screenSpec,
   screenStateText,
@@ -165,12 +168,13 @@ export function Input({
   );
 }
 
-export function MenuButton({ label = MENU_LABEL, onPress, compact = false }: MenuButtonProps) {
+export function MenuButton({ label = MENU_LABEL, onPress, compact = false, count }: MenuButtonProps) {
   const colors = useThemeColors();
+  const countText = menuCountText(count);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={menuCountLabel(label, count)}
       onPress={onPress}
       hitSlop={compact ? MENU_COMPACT_HIT_SLOP : undefined}
       style={{
@@ -181,6 +185,15 @@ export function MenuButton({ label = MENU_LABEL, onPress, compact = false }: Men
       }}
     >
       <Menu size={MENU_ICON_SIZE} strokeWidth={MENU_ICON_STROKE} color={colors[MENU_ICON_COLOR]} />
+      {countText === null ? null : (
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={{ ...nativeBox(menuCountSpec.box, colors), position: 'absolute', top: -2, right: -2, alignItems: 'center' }}
+        >
+          <RNText style={nativeText(menuCountSpec.text, colors)}>{countText}</RNText>
+        </View>
+      )}
     </Pressable>
   );
 }

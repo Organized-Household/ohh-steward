@@ -36,6 +36,7 @@ export function FamilyBanner({
   title,
   onMenu,
   onBack,
+  count,
   children,
 }: {
   content: BannerContent;
@@ -44,6 +45,8 @@ export function FamilyBanner({
   onMenu: () => void;
   /** Shows the Back arrow after the menu button (every page but My budget). */
   onBack?: () => void;
+  /** The badge count on the menu button (DIP-S5.6 D-3). */
+  count?: number;
   /** The page, given row 2's height as the space to leave above its content. */
   children: (topInset: number) => ReactNode;
 }) {
@@ -124,7 +127,7 @@ export function FamilyBanner({
             pointerEvents="none"
             style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.bg, opacity: TITLE_ROW_FILL_OPACITY }}
           />
-          <MenuButton compact onPress={onMenu} />
+          <MenuButton compact onPress={onMenu} count={count} />
           <Animated.View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, opacity: row.opacity }}>
             {row.hasBack ? (
               <Pressable

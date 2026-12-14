@@ -15,6 +15,9 @@ import {
   headerSpec,
   inputSpec,
   menuButtonSpec,
+  menuCountLabel,
+  menuCountSpec,
+  menuCountText,
   screenSpec,
   screenStateText,
   textSpec,
@@ -121,11 +124,12 @@ export function Input({
 }
 
 // `compact` is for the phone's title row (DIP-UX6); the web has no such row, so it draws the usual button.
-export function MenuButton({ label = MENU_LABEL, onPress }: MenuButtonProps) {
+export function MenuButton({ label = MENU_LABEL, onPress, count }: MenuButtonProps) {
+  const countText = menuCountText(count);
   return (
     <button
       type="button"
-      aria-label={label}
+      aria-label={menuCountLabel(label, count)}
       onClick={onPress}
       style={{
         ...webBox(menuButtonSpec),
@@ -136,9 +140,18 @@ export function MenuButton({ label = MENU_LABEL, onPress }: MenuButtonProps) {
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
+        position: 'relative',
       }}
     >
       <Menu aria-hidden="true" size={MENU_ICON_SIZE} strokeWidth={MENU_ICON_STROKE} color={cssColors[MENU_ICON_COLOR]} />
+      {countText === null ? null : (
+        <span
+          aria-hidden="true"
+          style={{ ...webBox(menuCountSpec.box), ...webText(menuCountSpec.text), position: 'absolute', top: -2, right: -2, textAlign: 'center' }}
+        >
+          {countText}
+        </span>
+      )}
     </button>
   );
 }

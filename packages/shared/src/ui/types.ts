@@ -52,6 +52,8 @@ export interface MenuButtonProps {
   onPress?: () => void;
   /** The slim title row's form: as tall as the row, with hitSlop keeping a 44 touch area (DIP-UX6 D-2). */
   compact?: boolean;
+  /** Unread notices (and, from S7.5, pending requests): a small count on the corner when above 0 (DIP-S5.6 D-3). */
+  count?: number;
 }
 
 export interface BadgeProps {

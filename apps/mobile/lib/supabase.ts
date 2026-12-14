@@ -47,3 +47,9 @@ export function resetClientFor(config: EnvConfig): SupabaseClient {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, flowType: 'implicit' },
   });
 }
+
+// Where the phone keeps the last colour pair it showed (DIP-S1.6 B-2 (a)): one of five names,
+// nothing private, kept with the same store so no new native module is needed.
+export function colourStorage() {
+  return createSecureStorage(SecureStore, SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY);
+}

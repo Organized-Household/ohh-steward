@@ -2,10 +2,11 @@
 // budget, picked with the chip under the title row from every budget the person may see (the pick
 // is kept in memory only). With no period: first setup's three steps for someone who may edit, or a
 // plain line for someone who may not. With a period: the dark block with left to spend for the
-// month, the month picker, the request card's place (S7.5), the Categories card with each
+// month, the month picker, the Categories card with each
 // category's spending against its plan, and Edit plan where allowed. The database is the real gate:
 // ensure_period makes new months, set_up_budget and save_plan refuse what the rules don't allow,
-// and period_spending returns only what the person may read.
+// and period_spending returns only what the person may read. The request card (S7.5) sits above this
+// body, on Home itself, under the notice cards.
 import type { ColorToken } from '@ohh/shared';
 import { Banner, Button, Card, HeaderBlock, Text, useThemeColors } from '@ohh/shared/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -48,7 +49,6 @@ import {
 } from '../lib/periods';
 import { AddAccountForm } from './AddAccountForm';
 import { PlanFields } from './PlanFields';
-import { RequestCard } from './RequestCard';
 
 type Message = { ok: boolean; text: string } | null;
 
@@ -318,7 +318,6 @@ export function BudgetHome({ supabase, onShown }: { supabase: SupabaseClient; on
         </View>
       ) : null}
       {banner}
-      <RequestCard />
       {editing ? (
         <View style={{ gap: 12 }}>
           <Text variant="section" level={2}>

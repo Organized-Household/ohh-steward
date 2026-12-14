@@ -10,8 +10,10 @@ import {
   CATEGORY_TEXT,
   deleteCategory,
   loadCategories,
+  loadDeletedCategories,
   loadHouseholdId,
   renameCategory,
+  restoreCategory,
   showSuggestion,
   STARTER_CATEGORIES,
   type Category,
@@ -24,6 +26,7 @@ import { useAuth } from '../../lib/session';
 // Parents add, rename and delete (delete only hides the category; past spending keeps its label).
 // With no live categories a parent first sees the suggested starter list (B-1 a). Anyone else who
 // opens this address sees the list read-only; the database refuses their changes anyway (D-2).
+// S5.5 (DIP-S5.5 B-1 a): parents also see "Deleted categories" with Restore, inside the same page.
 type Message = { ok: boolean; text: string } | null;
 type RowMode = { id: string; kind: 'rename' | 'delete' } | null;
 
@@ -41,11 +44,13 @@ export default function Categories() {
   const [renameText, setRenameText] = useState('');
   const [message, setMessage] = useState<Message>(null);
   const [busy, setBusy] = useState(false);
+  const [deleted, setDeleted] = useState<Category[]>([]);
 
   const reload = useCallback(async () => {
     if (!client) return;
-    const result = await loadCategories(client);
+    const [result, gone] = await Promise.all([loadCategories(client), loadDeletedCategories(client)]);
     setList(result ?? 'error');
+    setDeleted(gone ?? []);
   }, [client]);
 
   useEffect(() => {
@@ -59,6 +64,9 @@ export default function Categories() {
     });
     void loadCategories(client).then((result) => {
       if (active) setList(result ?? 'error');
+    });
+    void loadDeletedCategories(client).then((gone) => {
+      if (active) setDeleted(gone ?? []);
     });
     return () => {
       active = false;
@@ -120,6 +128,31 @@ export default function Categories() {
     );
   }
 
+  function restore(category: Category) {
+    if (!client) return;
+    void run(() => restoreCategory(client, category, live));
+  }
+
+  // Only parents may restore, so only parents see the list (the database refuses anyone else).
+  const deletedCard =
+    isParent && deleted.length > 0 ? (
+      <>
+        <Text variant="section" level={2}>
+          {CATEGORY_TEXT.deletedTitle}
+        </Text>
+        <Card>
+          {deleted.map((category) => (
+            <View key={category.id} style={{ ...ROW, justifyContent: 'space-between' }}>
+              <View style={{ flexShrink: 1 }}>
+                <Text tone="mid">{category.name}</Text>
+              </View>
+              <Button label={CATEGORY_TEXT.restore} variant="secondary" disabled={busy} onPress={() => restore(category)} />
+            </View>
+          ))}
+        </Card>
+      </>
+    ) : null;
+
   const banner = message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null;
 
   if (list === 'error') {
@@ -166,6 +199,7 @@ export default function Categories() {
             setMessage(null);
           }}
         />
+        {deletedCard}
       </ShellPage>
     );
   }
@@ -259,6 +293,7 @@ export default function Categories() {
           })}
         </Card>
       ) : null}
+      {deletedCard}
     </ShellPage>
   );
 }

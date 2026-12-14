@@ -182,8 +182,8 @@ language plpgsql as $$
 declare
   v_id uuid := gen_random_uuid();
 begin
-  insert into public.allowance_entries (id, household_id, budget_id, schedule_id, due_date)
-    select v_id, s.household_id, s.budget_id, s.id, p_due
+  insert into public.allowance_entries (id, household_id, budget_id, schedule_id, due_date, amount)
+    select v_id, s.household_id, s.budget_id, s.id, p_due, s.amount
     from public.allowance_schedules s where s.id = pg_temp.id('sched');
   return v_id;
 end $$;
@@ -419,14 +419,15 @@ select pg_temp.sign_out();
 -- ---------------------------------------------------------------------------
 -- AC4 / TC-2.3-4: visibility notices
 -- ---------------------------------------------------------------------------
+-- Every notice but S7.3's over_daily_limit ones, which the over-limit expenses above now also leave.
 create function pg_temp.notices(p_household uuid) returns bigint
-language sql as $$ select count(*) from public.notices where household_id = p_household $$;
+language sql as $$ select count(*) from public.notices where household_id = p_household and kind <> 'over_daily_limit' $$;
 
 select pg_temp.sign_in_as(pg_temp.id('owner'));
 update public.households set parent_visibility = false where id = pg_temp.id('h1');
 select is(pg_temp.notices(pg_temp.id('h1')), 2::bigint, 'turning visibility off leaves one notice for each other active parent');
 select ok((select array_agg(recipient_person_id order by recipient_person_id) from public.notices
-           where household_id = pg_temp.id('h1'))
+           where household_id = pg_temp.id('h1') and kind <> 'over_daily_limit')
           = (select array_agg(id order by id) from t_ids where name in ('p2', 'p3')),
           'the notices are for the two other parents, not the owner, the removed parent or a child');
 select ok((select bool_and(kind = 'visibility_changed'
@@ -434,7 +435,7 @@ select ok((select bool_and(kind = 'visibility_changed'
                            and payload -> 'old' = 'true'::jsonb
                            and payload -> 'new' = 'false'::jsonb
                            and created_at is not null)
-           from public.notices where household_id = pg_temp.id('h1')),
+           from public.notices where household_id = pg_temp.id('h1') and kind <> 'over_daily_limit'),
           'each notice holds who, when, the old and the new value');
 update public.households set parent_visibility = false where id = pg_temp.id('h1');
 select is(pg_temp.notices(pg_temp.id('h1')), 2::bigint, 'saving the same value leaves no notice');
