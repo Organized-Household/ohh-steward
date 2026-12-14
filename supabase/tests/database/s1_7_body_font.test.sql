@@ -201,8 +201,8 @@ select ok(not has_function_privilege('anon', 'public.my_person()', 'EXECUTE')
           and has_function_privilege('authenticated', 'public.my_person()', 'EXECUTE'),
   'my_person keeps its grants: signed-in callers only');
 select is(pg_get_function_result('public.my_person()'::regprocedure),
-  'TABLE(display_name text, role person_role, is_owner boolean, person_id uuid, is_minor boolean, body_font text)',
-  'my_person keeps its earlier columns and adds body_font last');
+  'TABLE(display_name text, role person_role, is_owner boolean, person_id uuid, is_minor boolean, body_font text, color_pair text)',
+  'my_person keeps its earlier columns and body_font, with color_pair after it (STEW-144)');
 
 -- S3.7: a temporary password stands, so the session counts for nothing ---------------------
 insert into private.temporary_passwords (person_id, set_by) values (pg_temp.id('Casey'), pg_temp.id('Avery'));

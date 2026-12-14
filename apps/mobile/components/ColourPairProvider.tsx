@@ -1,9 +1,9 @@
-// The one place the phone holds the family's colour pair (S1.6; DIP-S1.6 D-4, D-5). It sits
-// inside AuthProvider and around the footer and every navigator, so the banner, menu, footer and
-// pages all repaint together. It opens in the pair this phone showed last (Evergreen the first
-// time), then follows the household row when signed in and whenever the app comes back to the
-// front. A parent's choice repaints at once, is kept on the phone and saved; a failed save goes
-// back to the pair before.
+// The one place the phone holds the person's colour pair (S1.6; DIP-S1.6 D-4, D-5; DIP-STEW-144
+// D-4). It sits inside AuthProvider and around the footer and every navigator, so the banner, menu,
+// footer and pages all repaint together. It opens in the pair this phone showed last (Evergreen the
+// first time), then follows my_person() when signed in and whenever the app comes back to the
+// front. A choice repaints at once, is kept on the phone and saved; a failed save goes back to the
+// pair before.
 import { DEFAULT_COLOR_PAIR, type ColorPairName } from '@ohh/shared';
 import { ThemeProvider } from '@ohh/shared/ui';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -12,9 +12,9 @@ import {
   COLOUR_MESSAGES,
   createPairChooser,
   keepLastPair,
-  loadHouseholdPair,
+  loadMyPair,
   readLastPair,
-  saveHouseholdPair,
+  saveMyPair,
   type SavePairResult,
 } from '../lib/colour-pair';
 import { useAuth } from '../lib/session';
@@ -39,7 +39,7 @@ export function ColourPairProvider({ children }: { children: ReactNode }) {
     createPairChooser({
       apply: setPair,
       keep: (next) => void keepLastPair(storage, next),
-      save: async (next) => (client ? saveHouseholdPair(client, next) : { ok: false, message: COLOUR_MESSAGES.failed }),
+      save: async (next) => (client ? saveMyPair(client, next) : { ok: false, message: COLOUR_MESSAGES.failed }),
     }),
   );
 
@@ -58,12 +58,12 @@ export function ColourPairProvider({ children }: { children: ReactNode }) {
     };
   }, [storage, chooser]);
 
-  // The household's pair when signed in, and again each time the app comes back to the front.
+  // The person's own pair when signed in, and again each time the app comes back to the front.
   useEffect(() => {
     if (!client || state.status !== 'signed-in') return;
     let active = true;
     const read = async () => {
-      const loaded = await loadHouseholdPair(client);
+      const loaded = await loadMyPair(client);
       if (!active || !loaded || !chooser.loaded(loaded)) return;
       setPair(loaded);
       void keepLastPair(storage, loaded);

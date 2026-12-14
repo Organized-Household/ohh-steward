@@ -1,11 +1,11 @@
-// The family's colour pair (S1.6; DIP-S1.6). One pair per household, changed by parents and
-// seen by everyone (B-1 (a)). The phone keeps the last pair it showed, so the app opens in the
-// family's colours before the household row loads (B-2 (a)). Every value read from the database
-// or the phone is checked against the five S1.4 names; anything else is ignored, so an unknown
-// value never reaches the theme and the app falls back to what it shows, Evergreen at first.
+// The person's own colour pair (S1.6; STEW-144, DIP-STEW-144). Each person picks their own; it
+// follows them to every phone through my_person(), which gives the household's pair until they
+// pick (D-3). The phone keeps the last pair it showed, so the app opens in it before my_person
+// answers (DIP-S1.6 B-2 (a)). Every value read from the database or the phone is checked against
+// the five S1.4 names; anything else is ignored, so an unknown value never reaches the theme and
+// the app falls back to what it shows, Evergreen at first.
 import { COLOR_PAIR_NAMES, DEFAULT_COLOR_PAIR, type ColorPairName } from '@ohh/shared';
 import type { RpcClient } from './idle-settings';
-import type { MeResult } from './me';
 import type { AuthStorage } from './secure-storage';
 
 /** Where the phone keeps the last pair it showed (expo-secure-store keys: letters, digits, ".", "_", "-"). */
@@ -18,11 +18,10 @@ export const COLOUR_TEXT = {
   previewAmount: '$642',
   previewNote: 'of $2,400 this month · 11 days to go',
   previewInitial: 'D',
-  parentsOnly: "Parents choose the family's colours.",
+  hint: 'Your own choice. It changes the colours on every phone you sign in on.',
 } as const;
 
 export const COLOUR_MESSAGES = {
-  notAllowed: "Only parents can change the family's colours.",
   failed: "Couldn't save the colours. Check your connection and try again.",
 } as const;
 
@@ -39,21 +38,10 @@ export function isColourPair(value: unknown): value is ColorPairName {
   return typeof value === 'string' && (COLOR_PAIR_NAMES as readonly string[]).includes(value);
 }
 
-/** Only parents (the owner included) change it; the database is the real gate (DIP-S1.6 D-3). */
-export function canChangePair(me: MeResult | null): boolean {
-  return me?.status === 'ok' && me.me.role === 'parent';
-}
-
-export interface HouseholdPairClient {
-  from(table: 'households'): {
-    select(columns: 'color_pair'): PromiseLike<{ data: unknown; error: unknown }>;
-  };
-}
-
-/** The household's pair: one row with a known name, or null for any other answer. */
-export async function loadHouseholdPair(client: HouseholdPairClient): Promise<ColorPairName | null> {
+/** The caller's own pair from my_person(): one row with a known name, or null for any other answer. */
+export async function loadMyPair(client: RpcClient): Promise<ColorPairName | null> {
   try {
-    const { data, error } = await client.from('households').select('color_pair');
+    const { data, error } = await client.rpc('my_person');
     if (error || !Array.isArray(data) || data.length !== 1) return null;
     const row: unknown = data[0];
     if (typeof row !== 'object' || row === null) return null;
@@ -86,11 +74,12 @@ export async function keepLastPair(storage: Pick<AuthStorage, 'setItem'>, pair: 
 
 export type SavePairResult = { ok: true; pair: ColorPairName } | { ok: false; message: string };
 
-export async function saveHouseholdPair(client: RpcClient, pair: ColorPairName): Promise<SavePairResult> {
+/** Saves the caller's own pair (DIP-STEW-144 D-2); any signed-in person may. */
+export async function saveMyPair(client: RpcClient, pair: ColorPairName): Promise<SavePairResult> {
   if (!isColourPair(pair)) return { ok: false, message: COLOUR_MESSAGES.failed };
   try {
-    const { data, error } = await client.rpc('set_household_color_pair', { p_pair: pair });
-    if (error) return { ok: false, message: error.code === '42501' ? COLOUR_MESSAGES.notAllowed : COLOUR_MESSAGES.failed };
+    const { data, error } = await client.rpc('set_my_color_pair', { p_pair: pair });
+    if (error) return { ok: false, message: COLOUR_MESSAGES.failed };
     return isColourPair(data) ? { ok: true, pair: data } : { ok: false, message: COLOUR_MESSAGES.failed };
   } catch {
     return { ok: false, message: COLOUR_MESSAGES.failed };
@@ -107,7 +96,7 @@ export interface PairChooserDeps {
 
 export interface PairChooser {
   /**
-   * The household row loaded with this pair: it becomes the pair a failed choice goes back to.
+   * my_person answered with this pair: it becomes the pair a failed choice goes back to.
    * Returns false while a choice is being saved, so a load never repaints over a newer tap.
    */
   loaded(pair: ColorPairName): boolean;
@@ -137,7 +126,7 @@ export function createPairChooser(deps: PairChooserDeps, start: ColorPairName = 
       } finally {
         saving--;
       }
-      // A saved older tap still tells us what the household has, without repainting.
+      // A saved older tap still tells us what is stored, without repainting.
       if (result.ok) confirmed = result.pair;
       if (ticket !== latest) return null;
       if (result.ok) {

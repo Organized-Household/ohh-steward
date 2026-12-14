@@ -1,9 +1,7 @@
 // The Colours section of Settings (S1.6 AC1, AC2, AC4; DIP-S1.6 D-6; pattern: the mockup's
 // Preferences page). A preview card in the current pair, then the five pairs as a radio group.
-// Parents choose; the whole app repaints under their finger, which is the live preview. Everyone
-// else sees the same rows, disabled, with a line saying parents choose. The database refuses them
-// anyway (D-3). Disabled rows keep full colour, so their text keeps its contrast. The preview's
-// figures are sample text, never the family's money.
+// Everyone picks their own (DIP-STEW-144 D-5); the whole app repaints under their finger, which is
+// the live preview. The preview's figures are sample text, never the family's money.
 import { COLOR_PAIR_NAMES, colorPairs, type ColorPairName } from '@ohh/shared';
 import { Banner, HeaderBlock, Text, useThemeColors } from '@ohh/shared/ui';
 import { useState } from 'react';
@@ -11,13 +9,13 @@ import { Pressable, View } from 'react-native';
 import { COLOUR_PAIR_WORDS, COLOUR_TEXT } from '../lib/colour-pair';
 import { useColourPair } from './ColourPairProvider';
 
-export function ColourSection({ canChange }: { canChange: boolean }) {
+export function ColourSection() {
   const colors = useThemeColors();
   const { pair, choose } = useColourPair();
   const [error, setError] = useState<string | null>(null);
 
   async function pick(next: ColorPairName) {
-    if (!canChange || next === pair) return;
+    if (next === pair) return;
     setError(null);
     const result = await choose(next);
     if (result && !result.ok) setError(result.message);
@@ -28,6 +26,7 @@ export function ColourSection({ canChange }: { canChange: boolean }) {
       <Text variant="section" level={2}>
         {COLOUR_TEXT.title}
       </Text>
+      <Text variant="small">{COLOUR_TEXT.hint}</Text>
       <Text variant="small">{COLOUR_TEXT.previewLabel}</Text>
       <HeaderBlock>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -61,8 +60,7 @@ export function ColourSection({ canChange }: { canChange: boolean }) {
               key={name}
               accessibilityRole="radio"
               accessibilityLabel={`${words.name}, ${words.description}`}
-              accessibilityState={{ checked: selected, disabled: !canChange }}
-              disabled={!canChange}
+              accessibilityState={{ checked: selected }}
               onPress={() => void pick(name)}
               style={{
                 flexDirection: 'row',
@@ -109,7 +107,6 @@ export function ColourSection({ canChange }: { canChange: boolean }) {
           );
         })}
       </View>
-      {canChange ? null : <Text variant="small">{COLOUR_TEXT.parentsOnly}</Text>}
       {error ? <Banner tone="error" title={error} /> : null}
     </View>
   );
