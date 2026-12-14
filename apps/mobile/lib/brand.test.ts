@@ -1,4 +1,5 @@
 import { readFileSync, existsSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { COLOR_PAIR_NAMES, type ColorPairName } from '@ohh/shared';
 import { BRAND_BACKGROUND, OHH_LOGO_ASPECT, SIGN_IN_LOGO_LABEL, SIGN_IN_LOGO_WIDTH, brandImageFile, signInLogoSize } from './brand';
@@ -17,6 +18,48 @@ const pngSize = (path: string) => {
   const b = readFileSync(new URL(path, root));
   expect(b.subarray(1, 4).toString('latin1')).toBe('PNG');
   return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+};
+
+
+/**
+ * The box around a PNG's visible pixels (alpha > 0), for 8-bit RGBA, non-interlaced files. No
+ * dependency: the image is inflated and unfiltered here (PNG spec filters 0 to 4).
+ */
+const visibleBox = (path: string) => {
+  const b = readFileSync(new URL(path, root));
+  const width = b.readUInt32BE(16);
+  const height = b.readUInt32BE(20);
+  expect([b[24], b[25], b[28]]).toEqual([8, 6, 0]); // bit depth 8, RGBA, not interlaced
+  const parts: Buffer[] = [];
+  for (let at = 8; at < b.length; ) {
+    const length = b.readUInt32BE(at);
+    if (b.toString('latin1', at + 4, at + 8) === 'IDAT') parts.push(b.subarray(at + 8, at + 8 + length));
+    at += length + 12;
+  }
+  const raw = inflateSync(Buffer.concat(parts));
+  const stride = width * 4;
+  const pixels = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)] ?? 0;
+    for (let x = 0; x < stride; x++) {
+      const v = raw[y * (stride + 1) + 1 + x] ?? 0;
+      const left = x >= 4 ? (pixels[y * stride + x - 4] ?? 0) : 0;
+      const up = y > 0 ? (pixels[(y - 1) * stride + x] ?? 0) : 0;
+      const upLeft = x >= 4 && y > 0 ? (pixels[(y - 1) * stride + x - 4] ?? 0) : 0;
+      const paeth = () => {
+        const p = left + up - upLeft;
+        const [pa, pb, pc] = [Math.abs(p - left), Math.abs(p - up), Math.abs(p - upLeft)];
+        return pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+      };
+      const add = [0, left, up, (left + up) >> 1, paeth()][filter] ?? 0;
+      pixels[y * stride + x] = (v + add) & 0xff;
+    }
+  }
+  let [x0, y0, x1, y1] = [width, height, -1, -1];
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      if ((pixels[y * stride + x * 4 + 3] ?? 0) > 0) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+  return { width, height, boxWidth: x1 - x0 + 1, boxHeight: y1 - y0 + 1 };
 };
 
 describe('app icon and splash (D-1, D-2)', () => {
@@ -103,5 +146,32 @@ describe('logos in each colour pair (D-6)', () => {
   it('keeps the app icon and splash Evergreen', () => {
     expect(BRAND_BACKGROUND).toBe('#173F33');
     expect(appJson.expo.android.adaptiveIcon?.backgroundColor).toBe(BRAND_BACKGROUND);
+  });
+});
+
+describe('Home emblem is the whole square icon (fix: emblem cut off, Dec 14)', () => {
+  // Joseph, Dec 14: the Home banner showed only a thin top strip of the icon. The emblem files held
+  // only the top quarter of the icon. Each must show the whole icon, filling its square.
+  it.each(COLOR_PAIR_NAMES)('%s emblem shows the whole icon, as tall as it is wide', (pair) => {
+    const box = visibleBox(`assets/${brandImageFile(pair, 'emblem')}`);
+    expect(box.width).toBe(box.height);
+    expect(box.boxWidth / box.width).toBeGreaterThan(0.9);
+    expect(box.boxHeight / box.height).toBeGreaterThan(0.9);
+    expect(Math.abs(box.boxWidth - box.boxHeight)).toBeLessThanOrEqual(2);
+  });
+
+  it.each(COLOR_PAIR_NAMES)('%s Sign in logo shows its whole artwork', (pair) => {
+    const box = visibleBox(`assets/${brandImageFile(pair, 'logo')}`);
+    expect(box.boxWidth / box.width).toBeGreaterThan(0.8);
+    expect(box.boxHeight / box.height).toBeGreaterThan(0.8);
+  });
+
+  it('the banner draws the emblem in a square box that fits the whole image', () => {
+    const banner = readFileSync(new URL('components/FamilyBanner.tsx', root), 'utf8');
+    const image = banner.slice(banner.indexOf('source={BRAND_IMAGES[pair].emblem}'));
+    const style = image.slice(0, image.indexOf('/>'));
+    expect(style).toContain('resizeMode="contain"');
+    const size = style.match(/width: (\d+), height: (\d+)/);
+    expect(size?.[1]).toBe(size?.[2]);
   });
 });

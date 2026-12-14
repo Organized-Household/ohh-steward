@@ -1,5 +1,5 @@
 // What the Home banner shows (DIP-UX1 D-4, DIP-UX3 D-4). The emblem is the Steward icon
-// (assets/steward-logo.png, Evergreen, DIP-STEW-150 D-3) until households have an emblem of their own; the title is the family's
+// (assets/brand/<pair>-emblem.png, the person's colour pair, DIP-STEW-150 D-6) until households have an emblem of their own; the title is the family's
 // alias; with no alias the banner names the app.
 import { APP_NAME } from './app-name';
 import type { AliasResult } from './household';
