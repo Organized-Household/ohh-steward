@@ -219,6 +219,7 @@ select is(
   ('import_review', 'id'),
   ('import_review', 'looks_like_copy'),
   ('import_review', 'occurred_on'),
+  ('leftover_moves', 'period_id'),
   ('notices', 'created_at'),
   ('notices', 'id'),
   ('notices', 'kind'),

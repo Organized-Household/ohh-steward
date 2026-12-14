@@ -82,3 +82,9 @@ export function notifyStorage() {
 export function faceStorage() {
   return createSecureStorage(SecureStore, SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY);
 }
+
+// Where the phone keeps Not now on the leftover card, per month (DIP-STEW-120 D-7): the same
+// Keychain / Keystore rules as the session, never loosened.
+export function leftoverStorage() {
+  return createSecureStorage(SecureStore, SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY);
+}

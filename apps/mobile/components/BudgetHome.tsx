@@ -55,6 +55,7 @@ import {
 import { AddAccountForm } from './AddAccountForm';
 import { PlanFields } from './PlanFields';
 import { CheckedEmpty } from './CheckedEmpty';
+import { LeftoverCard } from './LeftoverCard';
 import { LoadProblem } from './LoadProblem';
 
 type Message = { ok: boolean; text: string } | null;
@@ -383,6 +384,16 @@ export function BudgetHome({
         </View>
       ) : null}
       {banner}
+      {/* DIP-STEW-120 D-2: last month's leftover, offered to someone who can edit this budget. */}
+      {budget.canEdit && !editing ? (
+        <LeftoverCard
+          supabase={supabase}
+          budget={budget}
+          periods={periods}
+          categories={home.categories}
+          timeZone={home.timeZone}
+        />
+      ) : null}
       {editing ? (
         <View style={{ gap: 12 }}>
           <Text variant="section" level={2}>

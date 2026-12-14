@@ -335,6 +335,32 @@ isOneToOne: false
       referencedColumns: ["budget_id","id"]
     }
                   ]
+                },"leftover_moves": {
+                  Row: {
+                    "amount": number,"budget_id": string,"created_at": string,"household_id": string,"id": string,"moved_by": string | null,"period_id": string,"transfer_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"budget_id": string,"created_at"?: string,"household_id": string,"id"?: string,"moved_by"?: string | null,"period_id": string,"transfer_id": string
+                  }
+                  Update: {
+                    "amount"?: number,"budget_id"?: string,"created_at"?: string,"household_id"?: string,"id"?: string,"moved_by"?: string | null,"period_id"?: string,"transfer_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "leftover_moves_budget"
+      columns: ["household_id","budget_id"]
+isOneToOne: false
+      referencedRelation: "budgets"
+      referencedColumns: ["household_id","id"]
+    },{
+      foreignKeyName: "leftover_moves_period"
+      columns: ["household_id","period_id"]
+isOneToOne: false
+      referencedRelation: "periods"
+      referencedColumns: ["household_id","id"]
+    }
+                  ]
                 },"notices": {
                   Row: {
                     "created_at": string,"household_id": string,"id": string,"kind": Database["public"]['Enums']["notice_kind"],"payload": NonNullable<Json>,"read_at": string | null,"recipient_person_id": string
@@ -702,6 +728,9 @@ isOneToOne: false
                            },
 "move_goal_money":
 { Args: { "p_account_id": string,"p_amount": number,"p_direction": string,"p_goal_id": string }; Returns: string
+                           },
+"move_leftover":
+{ Args: { "p_amount": number,"p_period_id": string,"p_to_id": string }; Returns: string
                            },
 "my_budgets":
 { Args: Record<PropertyKey, never>; Returns: {
