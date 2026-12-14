@@ -1,4 +1,5 @@
 import {
+  AGE_ATTESTATION,
   AUTH_MESSAGES,
   isBillingPeriod,
   isPlanId,
@@ -8,7 +9,7 @@ import {
   type PlanId,
 } from '@ohh/shared';
 
-// The sign-up form's rules (DIP-S4.2 D-3, R-5), used by the page and again by the server.
+// The sign-up form's rules (DIP-S4.2 D-3, R-5; DIP-S4.6 D-2), used by the page and again by the server.
 
 export const MAX_NAME = 60;
 export const DEFAULT_TIME_ZONE = 'America/Toronto';
@@ -22,12 +23,27 @@ export const REGISTER_MESSAGES = {
   passwordWeak: AUTH_MESSAGES.passwordWeak,
   plan: 'Choose a plan.',
   period: 'Choose monthly or yearly.',
+  ageConfirmed: "Tick the box to confirm you're 18 or older.",
+  ageHint: 'Tick the box above to continue.',
   tooManyTries: AUTH_MESSAGES.tooManyTries,
   failed: "We couldn't create your household. Check your connection and try again.",
   notConfigured: "Sign-up isn't open on this site yet.",
 } as const;
 
-export type RegisterField = 'firstName' | 'lastName' | 'email' | 'password' | 'plan' | 'period';
+export type RegisterField = 'firstName' | 'lastName' | 'email' | 'password' | 'plan' | 'period' | 'ageConfirmed';
+
+const REGISTER_FIELDS: readonly RegisterField[] = [
+  'firstName',
+  'lastName',
+  'email',
+  'password',
+  'plan',
+  'period',
+  'ageConfirmed',
+];
+
+/** The 18+ statement shown beside the checkbox (DIP-S4.6 B-1). */
+export const AGE_STATEMENT = AGE_ATTESTATION.wording;
 
 export interface RegisterInput {
   firstName: string;
@@ -37,6 +53,8 @@ export interface RegisterInput {
   plan: PlanId;
   period: BillingPeriod;
   timeZone: string;
+  /** The owner ticked the 18+ box. Only the JSON value true counts (DIP-S4.6 D-2). */
+  ageConfirmed: true;
 }
 
 export type RegisterCheck =
@@ -86,13 +104,32 @@ export function checkRegisterForm(raw: unknown): RegisterCheck {
   if (plan === null) errors.plan = REGISTER_MESSAGES.plan;
   const period = isBillingPeriod(body.period) ? body.period : null;
   if (period === null) errors.period = REGISTER_MESSAGES.period;
+  const ageConfirmed = body.ageConfirmed === true;
+  if (!ageConfirmed) errors.ageConfirmed = REGISTER_MESSAGES.ageConfirmed;
 
-  if (firstName === null || lastName === null || email === null || plan === null || period === null || errors.password) {
+  if (
+    firstName === null ||
+    lastName === null ||
+    email === null ||
+    plan === null ||
+    period === null ||
+    errors.password ||
+    !ageConfirmed
+  ) {
     return { ok: false, errors };
   }
   return {
     ok: true,
-    value: { firstName, lastName, email, password, plan, period, timeZone: cleanTimeZone(body.timeZone) },
+    value: {
+      firstName,
+      lastName,
+      email,
+      password,
+      plan,
+      period,
+      timeZone: cleanTimeZone(body.timeZone),
+      ageConfirmed: true,
+    },
   };
 }
 
@@ -124,7 +161,7 @@ export async function sendRegistration(input: RegisterInput, fetchImpl: FetchLik
   }
   if (response.status === 400 && typeof body.fields === 'object' && body.fields !== null) {
     const errors: Partial<Record<RegisterField, string>> = {};
-    for (const field of ['firstName', 'lastName', 'email', 'password', 'plan', 'period'] as const) {
+    for (const field of REGISTER_FIELDS) {
       const message = (body.fields as Record<string, unknown>)[field];
       // Only the page's own messages are shown, never text from elsewhere.
       if (typeof message === 'string' && (Object.values(REGISTER_MESSAGES) as string[]).includes(message)) {

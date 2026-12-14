@@ -17,6 +17,8 @@ import { Input } from '@ohh/shared/ui';
 import { StoreButton } from '../home-content';
 import homeStyles from '../home.module.css';
 import {
+  AGE_STATEMENT,
+  REGISTER_MESSAGES,
   browserTimeZone,
   checkRegisterForm,
   sendRegistration,
@@ -26,6 +28,7 @@ import styles from './register.module.css';
 
 // S4.2 sign-up page (DIP-S4.2 D-1, D-2, B-5, R-1), from the WebRegister mockup with the owner's plans
 // (OC-2, OC-3). Nothing is charged here: payments are paused, and the household starts unpaid.
+// S4.6: the owner ticks the 18+ statement before the button turns on (DIP-S4.6 D-1).
 
 export const REGISTER_TEXT = {
   alreadySignedUp: 'Already signed up? Use the app on your phone.',
@@ -71,6 +74,11 @@ export function initialPlan(value: unknown): PlanId {
 
 type Fields = { firstName: string; lastName: string; email: string; password: string };
 
+/** The button works only once the 18+ box is ticked, and not while sending (DIP-S4.6 D-1). */
+export function canSubmit(busy: boolean, ageConfirmed: boolean): boolean {
+  return ageConfirmed && !busy;
+}
+
 export function RegisterDone({ storeLinks }: { storeLinks: StoreLinks }) {
   return (
     <section className={styles.done} aria-labelledby="register-done">
@@ -103,6 +111,7 @@ export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; 
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
 
   const fontVariables = {
     '--register-font-display': fonts.display.webStack,
@@ -113,9 +122,9 @@ export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; 
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (!canSubmit(busy, ageConfirmed)) return;
     setMessage(null);
-    const check = checkRegisterForm({ ...fields, plan, period, timeZone: browserTimeZone() });
+    const check = checkRegisterForm({ ...fields, plan, period, timeZone: browserTimeZone(), ageConfirmed });
     if (!check.ok) {
       setErrors(check.errors);
       return;
@@ -126,6 +135,7 @@ export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; 
     setBusy(false);
     if (outcome.kind === 'check_email') {
       setFields({ firstName: '', lastName: '', email: '', password: '' });
+      setAgeConfirmed(false);
       setDone(true);
     } else if (outcome.kind === 'fields') {
       setErrors(outcome.errors);
@@ -262,9 +272,39 @@ export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; 
                   {message}
                 </p>
               ) : null}
-              <button type="submit" className={styles.submit} disabled={busy}>
+              <label className={styles.attest} htmlFor="age-confirmed">
+                <input
+                  id="age-confirmed"
+                  name="ageConfirmed"
+                  type="checkbox"
+                  className={styles.attestBox}
+                  checked={ageConfirmed}
+                  onChange={(event) => {
+                    setAgeConfirmed(event.target.checked);
+                    setErrors((current) => ({ ...current, ageConfirmed: undefined }));
+                  }}
+                  aria-invalid={errors.ageConfirmed ? true : undefined}
+                />
+                <span>{AGE_STATEMENT}</span>
+              </label>
+              {errors.ageConfirmed ? (
+                <p role="alert" className={styles.error}>
+                  {errors.ageConfirmed}
+                </p>
+              ) : null}
+              <button
+                type="submit"
+                className={styles.submit}
+                disabled={!canSubmit(busy, ageConfirmed)}
+                aria-describedby={ageConfirmed ? undefined : 'age-hint'}
+              >
                 {busy ? REGISTER_TEXT.submitting : REGISTER_TEXT.submit}
               </button>
+              {ageConfirmed ? null : (
+                <p id="age-hint" className={styles.small}>
+                  {REGISTER_MESSAGES.ageHint}
+                </p>
+              )}
             </aside>
           </form>
         )}

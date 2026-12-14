@@ -45,7 +45,7 @@ begin
     execute format('set local role %I', p_role);
     v_result := public.register_household(v_user, p_first, p_last,
                                           p_plan::public.plan_kind, p_period::public.billing_period,
-                                          p_zone)::text;
+                                          p_zone, 'age-18-v1')::text;
     reset role;
   exception when others then
     reset role;
@@ -104,13 +104,13 @@ select is(has_column_privilege('authenticated', 'public.households', 'plan', 'IN
 
 -- 2. Only the server may run the function (B-3, R-2) ------------------------------------
 select is(has_function_privilege('anon',
-            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text)', 'EXECUTE'),
+            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text)', 'EXECUTE'),
           false, 'a visitor cannot run register_household');
 select is(has_function_privilege('authenticated',
-            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text)', 'EXECUTE'),
+            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text)', 'EXECUTE'),
           false, 'a signed-in user cannot run register_household');
 select is(has_function_privilege('service_role',
-            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text)', 'EXECUTE'),
+            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text)', 'EXECUTE'),
           true, 'the server can run register_household');
 select matches(pg_temp.register_as('authenticated', 'spare', 'Sam', 'Spare', 'family', 'monthly', 'America/Toronto'),
                '^error:42501:', 'running it signed in is refused');
