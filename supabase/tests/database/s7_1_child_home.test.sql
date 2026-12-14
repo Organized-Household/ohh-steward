@@ -134,8 +134,8 @@ begin
     insert into public.allowance_schedules (id, household_id, budget_id, child_person_id, amount, frequency, day,
                                             start_date, destination_record_id)
       values (v_schedule, v_household, p_budget, pg_temp.id(p_child), 10, 'weekly', 6, v_today - 14, v_account);
-    insert into public.allowance_entries (household_id, budget_id, schedule_id, due_date)
-      values (v_household, p_budget, v_schedule, v_today - 7);
+    insert into public.allowance_entries (household_id, budget_id, schedule_id, due_date, amount)
+      values (v_household, p_budget, v_schedule, v_today - 7, 10);
     insert into public.daily_limits (household_id, child_person_id, amount)
       values (v_household, pg_temp.id(p_child), 10);
   end if;

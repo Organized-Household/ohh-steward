@@ -82,10 +82,10 @@ declare
   v_id uuid := gen_random_uuid();
 begin
   insert into public.allowance_schedules (id, household_id, budget_id, child_person_id, amount, frequency, day,
-                                          start_date, destination_record_id, active, created_at)
+                                          start_date, destination_record_id, active, created_at, entries_from)
     select v_id, p.household_id, pg_temp.budget_of(p_child), p.id, 5, p_frequency, p_day, p_start,
-           pg_temp.id(p_child || '_acct'), p_active, p_saved
-    from public.people p where p.id = pg_temp.id(p_child);
+           pg_temp.id(p_child || '_acct'), p_active, p_saved, (p_saved at time zone h.time_zone)::date
+    from public.people p join public.households h on h.id = p.household_id where p.id = pg_temp.id(p_child);
   insert into t_ids values (p_key, v_id);
   return v_id;
 end $$;

@@ -263,8 +263,8 @@ begin
   insert into public.transactions (household_id, budget_id, balance_record_id, direction, amount, description, occurred_on)
     values (v_h, v_kid_budget, v_kid_account, 'income', 5, 'Allowance', date '2026-12-05') returning id into v_tx;
   perform pg_temp.sign_out();
-  insert into public.allowance_entries (household_id, budget_id, schedule_id, due_date, status, received_transaction_id, received_by)
-    values (v_h, v_kid_budget, v_schedule, date '2026-12-05', 'received', v_tx, pg_temp.id('d_owner'));
+  insert into public.allowance_entries (household_id, budget_id, schedule_id, due_date, amount, status, received_transaction_id, received_by)
+    values (v_h, v_kid_budget, v_schedule, date '2026-12-05', 5, 'received', v_tx, pg_temp.id('d_owner'));
   insert into public.purchase_requests (household_id, budget_id, child_person_id, amount, description, balance_record_id, status, decided_by, decided_at)
     values (v_h, v_kid_budget, pg_temp.id('d_9'), 3, 'Comic', v_kid_account, 'approved', pg_temp.id('d_owner'), now());
   insert into public.notices (household_id, recipient_person_id, kind, payload)

@@ -182,8 +182,8 @@ language plpgsql as $$
 declare
   v_id uuid := gen_random_uuid();
 begin
-  insert into public.allowance_entries (id, household_id, budget_id, schedule_id, due_date)
-    select v_id, s.household_id, s.budget_id, s.id, p_due
+  insert into public.allowance_entries (id, household_id, budget_id, schedule_id, due_date, amount)
+    select v_id, s.household_id, s.budget_id, s.id, p_due, s.amount
     from public.allowance_schedules s where s.id = pg_temp.id('sched');
   return v_id;
 end $$;
