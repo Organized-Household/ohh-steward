@@ -2,14 +2,15 @@
 // family banner, the menu row and the footer stay where the shell puts them. Layout follows the
 // KidHome mockup with the theme's tokens: the dark card with spending money and today's limit, the
 // allowance rows, one goal, the two buttons and "Lately". The one write is the allowance row's
-// "I got it" (S7.2 D-4), which marks the oldest expected entry received. Ask to buy is dimmed with
-// "Coming soon" until S7.4 (B-2).
+// "I got it" (S7.2 D-4), which marks the oldest expected entry received. Ask to buy opens the
+// Ask to buy page (S7.4 D-3).
 import { Banner, Button, Card, HeaderBlock, Text, useThemeColors } from '@ohh/shared/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { addSpendingHref } from '../lib/add-spending';
+import { ASK_TO_BUY_PATH } from '../lib/ask-to-buy';
 import {
   allowanceLine,
   asChildHomeClient,
@@ -189,11 +190,8 @@ export function ChildHome({
         <View style={{ flex: 1 }}>
           <Button label={CHILD_HOME_TEXT.spentMoney} onPress={() => router.push(addSpendingHref(budget.id))} />
         </View>
-        <View style={{ flex: 1, gap: 4 }}>
-          <Button label={CHILD_HOME_TEXT.askToBuy} variant="secondary" disabled onPress={() => undefined} />
-          <Text variant="small" align="center">
-            {CHILD_HOME_TEXT.comingSoon}
-          </Text>
+        <View style={{ flex: 1 }}>
+          <Button label={CHILD_HOME_TEXT.askToBuy} variant="secondary" onPress={() => router.push(ASK_TO_BUY_PATH)} />
         </View>
       </View>
 

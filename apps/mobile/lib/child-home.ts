@@ -34,7 +34,6 @@ export const CHILD_HOME_TEXT = {
   savedOf: (saved: string, target: string) => `${saved} saved of ${target}`,
   spentMoney: 'I spent money',
   askToBuy: 'Ask to buy',
-  comingSoon: 'Coming soon',
   lately: 'Lately',
   noEntries: 'Nothing yet. Tap I spent money when you buy something.',
   today: 'Today',
@@ -344,7 +343,8 @@ function readRows<T>(result: Result, read: (row: unknown) => T | null): T[] | nu
   return out;
 }
 
-async function loadRecords(client: ChildHomeClient, budgetId: string): Promise<MoneyRecord[] | null> {
+/** The budget's live money records with their balances (also Ask to buy, S7.4); null when a read fails. */
+export async function loadRecords(client: ChildHomeClient, budgetId: string): Promise<MoneyRecord[] | null> {
   const records = await client.from('balance_records').select(RECORD_COLUMNS).eq('budget_id', budgetId).is('deleted_at', null);
   if (records.error || !Array.isArray(records.data)) return null;
   const ids = (records.data as unknown[]).flatMap((row) => {
