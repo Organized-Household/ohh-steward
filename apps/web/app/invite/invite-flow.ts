@@ -8,10 +8,13 @@ import {
   isInviteRole,
   isInviteToken,
   normalizeEmail,
+  needsTwoStepCode,
   signInMessage,
+  verifyTwoStepCode,
   withEmail,
   type AuthErrorLike,
   type InviteRole,
+  type TwoStepCodeClient,
 } from '@ohh/shared';
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -73,6 +76,7 @@ export async function lookupInvite(token: string | null, fetchImpl: FetchLike): 
 
 export type AcceptResult =
   | { kind: 'joined'; email: string }
+  | { kind: 'code' }
   | { kind: 'ended'; message: string }
   | { kind: 'retry'; message: string };
 
@@ -99,6 +103,8 @@ function acceptAnswer(status: number, body: Record<string, unknown>, email: stri
       return { kind: 'ended', message: INVITE_MESSAGES.inviteClosed };
     case 'too_many_tries':
       return { kind: 'retry', message: AUTH_MESSAGES.tooManyTries };
+    case 'two_step_needed':
+      return { kind: 'retry', message: INVITE_MESSAGES.failed };
     default:
       return { kind: 'retry', message: INVITE_MESSAGES.failed };
   }
@@ -128,11 +134,32 @@ export interface SignInAuth {
     error: AuthErrorLike | null;
   }>;
   signOut(options: { scope: 'local' }): Promise<unknown>;
+  mfa: TwoStepCodeClient & {
+    getAuthenticatorAssuranceLevel(): Promise<{
+      data: { currentLevel: string | null; nextLevel: string | null } | null;
+      error: unknown;
+    }>;
+  };
+}
+
+async function signOutQuietly(auth: SignInAuth): Promise<void> {
+  await Promise.resolve(auth.signOut({ scope: 'local' })).catch(() => undefined);
+}
+
+async function postAccept(token: string, accessToken: string, address: string, fetchImpl: FetchLike): Promise<AcceptResult> {
+  try {
+    const { status, body } = await postJson(fetchImpl, ACCEPT_INVITE_PATH, { token }, accessToken);
+    return acceptAnswer(status, body, address);
+  } catch {
+    return { kind: 'retry', message: INVITE_MESSAGES.failed };
+  }
 }
 
 /**
  * "I already have a Steward account": sign in with their own password on a client that keeps
- * nothing, then accept with that sign-in. Their account is not changed (R-3).
+ * nothing, then accept with that sign-in. Their account is not changed (R-3). When the account
+ * has two-step sign-in on, the sign-in is kept in memory and the page asks for the code first
+ * (DIP-S3.6 D-6); every other answer signs that client out.
  */
 export async function acceptWithExistingAccount(
   token: string,
@@ -153,11 +180,51 @@ export async function acceptWithExistingAccount(
     return { kind: 'retry', message: AUTH_MESSAGES.failed };
   }
   try {
-    const { status, body } = await postJson(fetchImpl, ACCEPT_INVITE_PATH, { token }, accessToken);
-    return acceptAnswer(status, body, address);
+    const { data, error } = await auth.mfa.getAuthenticatorAssuranceLevel();
+    if (error || !data) {
+      await signOutQuietly(auth);
+      return { kind: 'retry', message: INVITE_MESSAGES.failed };
+    }
+    if (needsTwoStepCode(data)) return { kind: 'code' };
   } catch {
+    await signOutQuietly(auth);
     return { kind: 'retry', message: INVITE_MESSAGES.failed };
-  } finally {
-    await Promise.resolve(auth.signOut({ scope: 'local' })).catch(() => undefined);
   }
+  try {
+    return await postAccept(token, accessToken, address, fetchImpl);
+  } finally {
+    await signOutQuietly(auth);
+  }
+}
+
+/**
+ * The code step after acceptWithExistingAccount answered "code": checks the code against the
+ * person's authenticators, then accepts with the access token that the check returned, which
+ * carries the passed code (build note 4). A wrong code keeps the sign-in so they can try again;
+ * anything else signs the client out.
+ */
+export async function acceptWithCode(
+  token: string,
+  email: string,
+  typedCode: string,
+  auth: SignInAuth,
+  fetchImpl: FetchLike,
+): Promise<AcceptResult> {
+  const address = normalizeEmail(email);
+  if (address === null) {
+    await signOutQuietly(auth);
+    return { kind: 'ended', message: INVITE_MESSAGES.failed };
+  }
+  const verified = await verifyTwoStepCode(auth.mfa, typedCode);
+  if (!verified.ok) return { kind: 'retry', message: verified.message };
+  try {
+    return await postAccept(token, verified.accessToken, address, fetchImpl);
+  } finally {
+    await signOutQuietly(auth);
+  }
+}
+
+/** "Back" from the code step: drops the half-finished sign-in. */
+export async function leaveCodeStep(auth: SignInAuth): Promise<void> {
+  await signOutQuietly(auth);
 }

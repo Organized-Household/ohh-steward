@@ -1,16 +1,19 @@
 'use client';
 
-import { INVITE_MESSAGES, ROLE_NAMES, inviteEndDate, type StoreLinks } from '@ohh/shared';
+import { INVITE_MESSAGES, ROLE_NAMES, TWO_STEP_CODE_TEXT, inviteEndDate, type StoreLinks } from '@ohh/shared';
 import { Input } from '@ohh/shared/ui';
 import { createClient } from '@supabase/supabase-js';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { StoreButton } from '../home-content';
 import {
+  acceptWithCode,
   acceptWithExistingAccount,
   acceptWithNewPassword,
+  leaveCodeStep,
   lookupInvite,
   tokenFromHash,
   type InviteView,
+  type SignInAuth,
 } from './invite-flow';
 
 // DIP-S5.1 D-2, R-3, R-6. The first screen is the same whether or not the email has an account.
@@ -37,6 +40,7 @@ export type Step =
   | { step: 'choose' }
   | { step: 'new' }
   | { step: 'existing' }
+  | { step: 'code' }
   | { step: 'done'; email: string }
   | { step: 'notMe' };
 
@@ -71,8 +75,8 @@ export function InviteScreen({
   invite: InviteView | null;
   message: string | null;
   busy: boolean;
-  fields: { password: string; repeat: string };
-  onField: (name: 'password' | 'repeat', value: string) => void;
+  fields: { password: string; repeat: string; code: string };
+  onField: (name: 'password' | 'repeat' | 'code', value: string) => void;
   onChoose: (step: 'choose' | 'new' | 'existing' | 'notMe') => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   storeLinks: StoreLinks;
@@ -111,7 +115,20 @@ export function InviteScreen({
     <>
       <InviteSummary invite={invite} />
       <form onSubmit={onSubmit} noValidate>
-        {view.step === 'new' ? (
+        {view.step === 'code' ? (
+          <>
+            <p>{TWO_STEP_CODE_TEXT.prompt}</p>
+            <Input
+              id="two-step-code"
+              label={TWO_STEP_CODE_TEXT.label}
+              keyboard="number-pad"
+              maxLength={9}
+              autoCorrect={false}
+              value={fields.code}
+              onChangeText={(text) => onField('code', text)}
+            />
+          </>
+        ) : view.step === 'new' ? (
           <>
             <Input
               id="new-password"
@@ -164,7 +181,9 @@ export function InviteContent({
   const tokenRef = useRef<string | null>(null);
   const [view, setView] = useState<Step>({ step: 'opening' });
   const [invite, setInvite] = useState<InviteView | null>(null);
-  const [fields, setFields] = useState({ password: '', repeat: '' });
+  const [fields, setFields] = useState({ password: '', repeat: '', code: '' });
+  // The signed-in client between the password and the code (DIP-S3.6 D-6). Memory only.
+  const codeAuthRef = useRef<SignInAuth | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -184,7 +203,10 @@ export function InviteContent({
   }, []);
 
   function choose(step: 'choose' | 'new' | 'existing' | 'notMe') {
-    setFields({ password: '', repeat: '' });
+    const pending = codeAuthRef.current;
+    codeAuthRef.current = null;
+    if (pending) void leaveCodeStep(pending);
+    setFields({ password: '', repeat: '', code: '' });
     setMessage(null);
     setView({ step });
   }
@@ -199,16 +221,28 @@ export function InviteContent({
     let result;
     if (view.step === 'new') {
       result = await acceptWithNewPassword(token, invite.email, fields.password, fields.repeat, send);
+    } else if (view.step === 'code') {
+      const auth = codeAuthRef.current;
+      if (auth === null) {
+        result = { kind: 'ended' as const, message: INVITE_MESSAGES.failed };
+      } else {
+        result = await acceptWithCode(token, invite.email, fields.code, auth, send);
+        if (result.kind !== 'retry') codeAuthRef.current = null;
+      }
     } else {
       // A client that keeps nothing in the browser; it signs out again after the accept.
       const client = createClient(supabaseUrl, publishableKey, {
         auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       });
       result = await acceptWithExistingAccount(token, invite.email, fields.password, client.auth, send);
+      if (result.kind === 'code') codeAuthRef.current = client.auth;
     }
     setBusy(false);
-    setFields({ password: '', repeat: '' });
-    if (result.kind === 'joined') setView({ step: 'done', email: result.email });
+    setFields({ password: '', repeat: '', code: '' });
+    if (result.kind === 'code') {
+      setMessage(null);
+      setView({ step: 'code' });
+    } else if (result.kind === 'joined') setView({ step: 'done', email: result.email });
     else if (result.kind === 'ended') setView({ step: 'stopped', message: result.message });
     else setMessage(result.message);
   }

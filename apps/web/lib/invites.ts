@@ -55,6 +55,11 @@ export interface InviteDeps {
   getUser(accessToken: string): Promise<{ id: string; email: string | null } | null>;
   /** The admin API makes a confirmed sign-in for the invite's email (B-5). */
   createLogin(email: string, password: string): Promise<{ ok: true; userId: string } | { ok: false; code?: string }>;
+  /**
+   * my_two_step_ok with the caller's own token: false while the account has two-step sign-in on and
+   * this token has not passed the code (DIP-S3.6 D-6). Throws on failure.
+   */
+  twoStepOk(accessToken: string): Promise<boolean>;
   /** accept_invite with the secret key. Throws on any failure that is not a refusal. */
   accept(tokenHash: string, authUserId: string): Promise<AcceptOutcome>;
   /** Deletes the sign-in this request made. Throws on failure. */
@@ -173,8 +178,11 @@ export async function handleInviteAccept(
     }
     if (user === null) return jsonResponse(401, { error: 'not_signed_in' });
     if ((user.email ?? '').trim().toLowerCase() !== invite.email) return jsonResponse(403, { error: 'wrong_account' });
+    // accept_invite runs with the secret key, outside the database's session rule, so a password
+    // alone must not get past an account's two-step sign-in here (DIP-S3.6 B-3 (a), D-6).
     let outcome: AcceptOutcome;
     try {
+      if (!(await deps.twoStepOk(accessToken))) return jsonResponse(403, { error: 'two_step_needed' });
       outcome = await deps.accept(tokenHash, user.id);
     } catch {
       return jsonResponse(503, { error: 'unavailable' });
@@ -306,6 +314,15 @@ export function supabaseInviteDeps(settings: ServerSupabaseSettings): InviteDeps
       const { data, error } = await server.auth.admin.createUser({ email, password, email_confirm: true });
       if (error || !data.user) return { ok: false, code: error?.code };
       return { ok: true, userId: data.user.id };
+    },
+    async twoStepOk(accessToken) {
+      const asCaller = createClient(settings.url, settings.publishableKey, {
+        ...NO_SESSION,
+        global: { headers: { Authorization: `Bearer ${accessToken}` } },
+      });
+      const { data, error } = await asCaller.rpc('my_two_step_ok');
+      if (error || typeof data !== 'boolean') throw new Error('my_two_step_ok failed');
+      return data;
     },
     async accept(tokenHash, authUserId) {
       const { data, error } = await server.rpc('accept_invite', { p_token_hash: tokenHash, p_auth_user_id: authUserId });
