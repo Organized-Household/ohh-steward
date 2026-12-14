@@ -68,10 +68,11 @@ describe('which Home a person lands on (D-1, reviewer note 3)', () => {
     expect(body).not.toMatch(/<ShellPage\b|<FamilyBanner\b|<SafeTop\b|<TopRow\b/);
   });
 
-  it('draws Ask to buy dimmed with "Coming soon" until S7.4 (B-2)', () => {
+  it('makes Ask to buy open the Ask to buy page (S7.4 D-3)', () => {
     const body = readFileSync(join(COMPONENTS, 'ChildHome.tsx'), 'utf8');
-    expect(body).toMatch(/label=\{CHILD_HOME_TEXT\.askToBuy\}[^>]*disabled/);
-    expect(body).toContain('CHILD_HOME_TEXT.comingSoon');
+    expect(body).toMatch(/label=\{CHILD_HOME_TEXT\.askToBuy\} variant="secondary" onPress=\{\(\) => router\.push\(ASK_TO_BUY_PATH\)\}/);
+    expect(body).not.toMatch(/label=\{CHILD_HOME_TEXT\.askToBuy\}[^>]*disabled/);
+    expect(body).not.toContain('comingSoon');
   });
 
   it('draws the gold "I got it" on an expected allowance only, and it marks that entry (S7.2 D-4)', () => {
