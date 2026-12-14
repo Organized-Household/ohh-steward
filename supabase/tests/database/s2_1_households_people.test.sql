@@ -102,8 +102,8 @@ select col_not_null('public', 'people', 'status', 'status is required');
 select col_is_null('public', 'people', 'birth_month', 'birth month column allows empty (non-children)');
 select col_is_null('public', 'people', 'first_signed_in_at', 'first sign-in time allows empty');
 select enum_has_labels('public', 'person_role', array['parent', 'child', 'other_adult'], 'roles are Parent, Child, Other adult');
-select enum_has_labels('public', 'sign_in_type', array['email', 'username_pin', 'none'],
-                       'sign-in types are email, username and PIN, no app access');
+select enum_has_labels('public', 'sign_in_type', array['email', 'username_pin', 'none', 'username_password'],
+                       'sign-in types are email, username and PIN, no app access, username and password (S3.7)');
 select enum_has_labels('public', 'person_status', array['active', 'removed', 'archived'],
                        'statuses are active, removed, archived');
 select throws_ok(
@@ -137,18 +137,18 @@ select is((select first_signed_in_at from public.people where id = (select id fr
           timestamptz '2026-12-20 15:00:00+00', 'a later sign-in leaves the first sign-in time unchanged');
 
 -- Usernames: format and unique in the household regardless of case.
-update public.people set username = 'jo_r' where id = (select id from t_kid);
+update public.people set sign_in_type = 'username_pin', username = 'jo_r' where id = (select id from t_kid);
 select throws_ok(
   format($$ insert into public.people (household_id, display_name, role, sign_in_type, username)
-            values (%L, 'Jo Again', 'other_adult', 'username_pin', 'JO_R') $$, (select id from t_h1)),
+            values (%L, 'Jo Again', 'other_adult', 'username_password', 'JO_R') $$, (select id from t_h1)),
   '23514', null, 'a username outside a-z 0-9 _ is refused');
 select throws_ok(
   format($$ insert into public.people (household_id, display_name, role, sign_in_type, username)
-            values (%L, 'Jo Again', 'other_adult', 'username_pin', 'jo_r') $$, (select id from t_h1)),
+            values (%L, 'Jo Again', 'other_adult', 'username_password', 'jo_r') $$, (select id from t_h1)),
   '23505', null, 'a username already used in the household is refused');
 select lives_ok(
   format($$ insert into public.people (household_id, display_name, role, sign_in_type, username)
-            values (%L, 'Jo Elsewhere', 'other_adult', 'username_pin', 'jo_r') $$, (select id from t_h2)),
+            values (%L, 'Jo Elsewhere', 'other_adult', 'username_password', 'jo_r') $$, (select id from t_h2)),
   'the same username is allowed in another household');
 select throws_ok(
   format($$ insert into public.people (household_id, display_name, role, sign_in_type)
