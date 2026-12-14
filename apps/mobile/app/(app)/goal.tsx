@@ -21,6 +21,7 @@ import {
 } from '../../lib/goals';
 import { formatMoney, formatSigned } from '../../lib/money';
 import { useAuth } from '../../lib/session';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // One savings goal (S6.8 AC2 to AC4; DIP-S6.8 B-2, B-3, D-3): a ring of how much is saved, what's
 // left or that it's reached, the date if there is one, and the latest money in and out. People who
@@ -60,13 +61,12 @@ export default function GoalScreen() {
 
   if (detail.status !== 'ok') {
     return (
-      <ShellPage title={GOAL_TEXT.goalTitle} back={GOALS_PATH}>
+      <ShellPage title={GOAL_TEXT.goalTitle} back={GOALS_PATH} onRefresh={reload}>
         {detail.status === 'unavailable' ? (
           <Text>{GOAL_TEXT.unavailable}</Text>
         ) : (
           <>
-            <Banner tone="error" title={GOAL_TEXT.loadFailed} />
-            <Button label={GOAL_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
+            <LoadProblem fallback={GOAL_TEXT.loadFailed} onTryAgain={() => reload()} />
           </>
         )}
       </ShellPage>
@@ -101,7 +101,7 @@ export default function GoalScreen() {
   }
 
   return (
-    <ShellPage title={GOAL_TEXT.goalTitle} back={goalsHref(goal.budgetId)}>
+    <ShellPage title={GOAL_TEXT.goalTitle} back={goalsHref(goal.budgetId)} onRefresh={reload}>
       <Card>
         <View style={{ gap: 8, alignItems: 'center' }}>
           <GoalRing share={p.share} />

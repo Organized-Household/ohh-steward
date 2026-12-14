@@ -48,7 +48,9 @@ async function postJson(
   return { status: response.status, body: typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {} };
 }
 
-export type LookupResult = { kind: 'ready'; invite: InviteView } | { kind: 'stopped'; message: string };
+// DIP-STEW-139 D-7: a network failure is its own answer, so the page can offer Try again with the token
+// it still holds in memory. Closed and expired invites keep their own message.
+export type LookupResult = { kind: 'ready'; invite: InviteView } | { kind: 'stopped'; message: string } | { kind: 'offline' };
 
 export async function lookupInvite(token: string | null, fetchImpl: FetchLike): Promise<LookupResult> {
   if (token === null) return { kind: 'stopped', message: INVITE_MESSAGES.inviteClosed };
@@ -70,7 +72,8 @@ export async function lookupInvite(token: string | null, fetchImpl: FetchLike): 
     if (status === 410 || status === 400) return { kind: 'stopped', message: INVITE_MESSAGES.inviteClosed };
     if (status === 429) return { kind: 'stopped', message: AUTH_MESSAGES.tooManyTries };
   } catch {
-    // Same answer as any other failure.
+    // fetch threw: the request never reached the server (DIP-STEW-139 D-7).
+    return { kind: 'offline' };
   }
   return { kind: 'stopped', message: INVITE_MESSAGES.failed };
 }

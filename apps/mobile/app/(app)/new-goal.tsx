@@ -4,6 +4,7 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { LoadProblem } from '../../components/LoadProblem';
 import { ShellPage } from '../../components/ShellPage';
 import { ACCOUNT_NAME_MAX } from '../../lib/accounts';
 import { readBudgetParam } from '../../lib/add-spending';
@@ -38,6 +39,8 @@ export default function NewGoal() {
   const [date, setDate] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // DIP-STEW-139 D-4: New goal gains Try again.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!client || state.status !== 'signed-in') return;
@@ -48,7 +51,7 @@ export default function NewGoal() {
     return () => {
       active = false;
     };
-  }, [client, budgetId, state.status]);
+  }, [client, budgetId, state.status, attempt]);
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
@@ -57,7 +60,7 @@ export default function NewGoal() {
   if (form.status !== 'ok') {
     return (
       <ShellPage title={GOAL_TEXT.newGoal} back={GOALS_PATH}>
-        {form.status === 'not-allowed' ? <Text>{GOAL_TEXT.cantAdd}</Text> : <Banner tone="error" title={GOAL_TEXT.loadFailed} />}
+        {form.status === 'not-allowed' ? <Text>{GOAL_TEXT.cantAdd}</Text> : <LoadProblem fallback={GOAL_TEXT.loadFailed} onTryAgain={() => setAttempt((n) => n + 1)} />}
       </ShellPage>
     );
   }

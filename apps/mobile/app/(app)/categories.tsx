@@ -21,6 +21,7 @@ import {
 } from '../../lib/categories';
 import { loadMe, type MeResult } from '../../lib/me';
 import { useAuth } from '../../lib/session';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // Categories (S5.4 AC1–AC4; DIP-S5.4 D-4, D-5). One list for the household, used by every budget.
 // Parents add, rename and delete (delete only hides the category; past spending keeps its label).
@@ -157,16 +158,15 @@ export default function Categories() {
 
   if (list === 'error') {
     return (
-      <ShellPage title={CATEGORY_TEXT.title} back="/home">
-        <Banner tone="error" title={CATEGORY_TEXT.loadFailed} />
-        <Button label={CATEGORY_TEXT.tryAgain} variant="secondary" onPress={() => void reload()} />
+      <ShellPage title={CATEGORY_TEXT.title} back="/home" onRefresh={reload}>
+        <LoadProblem fallback={CATEGORY_TEXT.loadFailed} onTryAgain={() => reload()} />
       </ShellPage>
     );
   }
 
   if (showSuggestion(isParent, live, dismissed)) {
     return (
-      <ShellPage title={CATEGORY_TEXT.title} back="/home">
+      <ShellPage title={CATEGORY_TEXT.title} back="/home" onRefresh={reload}>
         <Text variant="section" level={2}>
           {CATEGORY_TEXT.suggestedTitle}
         </Text>
@@ -205,7 +205,7 @@ export default function Categories() {
   }
 
   return (
-    <ShellPage title={CATEGORY_TEXT.title} back="/home">
+    <ShellPage title={CATEGORY_TEXT.title} back="/home" onRefresh={reload}>
       {isParent ? (
         <>
           <Input

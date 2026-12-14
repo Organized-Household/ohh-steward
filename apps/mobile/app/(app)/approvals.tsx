@@ -22,6 +22,7 @@ import type { Category } from '../../lib/categories';
 import { initialsOf } from '../../lib/me';
 import { formatMoney } from '../../lib/money';
 import { useAuth } from '../../lib/session';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // Requests to approve (S7.5; DIP-S7.5 D-3; pattern: Approvals). A parent answers each child's
 // request to buy: pick the category and the account it's paid from, then Approve or Decline. The
@@ -54,12 +55,11 @@ export default function Approvals() {
 
   if (page.status !== 'ok') {
     return (
-      <ShellPage title={APPROVALS_TEXT.title} back="/home">
+      <ShellPage title={APPROVALS_TEXT.title} back="/home" onRefresh={load}>
         {page.status === 'not-parent' ? <Text>{APPROVALS_TEXT.childOnly}</Text> : null}
         {page.status === 'error' ? (
           <>
-            <Banner tone="error" title={APPROVALS_TEXT.loadFailed} />
-            <Button label={APPROVALS_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+            <LoadProblem fallback={APPROVALS_TEXT.loadFailed} onTryAgain={() => load()} />
           </>
         ) : null}
       </ShellPage>
@@ -70,7 +70,7 @@ export default function Approvals() {
   const answered = [...done.entries()].filter(([id]) => !ok.pending.some((c) => c.request.id === id));
 
   return (
-    <ShellPage title={APPROVALS_TEXT.title} back="/home">
+    <ShellPage title={APPROVALS_TEXT.title} back="/home" onRefresh={load}>
       <Text tone="mid">{APPROVALS_TEXT.intro}</Text>
 
       {answered.map(([id, line]) => (

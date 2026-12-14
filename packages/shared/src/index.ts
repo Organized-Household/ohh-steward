@@ -13,3 +13,4 @@ export * from './account';
 export * from './attestation';
 export * from './member-logins';
 export * from './two-step';
+export * from './connection';

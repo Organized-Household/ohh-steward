@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Chip } from '../../components/Chip';
 import { LoginCard } from '../../components/LoginCard';
+import { LoadProblem } from '../../components/LoadProblem';
 import { ShellPage } from '../../components/ShellPage';
 import { loadMe } from '../../lib/me';
 import { ADD_ADULT_TEXT, addAdult, checkAddAdultForm, type AddAdultErrors, type AddAdultForm } from '../../lib/member-logins';
@@ -20,7 +21,9 @@ type Made = { name: string; login: MemberLogin } | null;
 export default function AddAdult() {
   const { config, client, state } = useAuth();
   const router = useRouter();
-  const [isParent, setIsParent] = useState<boolean | null>(null);
+  // DIP-STEW-139 D-4: a failed "who am I" read is its own state, never read as "not a parent".
+  const [isParent, setIsParent] = useState<boolean | 'error' | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [form, setForm] = useState<AddAdultForm>({ displayName: '', role: 'other_adult', username: '' });
   const [errors, setErrors] = useState<AddAdultErrors>({});
   const [message, setMessage] = useState<string | null>(null);
@@ -31,16 +34,24 @@ export default function AddAdult() {
     if (!client || state.status !== 'signed-in') return;
     let active = true;
     void loadMe(client).then((result) => {
-      if (active) setIsParent(result.status === 'ok' && result.me.role === 'parent');
+      if (active) setIsParent(result.status === 'error' ? 'error' : result.status === 'ok' && result.me.role === 'parent');
     });
     return () => {
       active = false;
     };
-  }, [client, state.status]);
+  }, [client, state.status, attempt]);
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
   if (state.status === 'loading' || state.status === 'locked' || isParent === null) return <ShellPage title={ADD_ADULT_TEXT.title} back={PEOPLE_PATH} state="loading" />;
+
+  if (isParent === 'error') {
+    return (
+      <ShellPage title={ADD_ADULT_TEXT.title} back={PEOPLE_PATH}>
+        <LoadProblem fallback={PEOPLE_TEXT.loadFailed} onTryAgain={() => setAttempt((n) => n + 1)} />
+      </ShellPage>
+    );
+  }
 
   if (!isParent) {
     return (

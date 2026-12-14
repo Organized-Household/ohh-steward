@@ -1,4 +1,4 @@
-import { Banner, Button, Card, HeaderBlock, Text } from '@ohh/shared/ui';
+import { Banner, Card, HeaderBlock, Text } from '@ohh/shared/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Redirect, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -23,6 +23,7 @@ import { hiddenForPlan } from '../../lib/menu';
 import { formatMoney } from '../../lib/money';
 import { periodLabel } from '../../lib/periods';
 import { useAuth } from '../../lib/session';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // Household totals (S6.6 AC1–AC3; DIP-S6.6 B-1 a, B-2 a, D-3). Every budget a parent may view, added
 // up by category for a month, with chips to show one budget, and a note naming the budgets left out.
@@ -75,7 +76,7 @@ export default function Household() {
 
   if (screen.status === 'not-parent') {
     return (
-      <ShellPage title={HOUSEHOLD_TEXT.title} back="/home">
+      <ShellPage title={HOUSEHOLD_TEXT.title} back="/home" onRefresh={load}>
         <Text tone="mid">{HOUSEHOLD_TEXT.parentsOnly}</Text>
       </ShellPage>
     );
@@ -83,9 +84,8 @@ export default function Household() {
 
   if (screen.status === 'error') {
     return (
-      <ShellPage title={HOUSEHOLD_TEXT.title} back="/home">
-        <Banner tone="error" title={HOUSEHOLD_TEXT.loadFailed} />
-        <Button label={HOUSEHOLD_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+      <ShellPage title={HOUSEHOLD_TEXT.title} back="/home" onRefresh={load}>
+        <LoadProblem fallback={HOUSEHOLD_TEXT.loadFailed} onTryAgain={() => load()} />
       </ShellPage>
     );
   }
@@ -111,7 +111,7 @@ export default function Household() {
   const pick = (id: string | null) => setFilterId((current) => (id === null || current === id ? null : id));
 
   return (
-    <ShellPage title={HOUSEHOLD_TEXT.title} back="/home">
+    <ShellPage title={HOUSEHOLD_TEXT.title} back="/home" onRefresh={load}>
       <Text tone="mid">{HOUSEHOLD_TEXT.subtitle}</Text>
       <View style={{ ...ROW, justifyContent: 'space-between' }}>
         <Arrow glyph="‹" label={HOUSEHOLD_TEXT.previous} disabled={!older || busy} onPress={() => void choose(older)} />

@@ -37,6 +37,7 @@ import {
 import { longDate } from '../../lib/goals';
 import { formatMoney } from '../../lib/money';
 import { useAuth } from '../../lib/session';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // One child's allowance (S7.2 AC1, AC4; DIP-S7.2 D-1, D-5, B-3, B-4): amount, how often, the day,
 // when it starts and which account it goes into, then Save. Under the form: Stop allowance or Start
@@ -85,13 +86,12 @@ export default function AllowanceChild() {
 
   if (page.status !== 'ok') {
     return (
-      <ShellPage title={ALLOWANCE_TEXT.title} back={ALLOWANCE_PATH}>
+      <ShellPage title={ALLOWANCE_TEXT.title} back={ALLOWANCE_PATH} onRefresh={() => load(false)}>
         {page.status === 'unavailable' ? (
           <Text tone="mid">{ALLOWANCE_TEXT.unavailable}</Text>
         ) : (
           <>
-            <Banner tone="error" title={ALLOWANCE_TEXT.loadFailed} />
-            <Button label={ALLOWANCE_TEXT.tryAgain} variant="secondary" onPress={() => void load(true)} />
+            <LoadProblem fallback={ALLOWANCE_TEXT.loadFailed} onTryAgain={() => load(true)} />
           </>
         )}
       </ShellPage>
@@ -122,7 +122,7 @@ export default function AllowanceChild() {
 
   if (!ok.canEdit) {
     return (
-      <ShellPage title={ok.name} back={ALLOWANCE_PATH}>
+      <ShellPage title={ok.name} back={ALLOWANCE_PATH} onRefresh={() => load(false)}>
         <Text tone="mid">{ALLOWANCE_TEXT.grownUp}</Text>
         {limitSection}
       </ShellPage>
@@ -130,7 +130,7 @@ export default function AllowanceChild() {
   }
 
   return (
-    <ShellPage title={ok.name} back={ALLOWANCE_PATH}>
+    <ShellPage title={ok.name} back={ALLOWANCE_PATH} onRefresh={() => load(false)}>
       <Input
         id="allowance-amount"
         label={ALLOWANCE_TEXT.amountLabel(ok.currency)}

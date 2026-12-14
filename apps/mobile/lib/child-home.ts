@@ -55,18 +55,20 @@ export const LATELY_LIMIT = 5;
 
 // --- Who gets which Home (D-1) --------------------------------------------------------------
 
-export type HomeKind = 'loading' | 'error' | 'child' | 'budget';
+export type HomeKind = 'loading' | 'error' | 'refused' | 'child' | 'budget';
 
 /**
  * Which Home to show, from the signed-in person's role and nothing else (never the address). A
  * child gets Child home; a parent or other adult the budget page. Until the role is read nothing is
  * shown, and when it can't be read neither Home is shown, so nobody lands on the other one. No
- * person at all keeps the budget page's "no budget" line, as before.
+ * person at all is a refused session since DIP-STEW-139 B-2 (a).
  */
 export function homeKindFor(result: MeResult | null): HomeKind {
   if (result === null) return 'loading';
   if (result.status === 'error') return 'error';
-  if (result.status === 'none') return 'budget';
+  // DIP-STEW-139 B-2 (a): signed in with no person row (for example removed from the household while
+  // still signed in) is a refused session, with Try again and Sign out, not an empty budget.
+  if (result.status === 'none') return 'refused';
   return result.me.role === 'child' ? 'child' : 'budget';
 }
 

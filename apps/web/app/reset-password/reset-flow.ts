@@ -15,7 +15,17 @@ export interface RecoveryAuth {
   signOut(options: { scope: 'global' }): Promise<{ error: AuthErrorLike | null }>;
 }
 
-export type LinkResult = { ready: true } | { ready: false; message: AuthMessage };
+// DIP-STEW-139 D-7: a dropped connection while opening the link is its own answer, so the page can offer
+// Try again with the tokens it still holds in memory. An expired or invalid link keeps its message.
+export type LinkResult = { ready: true } | { ready: false; message: AuthMessage } | { ready: false; offline: true };
+
+/** No answer from the server: auth-js's retryable fetch error (status 0) or fetch's own TypeError. */
+function droppedConnection(error: unknown): boolean {
+  if (error instanceof TypeError) return true;
+  if (typeof error !== 'object' || error === null) return false;
+  const { name, status } = error as { name?: unknown; status?: unknown };
+  return name === 'AuthRetryableFetchError' || status === 0;
+}
 
 // Reads the link once. The caller clears the fragment from the address bar first.
 export async function openRecoveryLink(auth: RecoveryAuth, hash: string): Promise<LinkResult> {
@@ -24,8 +34,10 @@ export async function openRecoveryLink(auth: RecoveryAuth, hash: string): Promis
   if (link.kind === 'invalid') return { ready: false, message: AUTH_MESSAGES.linkInvalid };
   try {
     const { error } = await auth.setSession({ access_token: link.accessToken, refresh_token: link.refreshToken });
+    if (error && droppedConnection(error)) return { ready: false, offline: true };
     return error ? { ready: false, message: AUTH_MESSAGES.linkExpired } : { ready: true };
-  } catch {
+  } catch (thrown) {
+    if (droppedConnection(thrown)) return { ready: false, offline: true };
     return { ready: false, message: AUTH_MESSAGES.changeFailed };
   }
 }

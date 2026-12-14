@@ -1,4 +1,4 @@
-import { Banner, Button, Card, Text } from '@ohh/shared/ui';
+import { Card, Text } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -12,6 +12,7 @@ import {
   type AllowanceListState,
 } from '../../lib/allowance';
 import { useAuth } from '../../lib/session';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // Allowance and limits (S7.2 AC1, AC4; DIP-S7.2 D-1). Each child with their allowance line. A child
 // of 18 or more who signs in manages their own money, so their row is greyed and opens nothing; the
@@ -41,15 +42,14 @@ export default function Allowance() {
 
   if (list.status !== 'ok') {
     return (
-      <ShellPage title={ALLOWANCE_TEXT.title} back="/home">
-        <Banner tone="error" title={ALLOWANCE_TEXT.loadFailed} />
-        <Button label={ALLOWANCE_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+      <ShellPage title={ALLOWANCE_TEXT.title} back="/home" onRefresh={load}>
+        <LoadProblem fallback={ALLOWANCE_TEXT.loadFailed} onTryAgain={() => load()} />
       </ShellPage>
     );
   }
 
   return (
-    <ShellPage title={ALLOWANCE_TEXT.title} back="/home">
+    <ShellPage title={ALLOWANCE_TEXT.title} back="/home" onRefresh={load}>
       {list.children.length === 0 ? (
         <Text tone="mid">{ALLOWANCE_TEXT.noChildren}</Text>
       ) : (

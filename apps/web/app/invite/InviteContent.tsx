@@ -1,9 +1,9 @@
 'use client';
 
-import { INVITE_MESSAGES, ROLE_NAMES, TWO_STEP_CODE_TEXT, inviteEndDate, type StoreLinks } from '@ohh/shared';
+import { CONNECTION_TEXT, INVITE_MESSAGES, ROLE_NAMES, TWO_STEP_CODE_TEXT, inviteEndDate, type StoreLinks } from '@ohh/shared';
 import { Input } from '@ohh/shared/ui';
 import { createClient } from '@supabase/supabase-js';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { StoreButton } from '../home-content';
 import {
   acceptWithCode,
@@ -37,6 +37,7 @@ export const INVITE_TEXT = {
 export type Step =
   | { step: 'opening' }
   | { step: 'stopped'; message: string }
+  | { step: 'offline' }
   | { step: 'choose' }
   | { step: 'new' }
   | { step: 'existing' }
@@ -70,6 +71,7 @@ export function InviteScreen({
   onChoose,
   onSubmit,
   storeLinks,
+  onRetry,
 }: {
   view: Step;
   invite: InviteView | null;
@@ -80,9 +82,21 @@ export function InviteScreen({
   onChoose: (step: 'choose' | 'new' | 'existing' | 'notMe') => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   storeLinks: StoreLinks;
+  /** Try again after a dropped connection (DIP-STEW-139 D-7): repeats the lookup with the token in memory. */
+  onRetry?: () => void;
 }) {
   if (view.step === 'opening') return <p>{INVITE_TEXT.opening}</p>;
   if (view.step === 'stopped') return <p role="status">{view.message}</p>;
+  if (view.step === 'offline') {
+    return (
+      <>
+        <p role="status">{CONNECTION_TEXT.offline}</p>
+        <button type="button" onClick={onRetry}>
+          {CONNECTION_TEXT.tryAgain}
+        </button>
+      </>
+    );
+  }
   if (view.step === 'notMe') return <p role="status">{INVITE_MESSAGES.notMe}</p>;
   if (view.step === 'done') {
     return (
@@ -188,20 +202,31 @@ export function InviteContent({
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    // The token leaves the address bar at once (B-2).
-    const token = tokenFromHash(window.location.hash);
-    window.history.replaceState(null, '', window.location.pathname);
-    tokenRef.current = token;
-    void lookupInvite(token, (url, init) => fetch(url, init)).then((result) => {
+  const lookup = useCallback(() => {
+    void lookupInvite(tokenRef.current, (url, init) => fetch(url, init)).then((result) => {
       if (result.kind === 'ready') {
         setInvite(result.invite);
         setView({ step: 'choose' });
+      } else if (result.kind === 'offline') {
+        setView({ step: 'offline' });
       } else {
         setView({ step: 'stopped', message: result.message });
       }
     });
   }, []);
+
+  useEffect(() => {
+    // The token leaves the address bar at once (B-2).
+    const token = tokenFromHash(window.location.hash);
+    window.history.replaceState(null, '', window.location.pathname);
+    tokenRef.current = token;
+    lookup();
+  }, [lookup]);
+
+  function retry() {
+    setView({ step: 'opening' });
+    lookup();
+  }
 
   function choose(step: 'choose' | 'new' | 'existing' | 'notMe') {
     const pending = codeAuthRef.current;
@@ -259,6 +284,7 @@ export function InviteContent({
       onChoose={choose}
       onSubmit={onSubmit}
       storeLinks={storeLinks}
+      onRetry={retry}
     />
   );
 }

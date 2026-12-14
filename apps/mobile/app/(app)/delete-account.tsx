@@ -9,6 +9,7 @@ import { useShell } from '../../components/ShellProvider';
 import { DELETE_ACCOUNT_TEXT, deleteMyAccount, lastParentTextFor, loadDeleteView, type DeleteView, type ParentChoice } from '../../lib/delete-account';
 import type { PeopleClient } from '../../lib/people';
 import { useAuth } from '../../lib/session';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // Delete my account (S3.4; DIP-S3.4 B-1 a, B-3 a, D-4), reached from Settings and drawn inside the
 // (app) shell like every other page. Anyone but the owner deletes their own account after a
@@ -81,8 +82,7 @@ export default function DeleteAccount() {
   if (view === 'error') {
     return (
       <ShellPage title={DELETE_ACCOUNT_TEXT.title} back="/settings">
-        <Banner tone="error" title={DELETE_ACCOUNT_TEXT.loadFailed} />
-        <Button label={DELETE_ACCOUNT_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+        <LoadProblem fallback={DELETE_ACCOUNT_TEXT.loadFailed} onTryAgain={() => load()} />
       </ShellPage>
     );
   }

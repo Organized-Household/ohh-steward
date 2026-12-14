@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { AUTH_MESSAGES, INVITE_MESSAGES, TWO_STEP_CODE_TEXT } from '@ohh/shared';
+import { AUTH_MESSAGES, CONNECTION_TEXT, INVITE_MESSAGES, TWO_STEP_CODE_TEXT } from '@ohh/shared';
 import { INVITE_TEXT, InviteScreen, type Step } from './InviteContent';
 import {
   acceptWithCode,
@@ -120,11 +120,29 @@ describe('reading and looking up the link', () => {
     const none = answering(200, BEA);
     expect(await lookupInvite(null, none.fetchImpl)).toEqual({ kind: 'stopped', message: INVITE_MESSAGES.inviteClosed });
     expect(none.seen).toEqual([]);
+    // Any other answer from the server keeps the general failure line.
+    expect(await lookupInvite(TOKEN, answering(500, {}).fetchImpl)).toEqual({ kind: 'stopped', message: INVITE_MESSAGES.failed });
+  });
+
+  // DIP-STEW-139 D-7: a request that never reached the server is "offline", so the page offers Try again
+  // with the token it still holds.
+  it('answers offline when the lookup never reached the server, and keeps closed invites closed', async () => {
     expect(
       await lookupInvite(TOKEN, async () => {
-        throw new Error('offline');
+        throw new TypeError('Failed to fetch');
       }),
-    ).toEqual({ kind: 'stopped', message: INVITE_MESSAGES.failed });
+    ).toEqual({ kind: 'offline' });
+    expect(await lookupInvite(TOKEN, answering(410, { error: 'invite_closed' }).fetchImpl)).toEqual({
+      kind: 'stopped',
+      message: INVITE_MESSAGES.inviteClosed,
+    });
+  });
+
+  it('shows the offline line with Try again only for a dropped connection', () => {
+    const offline = textOf(screen({ step: 'offline' }));
+    expect(offline).toContain(CONNECTION_TEXT.offline);
+    expect(offline).toContain(CONNECTION_TEXT.tryAgain);
+    expect(textOf(screen({ step: 'stopped', message: INVITE_MESSAGES.inviteClosed }))).not.toContain(CONNECTION_TEXT.tryAgain);
   });
 });
 

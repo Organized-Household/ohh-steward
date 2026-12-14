@@ -25,6 +25,7 @@ import {
   loadForm,
   type FormState,
 } from '../../lib/transactions';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // Import (S11.7; DIP-S11.7 D-3, pattern AddSpending form). A parent picks a CSV file written to the
 // template; it is read and checked on the phone, shown as a preview, and only Add saves the good rows,
@@ -74,8 +75,7 @@ export default function Import() {
         {form.status === 'no-budget' ? <Text>{ENTRY_TEXT.noBudget}</Text> : null}
         {form.status === 'error' || form.status === 'unavailable' || form.status === 'deleted' ? (
           <>
-            <Banner tone="error" title={ENTRY_TEXT.loadFailed} />
-            <Button label={ENTRY_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+            <LoadProblem fallback={ENTRY_TEXT.loadFailed} onTryAgain={() => load()} />
           </>
         ) : null}
       </ShellPage>

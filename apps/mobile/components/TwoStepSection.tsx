@@ -17,6 +17,7 @@ import {
   type Authenticator,
   type AuthenticatorsResult,
 } from '../lib/two-step';
+import { LoadProblem } from './LoadProblem';
 
 type Confirming = { kind: 'remove'; authenticator: Authenticator } | { kind: 'off' } | null;
 
@@ -69,8 +70,7 @@ export function TwoStepSection() {
     return (
       <View style={{ gap: 12 }}>
         {heading}
-        <Banner tone="error" title={TWO_STEP_TEXT.loadFailed} />
-        <Button label={TWO_STEP_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+        <LoadProblem fallback={TWO_STEP_TEXT.loadFailed} onTryAgain={() => load()} />
       </View>
     );
   }

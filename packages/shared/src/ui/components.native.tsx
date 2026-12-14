@@ -2,8 +2,8 @@
 // holds text has a fixed height, so text grows with the phone's setting and is never cut off (AC4).
 import { Eye, EyeOff } from 'lucide-react-native';
 import { Menu } from 'lucide-react-native';
-import { createContext, useContext, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text as RNText, TextInput, View } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Platform, Pressable, RefreshControl, ScrollView, Text as RNText, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import {
   DEFAULT_BODY_FONT,
   DEFAULT_COLOR_PAIR,
@@ -40,6 +40,7 @@ import {
   screenStateText,
   textSpec,
 } from './specs';
+import { screenScrollLayout } from './screen-layout';
 import { nativeBox, nativeText } from './style-native';
 import {
   MENU_LABEL,
@@ -261,17 +262,43 @@ export function Banner({ title, message, tone = 'notice' }: BannerProps) {
   );
 }
 
-export function Screen({ state = 'ready', message, contentTopInset = 0, contentBottomInset = 0, children }: ScreenProps) {
+export function Screen({ state = 'ready', message, contentTopInset = 0, contentBottomInset = 0, onRefresh, children }: ScreenProps) {
   const colors = useThemeColors();
   const body = useBodyFont();
   const base = nativeBox(screenSpec, colors);
   const top = base.paddingVertical ?? base.padding ?? 0;
   const bottom = base.paddingVertical ?? base.padding ?? 0;
+  // DIP-STEW-139 D-1: a page that can be pulled down to refresh keeps its spinner below row 2.
+  const layout = screenScrollLayout(Platform.OS, top, contentTopInset, onRefresh !== undefined);
   const box = {
     ...base,
-    ...(contentTopInset > 0 ? { paddingTop: top + contentTopInset } : {}),
+    paddingTop: layout.paddingTop,
     ...(contentBottomInset > 0 ? { paddingBottom: bottom + contentBottomInset } : {}),
   };
+  const [refreshing, setRefreshing] = useState(false);
+  const runRefresh = useCallback(() => {
+    if (!onRefresh) return;
+    setRefreshing(true);
+    void Promise.resolve()
+      .then(() => onRefresh())
+      .catch(() => undefined)
+      .finally(() => setRefreshing(false));
+  }, [onRefresh]);
+  // On iPhone the top space is a content inset (see screen-layout.ts). Row 2's height is measured after
+  // the page first draws, so when it changes while the page is still at the top, the page moves to the
+  // new resting place and its first line never sits under row 2.
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const offsetY = useRef(layout.restingOffsetY);
+  const restingY = useRef(layout.restingOffsetY);
+  useEffect(() => {
+    const before = restingY.current;
+    restingY.current = layout.restingOffsetY;
+    if (layout.insetTop === 0 || before === layout.restingOffsetY) return;
+    if (offsetY.current <= before + 1) scrollRef.current?.scrollTo({ y: layout.restingOffsetY, animated: false });
+  }, [layout.insetTop, layout.restingOffsetY]);
+  const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offsetY.current = event.nativeEvent.contentOffset.y;
+  }, []);
   let content: ReactNode = children;
   if (state === 'loading') {
     content = (
@@ -291,10 +318,26 @@ export function Screen({ state = 'ready', message, contentTopInset = 0, contentB
   }
   return (
     <ScrollView
+      ref={scrollRef}
       accessibilityState={{ busy: state === 'loading' }}
       style={{ flex: 1, backgroundColor: box.backgroundColor }}
       contentContainerStyle={{ ...box, flexGrow: 1 }}
       keyboardShouldPersistTaps="handled"
+      {...(layout.insetTop > 0
+        ? {
+            contentInset: { top: layout.insetTop },
+            scrollIndicatorInsets: { top: layout.insetTop },
+            contentOffset: { x: 0, y: layout.restingOffsetY },
+            automaticallyAdjustContentInsets: false,
+            onScroll,
+            scrollEventThrottle: 32,
+          }
+        : {})}
+      refreshControl={
+        onRefresh ? (
+          <RefreshControl refreshing={refreshing} onRefresh={runRefresh} tintColor={colors.muted} colors={[colors.ink]} progressViewOffset={layout.progressViewOffset} />
+        ) : undefined
+      }
       // DIP-UX7 D-4: with the banner on every page, the field being typed in scrolls up above the
       // keyboard on iPhone (Android already resizes the page for the keyboard).
       automaticallyAdjustKeyboardInsets

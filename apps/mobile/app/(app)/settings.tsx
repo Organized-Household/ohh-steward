@@ -7,12 +7,14 @@ import { FaceUnlockSection } from '../../components/FaceUnlockSection';
 import { FontSection } from '../../components/FontSection';
 import { NotificationsSection } from '../../components/NotificationsSection';
 import { TwoStepSection } from '../../components/TwoStepSection';
+import { LoadProblem } from '../../components/LoadProblem';
 import { ShellPage } from '../../components/ShellPage';
 import { DELETE_ACCOUNT_PATH, DELETE_ACCOUNT_TEXT } from '../../lib/delete-account';
 import { settingsDeveloperLinks } from '../../lib/design-sample';
 import { loadHouseholdNames, NICKNAME_MAX, type HouseholdNames } from '../../lib/household';
 import { loadIdleMinutes, saveIdleMinutes } from '../../lib/idle-settings';
 import { canGetNotifications } from '../../lib/local-notifications';
+import { PREFERENCES_LOAD_FAILED } from '../../lib/load-problem';
 import { loadMe, type MeResult } from '../../lib/me';
 import { canEditNickname, nicknameWordsFor, saveNickname } from '../../lib/nickname';
 import { useAuth } from '../../lib/session';
@@ -41,6 +43,8 @@ export default function Settings() {
   const [nickname, setNickname] = useState('');
   const [nicknameMessage, setNicknameMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [nicknameBusy, setNicknameBusy] = useState(false);
+  const [namesFailed, setNamesFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!client || state.status !== 'signed-in') return;
@@ -48,18 +52,29 @@ export default function Settings() {
     void loadIdleMinutes(client).then((value) => {
       if (active) setMinutes((current) => current || String(value ?? IDLE_TIMEOUT_MINUTES.default));
     });
+    return () => {
+      active = false;
+    };
+  }, [client, state.status]);
+
+  // DIP-STEW-139 D-4: the role and the household's names are read apart from the idle timeout, so Try
+  // again reads them again without touching minutes already typed.
+  useEffect(() => {
+    if (!client || state.status !== 'signed-in') return;
+    let active = true;
     void loadMe(client).then((result) => {
       if (active) setMe(result);
     });
     void loadHouseholdNames(client).then((result) => {
       if (!active) return;
       setNames(result);
+      setNamesFailed(result === null);
       setNickname((current) => current || (result?.nickname ?? ''));
     });
     return () => {
       active = false;
     };
-  }, [client, state.status]);
+  }, [client, state.status, attempt]);
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
@@ -109,7 +124,11 @@ export default function Settings() {
       <Button label="Save" onPress={() => void save()} disabled={busy} />
       {/* DIP-S11.10 B-4 (a), B-5 (a): under the idle timeout, for everyone, on a phone with a strong biometric. */}
       {state.status === 'signed-in' ? <FaceUnlockSection userId={state.session.user.id} /> : null}
-      {canEditNickname(me) ? (
+      {/* DIP-STEW-139 D-4: sections that couldn't load say so, with Try again, instead of not showing. */}
+      {me?.status === 'error' || (canEditNickname(me) && namesFailed) ? (
+        <LoadProblem fallback={PREFERENCES_LOAD_FAILED} onTryAgain={() => setAttempt((n) => n + 1)} />
+      ) : null}
+      {canEditNickname(me) && !namesFailed ? (
         <>
           <Text variant="section" level={2}>
             {nicknameText.heading}

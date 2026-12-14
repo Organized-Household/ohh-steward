@@ -1,4 +1,4 @@
-import { Badge, Banner, Button, Card, Text } from '@ohh/shared/ui';
+import { Badge, Button, Card, Text } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -19,6 +19,7 @@ import {
 import { budgetLabel } from '../../lib/home';
 import { formatMoney } from '../../lib/money';
 import { useAuth } from '../../lib/session';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // Savings goals (S6.8 AC1, AC3; DIP-S6.8 B-4, D-1). One budget's live goals: name, how much is saved
 // of the target, a thin bar and a "Reached" badge; not reached first, then by name. A tap opens the
@@ -51,12 +52,11 @@ export default function Goals() {
 
   if (list.status !== 'ok') {
     return (
-      <ShellPage title={GOAL_TEXT.title} back="/home">
+      <ShellPage title={GOAL_TEXT.title} back="/home" onRefresh={load}>
         {list.status === 'no-budget' ? <Text tone="mid">{GOAL_TEXT.noBudget}</Text> : null}
         {list.status === 'error' ? (
           <>
-            <Banner tone="error" title={GOAL_TEXT.loadFailed} />
-            <Button label={GOAL_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+            <LoadProblem fallback={GOAL_TEXT.loadFailed} onTryAgain={() => load()} />
           </>
         ) : null}
       </ShellPage>
@@ -71,7 +71,7 @@ export default function Goals() {
   }
 
   return (
-    <ShellPage title={GOAL_TEXT.title} back="/home">
+    <ShellPage title={GOAL_TEXT.title} back="/home" onRefresh={load}>
 
       <View style={{ gap: 8, alignItems: 'flex-start' }}>
         {ok.budgets.length > 1 ? (

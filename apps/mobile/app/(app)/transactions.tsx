@@ -28,6 +28,7 @@ import {
 import { budgetLabel } from '../../lib/home';
 import { useAuth } from '../../lib/session';
 import { asEntryClient, setEntryDeleted } from '../../lib/transactions';
+import { LoadProblem } from '../../components/LoadProblem';
 
 // Transactions (S6.4; DIP-S6.4 B-1 to B-4, D-1 to D-7). One budget, one calendar month, all accounts
 // or one, with who added and who changed each entry. A tap opens the entry on the Add spending
@@ -71,12 +72,11 @@ export default function Transactions() {
 
   if (list.status !== 'ok') {
     return (
-      <ShellPage title={LIST_TEXT.title} back="/home">
+      <ShellPage title={LIST_TEXT.title} back="/home" onRefresh={load}>
         {list.status === 'no-budget' ? <Text tone="mid">{LIST_TEXT.noBudget}</Text> : null}
         {list.status === 'error' ? (
           <>
-            <Banner tone="error" title={LIST_TEXT.loadFailed} />
-            <Button label={LIST_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+            <LoadProblem fallback={LIST_TEXT.loadFailed} onTryAgain={() => load()} />
           </>
         ) : null}
       </ShellPage>
@@ -113,7 +113,7 @@ export default function Transactions() {
   }
 
   return (
-    <ShellPage title={LIST_TEXT.title} back="/home">
+    <ShellPage title={LIST_TEXT.title} back="/home" onRefresh={load}>
 
       <View style={{ gap: 8, alignItems: 'flex-start' }}>
         {ok.budgets.length > 1 ? (
