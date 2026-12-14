@@ -2,7 +2,8 @@
 // budget: their spending money, what's left of today's limit, their allowance (expected or
 // received), one savings goal, "I spent money", "Ask to buy" and their latest entries. Every read
 // is an ordinary read with the child's own rights, so the database rules decide what comes back
-// (AC3). Nothing here writes. Every decision the screen makes is here.
+// (AC3). The one write is "I got it" (S7.2 D-4), through mark_allowance_received. Every decision
+// the screen makes is here.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadBudgets, type Budget } from './accounts';
 import { toListEntry, type ListEntry } from './entries';
@@ -21,8 +22,10 @@ export const CHILD_HOME_TEXT = {
   usedToday: (used: string, limit: string) => `${used} of ${limit} used today`,
   limitUsed: (limit: string) => `You've used today's ${limit}. Ask before you spend more.`,
   allowance: (amount: string) => `Allowance, ${amount}`,
-  expectedToday: 'Expected today',
-  expectedOn: (date: string) => `Expected ${date}`,
+  expectedToday: 'Expected today. Tap when you have it.',
+  expectedOn: (date: string) => `Expected ${date}. Tap when you have it.`,
+  gotIt: 'I got it',
+  markFailed: "Couldn't mark it. Check your connection and try again.",
   receivedToday: 'Received today. Added to your money.',
   receivedOn: (date: string) => `Received ${date}. Added to your money.`,
   startsOn: (date: string) => `Starts ${date}`,
@@ -137,8 +140,10 @@ export interface Schedule {
 }
 
 export interface AllowanceEntry {
+  id: string;
   scheduleId: string;
   dueDate: string;
+  amount: number;
   received: boolean;
 }
 
@@ -152,24 +157,30 @@ export interface AllowanceRow {
   id: string;
   amount: number;
   status: AllowanceStatus;
+  /** The expected entry "I got it" marks received (S7.2 D-4); null when nothing waits. */
+  entryId: string | null;
 }
 
 /**
- * One row per active schedule (D-6), with its latest entry due today or earlier. An expected entry
- * is never added to any amount on the page (S7.2 AC2).
+ * One row per active schedule (D-6). The oldest entry still expected, due today or earlier, comes
+ * first, with its own stored amount (S7.2 B-1, D-4); else the latest received one; else when the
+ * schedule starts. An expected entry is never added to any amount on the page (S7.2 AC2).
  */
 export function allowanceRows(schedules: readonly Schedule[], entries: readonly AllowanceEntry[], today: string): AllowanceRow[] {
   return [...schedules]
     .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.id.localeCompare(b.id))
     .map((schedule) => {
-      const latest = entries
-        .filter((e) => e.scheduleId === schedule.id && e.dueDate <= today)
-        .sort((a, b) => b.dueDate.localeCompare(a.dueDate))[0];
+      const due = entries.filter((e) => e.scheduleId === schedule.id && e.dueDate <= today);
+      const waiting = due.filter((e) => !e.received).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
+      if (waiting) {
+        return { id: schedule.id, amount: waiting.amount, status: { kind: 'expected', date: waiting.dueDate }, entryId: waiting.id };
+      }
+      const latest = due.sort((a, b) => b.dueDate.localeCompare(a.dueDate))[0];
       let status: AllowanceStatus;
-      if (latest) status = { kind: latest.received ? 'received' : 'expected', date: latest.dueDate };
+      if (latest) status = { kind: 'received', date: latest.dueDate };
       else if (schedule.startDate > today) status = { kind: 'starts', date: schedule.startDate };
       else status = { kind: 'nothing' };
-      return { id: schedule.id, amount: schedule.amount, status };
+      return { id: schedule.id, amount: latest ? latest.amount : schedule.amount, status, entryId: null };
     });
 }
 
@@ -278,6 +289,7 @@ export interface Query extends PromiseLike<Result> {
 /** The reads this file makes; the Supabase client provides them. */
 export interface ChildHomeClient {
   rpc(fn: 'my_budgets'): PromiseLike<Result>;
+  rpc(fn: 'mark_allowance_received', args: { p_entry_id: string }): PromiseLike<Result>;
   from(table: string): { select(columns: string): Query };
 }
 
@@ -390,8 +402,10 @@ function toSchedule(value: unknown): Schedule | null {
 function toAllowanceEntry(value: unknown): AllowanceEntry | null {
   if (typeof value !== 'object' || value === null) return null;
   const r = value as Record<string, unknown>;
-  if (!str(r.schedule_id) || !str(r.due_date) || (r.status !== 'expected' && r.status !== 'received')) return null;
-  return { scheduleId: r.schedule_id, dueDate: r.due_date, received: r.status === 'received' };
+  const amount = toAmount(r.amount);
+  if (!str(r.id) || !str(r.schedule_id) || !str(r.due_date) || amount === null) return null;
+  if (r.status !== 'expected' && r.status !== 'received') return null;
+  return { id: r.id, scheduleId: r.schedule_id, dueDate: r.due_date, amount, received: r.status === 'received' };
 }
 
 const amountOf = (row: unknown): number | null =>
@@ -434,7 +448,7 @@ export async function loadChildHome(client: ChildHomeClient, authUserId: string,
       client.from('allowance_schedules').select('id, amount, start_date').eq('budget_id', budget.id).eq('active', true),
       client
         .from('allowance_entries')
-        .select('schedule_id, due_date, status')
+        .select('id, schedule_id, due_date, status, amount')
         .eq('budget_id', budget.id)
         .lte('due_date', today)
         .order('due_date', { ascending: false })
@@ -472,5 +486,20 @@ export async function loadChildHome(client: ChildHomeClient, authUserId: string,
     };
   } catch {
     return { status: 'error' };
+  }
+}
+
+/**
+ * "I got it" (S7.2 D-4): marks one expected entry received. The database adds the income, once,
+ * even after a second tap; true when it did or already had.
+ */
+export async function markReceived(client: ChildHomeClient, entryId: string): Promise<boolean> {
+  try {
+    const { data, error } = await client.rpc('mark_allowance_received', { p_entry_id: entryId });
+    if (error || typeof data !== 'object' || data === null) return false;
+    const status = (data as Record<string, unknown>).status;
+    return status === 'received' || status === 'already_received';
+  } catch {
+    return false;
   }
 }

@@ -13,6 +13,7 @@ import {
   latelyRows,
   limitView,
   loadChildHome,
+  markReceived,
   pickGoal,
   spendingMoney,
   sumAmounts,
@@ -69,11 +70,17 @@ describe('which Home a person lands on (D-1, reviewer note 3)', () => {
     expect(body).not.toMatch(/<ShellPage\b|<FamilyBanner\b|<SafeTop\b|<TopRow\b/);
   });
 
-  it('draws Ask to buy dimmed with "Coming soon" until S7.4 (B-2), and no "I got it" before S7.2 (B-1)', () => {
+  it('draws Ask to buy dimmed with "Coming soon" until S7.4 (B-2)', () => {
     const body = readFileSync(join(COMPONENTS, 'ChildHome.tsx'), 'utf8');
     expect(body).toMatch(/label=\{CHILD_HOME_TEXT\.askToBuy\}[^>]*disabled/);
     expect(body).toContain('CHILD_HOME_TEXT.comingSoon');
-    expect(body).not.toMatch(/I got it/);
+  });
+
+  it('draws the gold "I got it" on an expected allowance only, and it marks that entry (S7.2 D-4)', () => {
+    const body = readFileSync(join(COMPONENTS, 'ChildHome.tsx'), 'utf8');
+    expect(body).toMatch(/row\.entryId === null \? null : \(\s*<Button\s+label=\{CHILD_HOME_TEXT\.gotIt\}\s+variant="accent"/);
+    expect(body).toContain('markReceived(client, entryId)');
+    expect(CHILD_HOME_TEXT.gotIt).toBe('I got it');
   });
 });
 
@@ -146,27 +153,37 @@ describe("today's limit (D-5)", () => {
 describe('allowance rows (D-6)', () => {
   const today = '2026-12-14';
   const s = (id: string, startDate: string) => ({ id, amount: 10, startDate });
+  const e = (scheduleId: string, dueDate: string, received: boolean, amount = 10) => ({
+    id: `${scheduleId}-${dueDate}`,
+    scheduleId,
+    dueDate,
+    amount,
+    received,
+  });
 
-  it('shows the latest entry due today or earlier, expected or received', () => {
+  it('shows the entry due today or earlier that waits, with its own amount and id for "I got it"', () => {
     const rows = allowanceRows(
       [s('w', '2026-11-01')],
-      [
-        { scheduleId: 'w', dueDate: '2026-12-07', received: true },
-        { scheduleId: 'w', dueDate: '2026-12-14', received: false },
-        { scheduleId: 'w', dueDate: '2026-12-21', received: false },
-      ],
+      [e('w', '2026-12-07', true), e('w', '2026-12-14', false, 8), e('w', '2026-12-21', false)],
       today,
     );
-    expect(rows).toEqual([{ id: 'w', amount: 10, status: { kind: 'expected', date: '2026-12-14' } }]);
+    expect(rows).toEqual([{ id: 'w', amount: 8, status: { kind: 'expected', date: '2026-12-14' }, entryId: 'w-2026-12-14' }]);
+  });
+
+  it('shows the oldest waiting entry first after a missed week (S7.2 D-4)', () => {
+    const rows = allowanceRows([s('w', '2026-11-01')], [e('w', '2026-12-14', false), e('w', '2026-12-07', false, 5)], today);
+    expect(rows).toEqual([{ id: 'w', amount: 5, status: { kind: 'expected', date: '2026-12-07' }, entryId: 'w-2026-12-07' }]);
+  });
+
+  it('shows the latest received entry when nothing waits, with no button', () => {
+    const rows = allowanceRows([s('w', '2026-11-01')], [e('w', '2026-12-07', true, 5), e('w', '2026-12-14', true, 8)], today);
+    expect(rows).toEqual([{ id: 'w', amount: 8, status: { kind: 'received', date: '2026-12-14' }, entryId: null }]);
   });
 
   it("keeps each schedule's own entries apart", () => {
     const rows = allowanceRows(
       [s('a', '2026-11-01'), s('b', '2026-12-01')],
-      [
-        { scheduleId: 'a', dueDate: '2026-12-12', received: true },
-        { scheduleId: 'b', dueDate: '2026-12-13', received: false },
-      ],
+      [e('a', '2026-12-12', true), e('b', '2026-12-13', false)],
       today,
     );
     expect(rows.map((r) => r.status)).toEqual([
@@ -181,8 +198,8 @@ describe('allowance rows (D-6)', () => {
   });
 
   it('words each status plainly', () => {
-    expect(allowanceLine({ kind: 'expected', date: today }, today, 'en-US')).toBe('Expected today');
-    expect(allowanceLine({ kind: 'expected', date: '2026-12-12' }, today, 'en-US')).toBe('Expected Dec 12');
+    expect(allowanceLine({ kind: 'expected', date: today }, today, 'en-US')).toBe('Expected today. Tap when you have it.');
+    expect(allowanceLine({ kind: 'expected', date: '2026-12-12' }, today, 'en-US')).toBe('Expected Dec 12. Tap when you have it.');
     expect(allowanceLine({ kind: 'received', date: today }, today, 'en-US')).toBe('Received today. Added to your money.');
     expect(allowanceLine({ kind: 'received', date: '2026-12-12' }, today, 'en-US')).toBe('Received Dec 12. Added to your money.');
     expect(allowanceLine({ kind: 'starts', date: '2026-12-19' }, today, 'en-US')).toBe('Starts Dec 19');
@@ -338,7 +355,7 @@ const full: Record<string, Answer> = {
   transactions: { data: [], error: null },
   daily_limits: { data: [{ amount: '10.00' }], error: null },
   allowance_schedules: { data: [{ id: 's1', amount: '10.00', start_date: '2026-11-01' }], error: null },
-  allowance_entries: { data: [{ schedule_id: 's1', due_date: '2026-12-14', status: 'expected' }], error: null },
+  allowance_entries: { data: [{ id: 'e1', schedule_id: 's1', due_date: '2026-12-14', status: 'expected', amount: '10.00' }], error: null },
 };
 
 describe('loading Child home (D-2, D-9)', () => {
@@ -350,7 +367,7 @@ describe('loading Child home (D-2, D-9)', () => {
       today: '2026-12-14',
       spending: { ok: true, value: 31.5 },
       limit: { ok: true, value: { limit: 10, used: 3, left: 7 } },
-      allowance: { ok: true, value: [{ id: 's1', status: { kind: 'expected', date: '2026-12-14' } }] },
+      allowance: { ok: true, value: [{ id: 's1', amount: 10, status: { kind: 'expected', date: '2026-12-14' }, entryId: 'e1' }] },
       goal: { ok: true, value: { id: 'g', percent: 57 } },
       lately: { ok: true, value: [] },
     });
@@ -409,5 +426,35 @@ describe('loading Child home (D-2, D-9)', () => {
       status: 'error',
     });
     expect(await loadChildHome(fakeDb({ ...full, my_budgets: 'throw' }).db, 'u-leo', NOW)).toEqual({ status: 'error' });
+  });
+});
+
+describe('"I got it" (S7.2 D-4)', () => {
+  const client = (answer: { data: unknown; error: { message?: string } | null } | 'throw') => {
+    const calls: unknown[][] = [];
+    const db = {
+      rpc: (...args: unknown[]) => {
+        calls.push(args);
+        return answer === 'throw' ? Promise.reject(new Error('offline')) : Promise.resolve(answer);
+      },
+    } as unknown as ChildHomeClient;
+    return { db, calls };
+  };
+
+  it('marks the one entry through mark_allowance_received', async () => {
+    const { db, calls } = client({ data: { status: 'received', transaction_id: 't1' }, error: null });
+    expect(await markReceived(db, 'e1')).toBe(true);
+    expect(calls).toEqual([['mark_allowance_received', { p_entry_id: 'e1' }]]);
+  });
+
+  it('counts a second tap as done: the database adds nothing the second time', async () => {
+    const { db } = client({ data: { status: 'already_received', transaction_id: 't1' }, error: null });
+    expect(await markReceived(db, 'e1')).toBe(true);
+  });
+
+  it('reports a refusal or a lost connection as not done', async () => {
+    expect(await markReceived(client({ data: null, error: { message: 'not_due' } }).db, 'e1')).toBe(false);
+    expect(await markReceived(client('throw').db, 'e1')).toBe(false);
+    expect(await markReceived(client({ data: { status: 'odd' }, error: null }).db, 'e1')).toBe(false);
   });
 });

@@ -1,8 +1,9 @@
 // Child home's body (S7.1; DIP-S7.1 D-3 to D-9), drawn inside My budget's ShellPage, so the
 // family banner, the menu row and the footer stay where the shell puts them. Layout follows the
 // KidHome mockup with the theme's tokens: the dark card with spending money and today's limit, the
-// allowance rows, one goal, the two buttons and "Lately". Read-only: nothing here writes. Ask to buy
-// is dimmed with "Coming soon" until S7.4 (B-2); the button that marks an allowance received comes with S7.2 (B-1).
+// allowance rows, one goal, the two buttons and "Lately". The one write is the allowance row's
+// "I got it" (S7.2 D-4), which marks the oldest expected entry received. Ask to buy is dimmed with
+// "Coming soon" until S7.4 (B-2).
 import { Banner, Button, Card, HeaderBlock, Text, useThemeColors } from '@ohh/shared/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -14,6 +15,7 @@ import {
   asChildHomeClient,
   CHILD_HOME_TEXT,
   loadChildHome,
+  markReceived,
   money,
   type ChildHomeState,
   type Part,
@@ -35,6 +37,8 @@ export function ChildHome({
   const router = useRouter();
   const colors = useThemeColors();
   const [state, setState] = useState<ChildHomeState | null>(null);
+  const [marking, setMarking] = useState<string | null>(null);
+  const [markFailed, setMarkFailed] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const result = await loadChildHome(client, authUserId);
@@ -63,6 +67,14 @@ export function ChildHome({
   const { budget, today } = state;
   const cash = (amount: number) => money(amount, budget.currency);
   const retry = () => void load();
+  const gotIt = async (entryId: string) => {
+    setMarking(entryId);
+    setMarkFailed(null);
+    const done = await markReceived(client, entryId);
+    setMarking(null);
+    if (!done) setMarkFailed(entryId);
+    await load();
+  };
 
   return (
     <View style={{ gap: 12 }}>
@@ -130,6 +142,21 @@ export function ChildHome({
                   <Text variant="small" tone={row.status.kind === 'received' ? 'good' : row.status.kind === 'expected' ? 'accentInk' : 'muted'}>
                     {allowanceLine(row.status, today)}
                   </Text>
+                  {row.entryId === null ? null : (
+                    <Button
+                      label={CHILD_HOME_TEXT.gotIt}
+                      variant="accent"
+                      disabled={marking !== null}
+                      onPress={() => {
+                        if (row.entryId !== null) void gotIt(row.entryId);
+                      }}
+                    />
+                  )}
+                  {row.entryId !== null && markFailed === row.entryId ? (
+                    <Text variant="small" tone="warn">
+                      {CHILD_HOME_TEXT.markFailed}
+                    </Text>
+                  ) : null}
                 </Card>
               ))}
             </View>

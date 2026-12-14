@@ -221,8 +221,8 @@ end $$;
 insert into public.allowance_schedules (household_id, budget_id, child_person_id, amount, frequency, day, start_date, destination_record_id)
   values (pg_temp.id('h1'), pg_temp.budget(pg_temp.id('kid')), pg_temp.id('kid'), 5, 'weekly', 6, date '2026-12-01', pg_temp.id('kid_acct')),
          (pg_temp.id('h2'), pg_temp.budget(pg_temp.id('kid2')), pg_temp.id('kid2'), 5, 'weekly', 6, date '2026-12-01', pg_temp.id('kid2_acct'));
-insert into public.allowance_entries (household_id, budget_id, schedule_id, due_date)
-  select household_id, budget_id, id, date '2026-12-05' from public.allowance_schedules;
+insert into public.allowance_entries (household_id, budget_id, schedule_id, due_date, amount)
+  select household_id, budget_id, id, date '2026-12-05', amount from public.allowance_schedules;
 insert into public.daily_limits (household_id, child_person_id, amount)
   values (pg_temp.id('h1'), pg_temp.id('kid'), 10), (pg_temp.id('h2'), pg_temp.id('kid2'), 10);
 insert into public.purchase_requests (household_id, budget_id, child_person_id, amount, description)

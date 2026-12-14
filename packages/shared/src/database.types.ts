@@ -7,14 +7,14 @@ export type Database = {
           Tables: {
             "allowance_entries": {
                   Row: {
-                    "budget_id": string,"created_at": string,"due_date": string,"household_id": string,"id": string,"received_by": string | null,"received_transaction_id": string | null,"schedule_id": string,"status": Database["public"]['Enums']["allowance_entry_status"]
+                    "amount": number,"budget_id": string,"created_at": string,"due_date": string,"household_id": string,"id": string,"received_by": string | null,"received_transaction_id": string | null,"schedule_id": string,"status": Database["public"]['Enums']["allowance_entry_status"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "budget_id": string,"created_at"?: string,"due_date": string,"household_id": string,"id"?: string,"received_by"?: string | null,"received_transaction_id"?: string | null,"schedule_id": string,"status"?: Database["public"]['Enums']["allowance_entry_status"]
+                    "amount": number,"budget_id": string,"created_at"?: string,"due_date": string,"household_id": string,"id"?: string,"received_by"?: string | null,"received_transaction_id"?: string | null,"schedule_id": string,"status"?: Database["public"]['Enums']["allowance_entry_status"]
                   }
                   Update: {
-                    "budget_id"?: string,"created_at"?: string,"due_date"?: string,"household_id"?: string,"id"?: string,"received_by"?: string | null,"received_transaction_id"?: string | null,"schedule_id"?: string,"status"?: Database["public"]['Enums']["allowance_entry_status"]
+                    "amount"?: number,"budget_id"?: string,"created_at"?: string,"due_date"?: string,"household_id"?: string,"id"?: string,"received_by"?: string | null,"received_transaction_id"?: string | null,"schedule_id"?: string,"status"?: Database["public"]['Enums']["allowance_entry_status"]
                   }
                   Relationships: [
                     {
@@ -45,14 +45,14 @@ isOneToOne: false
                   ]
                 },"allowance_schedules": {
                   Row: {
-                    "active": boolean,"amount": number,"budget_id": string,"child_person_id": string,"created_at": string,"day": number,"destination_record_id": string,"frequency": Database["public"]['Enums']["allowance_frequency"],"household_id": string,"id": string,"start_date": string
+                    "active": boolean,"amount": number,"budget_id": string,"child_person_id": string,"created_at": string,"day": number,"destination_record_id": string,"entries_from": string,"frequency": Database["public"]['Enums']["allowance_frequency"],"household_id": string,"id": string,"start_date": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "active"?: boolean,"amount": number,"budget_id": string,"child_person_id": string,"created_at"?: string,"day": number,"destination_record_id": string,"frequency": Database["public"]['Enums']["allowance_frequency"],"household_id": string,"id"?: string,"start_date": string
+                    "active"?: boolean,"amount": number,"budget_id": string,"child_person_id": string,"created_at"?: string,"day": number,"destination_record_id": string,"entries_from": string,"frequency": Database["public"]['Enums']["allowance_frequency"],"household_id": string,"id"?: string,"start_date": string
                   }
                   Update: {
-                    "active"?: boolean,"amount"?: number,"budget_id"?: string,"child_person_id"?: string,"created_at"?: string,"day"?: number,"destination_record_id"?: string,"frequency"?: Database["public"]['Enums']["allowance_frequency"],"household_id"?: string,"id"?: string,"start_date"?: string
+                    "active"?: boolean,"amount"?: number,"budget_id"?: string,"child_person_id"?: string,"created_at"?: string,"day"?: number,"destination_record_id"?: string,"entries_from"?: string,"frequency"?: Database["public"]['Enums']["allowance_frequency"],"household_id"?: string,"id"?: string,"start_date"?: string
                   }
                   Relationships: [
                     {
@@ -519,6 +519,9 @@ isOneToOne: false
                            },
 "kid_sign_in_succeeded":
 { Args: { "p_person_id": string }; Returns: undefined
+                           },
+"mark_allowance_received":
+{ Args: { "p_entry_id": string }; Returns: Json
                            },
 "move_goal_money":
 { Args: { "p_account_id": string,"p_amount": number,"p_direction": string,"p_goal_id": string }; Returns: string
