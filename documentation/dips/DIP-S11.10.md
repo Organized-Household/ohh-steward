@@ -6,7 +6,7 @@
 | DIP ID | DIP-S11.10 |
 | Author | Persona 5 (Forge v3), written at pick time per the owner's override ("DIPs in repo", Dec 11, 2026) |
 | Date | 2026-12-14 |
-| Readiness | Waiting for the reviewer: B-1 to B-5. |
+| Readiness | Approved by the reviewer (Dec 14): B-1 (a) lock instead of sign-out, B-2 (a) face or fingerprint only, B-3 (a) 14 days, B-4 (a) Settings row with small print, B-5 (a) everyone, with six build notes. Built; see As built. |
 | Sources | BACKLOG.md S11.10 (AC1 to AC3; intent "Device check to reopen, never to replace the first sign-in"; screen Settings; needs a store build); DVP TC-11.10-1 to TC-11.10-3; PSDD §1.3 item 10; PIB O1, §settings ("Face ID (extra)"); OC-11 (S11.10 and S11.1 add native modules, land together at the end of batch 3); DIP-S3.3 (idle timeout), DIP-S3.6 (two-step); ATD DD-07, AA-2; Execution Manifest §5.3 (no custom auth or crypto) |
 
 ## What is already there
@@ -103,10 +103,25 @@ It calls `expo-local-authentication` through one small interface, so tests pass 
 
 ## Phone taps for Joseph (invented data)
 These need the new phone builds from the end of batch 3 (D-5).
-1. Sign in as a parent. Menu → **Settings**: set the idle timeout to **5** minutes. Turn on **Face ID**, and pass the check when the phone asks.
-2. Leave the app alone for 6 minutes, then open it: the lock screen shows. Tap **Unlock with Face ID**, pass: Home opens without your password.
-3. Wait 6 minutes again. Tap **Unlock with Face ID**, then cancel the phone's check: the sign-in screen shows, and you need your password.
-4. Sign in again, wait 6 minutes, and tap **Sign in with password**: the sign-in screen shows.
-5. Settings → turn **Face ID** off. Wait 6 minutes: the sign-in screen shows, as before this story.
-6. Sign in on a second phone (or after deleting and reinstalling the app on Android): no lock screen, and a full sign-in is needed.
-7. Set the idle timeout back to what you had.
+1. Sign in as a parent. Menu → **Settings**: set the idle timeout to **5** minutes and tap **Save**. Under it, tap **Turn on Face ID** (on Android, **Turn on fingerprint unlock**) and pass the check. The line says "On for this phone."
+2. Leave the app alone for 6 minutes, then open it: "Steward is locked" shows, with no family name or banner. Tap **Unlock with Face ID**, pass: Home opens without your password, and its numbers load fresh.
+3. Swipe up to the app switcher with Steward open: its picture is a plain screen, not your Home.
+4. Wait 6 minutes again. Tap **Unlock with Face ID**, then cancel the phone's check: the sign-in screen shows, and you need your password. Settings now shows Face ID off (signing out turns it off).
+5. Sign in again, turn Face ID back on, wait 6 minutes, and tap **Sign in with password**: the sign-in screen shows.
+6. Sign in again, turn Face ID on, then **Turn off Face ID**. Wait 6 minutes: the sign-in screen shows, as before this story.
+7. On a phone with no face or fingerprint set up, Settings has no Face ID section.
+8. Set the idle timeout back to what you had.
+
+## As built
+- **Package:** `expo-local-authentication` 58.0.3 (the SDK 58 version), with its config plugin and the Face ID reason "Steward uses Face ID to reopen the app after it locks." Both fingerprints change again with S11.1's module: Android `30398cf99f8791635e3f4e3e5a75d9eab6dbf168`, iOS `9b43223559d4e45cadbf0de05e598f8850d76709`.
+- **Only a strong biometric (build note 1):** `lib/biometrics.ts` offers Face ID only when the phone reports a strong biometric set up (`getEnrolledLevelAsync` is `BIOMETRIC_STRONG`, with hardware and enrolment). The check uses `disableDeviceFallback: true` and `biometricsSecurityLevel: 'strong'`, so the phone's passcode is never offered. A phone with only a weak face unlock sees no Face ID section. The label follows the phone: "Face ID" on an iPhone with Face ID, "fingerprint unlock" on Touch ID and on Android phones with a fingerprint, "face unlock" on an Android phone whose strong biometric is a face.
+- **Biometrics removed (build note 2):** each lock and each unlock asks the phone again. If nothing strong is set up any more, the lock becomes a full sign-out and the Face ID record is removed.
+- **The lock (D-3, build note 3):** `lib/idle.ts` takes a `lock` step; for a record it can trust, `face-unlock` says lock or sign out. A record from before this story (no last full sign-in time), another person's, an unreadable one or a clock that went back signs out as before. The session state `locked` carries no session. The root layout keeps the screens mounted but not drawn (and hidden from screen readers) and shows the lock screen, which uses the sign-in look with no banner, names or reads. Token refresh is held while locked (`holdTokenRefresh`), even when the app comes back to the front. Closing and reopening the app while locked locks again.
+- **App switcher (build note 3):** with Face ID on, a plain cover in the theme's background colour is drawn over the screens whenever the app leaves the front, and removed when it returns. On iPhone this is in place before the phone takes its picture. On Android it depends on timing; a native setting that blocks the picture would need another native change and is not in this story.
+- **Unlock (build note 4):** a pass first asks the server for a fresh session (`refreshSession`). A failure, or a session for another person, signs out (S3.7 cutoff, removed two-step, revoked token). Only then does the idle count start again, and the screens start again (a new key on the navigator), so nothing read before the lock shows before fresh reads. A session that still owed its two-step code still owes it.
+- **14 days (build note 5):** counted on this phone from the last full sign-in, kept in the idle record (`signedInMs`, set when a fresh record starts). It's a convenience, not a server rule; the server-side limit is follow-up item 12 in batch-3-store-release-follow-ups.md. A lock on day 13 can't be reopened on day 15.
+- **Failures (build note 6):** a non-match says "That didn't match. Try again." Five non-matches in a row, counted in secure storage so closing the app doesn't reset them, sign out. A cancel, the phone's lockout or any other phone error signs out at once. A count that can't be saved signs out.
+- **Sign-out removes it:** every sign-out, including "Sign in with password", a failed unlock and the 14 days running out, removes Face ID for that person on this phone (B-4 (a)), so they turn it on again after the next full sign-in.
+- **Phone storage:** the Face ID record is under `ohh.face.<user id>` with the same `WHEN_UNLOCKED_THIS_DEVICE_ONLY` setting as the session. It holds only the user id and the failure count.
+- **Screens:** four (app) pages that read the session token treat `locked` like `loading`, since they aren't drawn while locked. The Face ID section is on Settings under the idle timeout, inside its ShellPage, for everyone (B-5 (a)); its button is "Turn on Face ID" / "Turn off Face ID" with "On/Off for this phone".
+- **Tests:** `lib/face-unlock.test.ts` (TC-11.10-1 to 3, turning on and off, the five-try count, the 14 days, biometrics removed, the source checks for the passcode setting, held refresh, refresh before showing, and the hidden screens) and `lib/biometrics.test.ts` (which biometric counts, and how each phone answer is read). The existing idle tests are unchanged and pass: without a `lock` step the guard behaves exactly as before.

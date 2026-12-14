@@ -60,7 +60,7 @@ export default function DeleteAccount() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || view === null) return <ShellPage title={DELETE_ACCOUNT_TEXT.title} back="/settings" state="loading" />;
+  if (state.status === 'loading' || state.status === 'locked' || view === null) return <ShellPage title={DELETE_ACCOUNT_TEXT.title} back="/settings" state="loading" />;
 
   // Signing out clears the shell's banner and badge (ShellProvider); the badge is zeroed first so
   // nothing of this household shows while the sign-out runs. Scope local, as the menu's Sign out.

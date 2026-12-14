@@ -4,12 +4,13 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { useThemeColors } from '@ohh/shared/ui';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { View, type HostInstance } from 'react-native';
+import { StyleSheet, View, type HostInstance } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BodyFontProvider } from '../components/BodyFontProvider';
 import { ColourPairProvider } from '../components/ColourPairProvider';
 import { BODY_FONT_FILES } from '../components/font-files';
 import { EnvironmentFooter } from '../components/EnvironmentFooter';
+import { LockScreen } from '../components/LockScreen';
 import { DeviceInsetsContext } from '../lib/device-insets';
 import { footerLayout } from '../lib/footer';
 import { MenuBoundsContext } from '../lib/menu-bounds';
@@ -52,6 +53,30 @@ function WithFooter({ children }: { children: ReactNode }) {
   );
 }
 
+// DIP-S11.10 D-3, D-4, build notes 3 and 4: while locked, the screens stay mounted but aren't drawn
+// (nor read by a screen reader), and the lock screen shows instead. Each unlock starts the screens
+// again (a new key), so nothing read before the lock shows before fresh reads. With Face ID on, the
+// screens are covered while the app is away from the front, for the phone's app-switcher picture.
+function LockGate({ children }: { children: ReactNode }) {
+  const { state, covered, generation } = useAuth();
+  const colors = useThemeColors();
+  const locked = state.status === 'locked';
+  return (
+    <View style={{ flex: 1 }}>
+      <View
+        key={generation}
+        style={{ flex: 1, display: locked ? 'none' : 'flex' }}
+        accessibilityElementsHidden={locked}
+        importantForAccessibility={locked ? 'no-hide-descendants' : 'auto'}
+      >
+        {children}
+      </View>
+      {state.status === 'locked' ? <LockScreen kind={state.kind} /> : null}
+      {covered ? <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]} /> : null}
+    </View>
+  );
+}
+
 export default function RootLayout() {
   // S1.4: both fonts are bundled with the app. Nothing shows until they load; if loading fails,
   // the phone's own font is used rather than blocking the app.
@@ -81,6 +106,7 @@ export default function RootLayout() {
       <ColourPairProvider>
         <BodyFontProvider>
         <WithFooter>
+          <LockGate>
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen
               name="menu"
@@ -91,6 +117,7 @@ export default function RootLayout() {
               }}
             />
           </Stack>
+          </LockGate>
         </WithFooter>
         </BodyFontProvider>
       </ColourPairProvider>

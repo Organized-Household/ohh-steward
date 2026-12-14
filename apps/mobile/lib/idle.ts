@@ -5,6 +5,9 @@
 // device's refresh token). No record means a fresh sign-in (the record is removed whenever the
 // app finds nobody signed in), so counting starts then. A record that cannot be trusted
 // (unreadable, another person's, a clock that went backwards) signs out: fail closed.
+// S11.10 (DIP-S11.10 D-3): with Face ID on for this person, `lock` says to lock instead of signing
+// out, for a record that can be trusted. The record keeps the time of the last full sign-in on this
+// phone (`signedInMs`, set when a fresh record starts); a record without it never locks.
 import { IDLE_TIMEOUT_MINUTES, idleExpired, isIdleMinutes } from '@ohh/shared';
 import type { AuthStorage } from './secure-storage';
 
@@ -16,6 +19,8 @@ export interface IdleRecord {
   userId: string;
   minutes: number;
   lastActiveMs: number;
+  /** When this person last signed in in full on this phone (S11.10 B-3). */
+  signedInMs?: number;
 }
 
 export interface IdleDeps {
@@ -25,25 +30,34 @@ export interface IdleDeps {
   signOut: () => Promise<void>;
   /** The person's own setting from the database, or null when it cannot be read now. */
   fetchMinutes: () => Promise<number | null>;
+  /** S11.10: lock instead of signing out for this trustworthy record? Absent or failing: sign out. */
+  lock?: (record: IdleRecord) => Promise<boolean>;
 }
 
-export type IdleCheck = 'active' | 'expired';
+export type IdleCheck = 'active' | 'expired' | 'locked';
 
 function parseRecord(raw: string | null): IdleRecord | null | 'bad' {
   if (raw === null) return null;
   try {
     const value: unknown = JSON.parse(raw);
     if (typeof value !== 'object' || value === null) return 'bad';
-    const { userId, minutes, lastActiveMs } = value as Record<string, unknown>;
+    const { userId, minutes, lastActiveMs, signedInMs } = value as Record<string, unknown>;
     if (typeof userId !== 'string' || !isIdleMinutes(minutes) || typeof lastActiveMs !== 'number') return 'bad';
-    return { userId, minutes, lastActiveMs };
+    if (signedInMs !== undefined && typeof signedInMs !== 'number') return 'bad';
+    return signedInMs === undefined ? { userId, minutes, lastActiveMs } : { userId, minutes, lastActiveMs, signedInMs };
   } catch {
     return 'bad';
   }
 }
 
+/** A record that can't be trusted for a lock: the clock went backwards or the time is unreadable. */
+function clockWentBack(record: IdleRecord, now: number): boolean {
+  return !Number.isFinite(record.lastActiveMs) || now < record.lastActiveMs;
+}
+
 export function createIdleGuard(deps: IdleDeps) {
   let current: IdleRecord | null = null;
+  let locked: IdleRecord | null = null;
   let lastWriteMs = 0;
 
   async function save(record: IdleRecord) {
@@ -54,9 +68,19 @@ export function createIdleGuard(deps: IdleDeps) {
 
   async function expire(): Promise<IdleCheck> {
     current = null;
+    locked = null;
     await deps.storage.removeItem(IDLE_STATE_KEY).catch(() => undefined);
     await deps.signOut().catch(() => undefined);
     return 'expired';
+  }
+
+  /** The minutes passed for a record that can be trusted: lock when asked to, else sign out. */
+  async function lockOrExpire(record: IdleRecord): Promise<IdleCheck> {
+    const lock = deps.lock ? await deps.lock(record).catch(() => false) : false;
+    if (!lock) return expire();
+    current = null;
+    locked = record;
+    return 'locked';
   }
 
   async function refreshMinutes() {
@@ -76,9 +100,13 @@ export function createIdleGuard(deps: IdleDeps) {
       const now = deps.now();
       if (stored === null) {
         // A fresh sign-in, or a session from a build before this story: start counting now.
-        await save({ userId, minutes: IDLE_TIMEOUT_MINUTES.default, lastActiveMs: now });
-      } else if (stored === 'bad' || stored.userId !== userId || idleExpired(stored.lastActiveMs, stored.minutes, now)) {
+        const fresh: IdleRecord = { userId, minutes: IDLE_TIMEOUT_MINUTES.default, lastActiveMs: now };
+        // The last full sign-in time matters only where locking is offered (S11.10).
+        await save(deps.lock ? { ...fresh, signedInMs: now } : fresh);
+      } else if (stored === 'bad' || stored.userId !== userId || clockWentBack(stored, now)) {
         return expire();
+      } else if (idleExpired(stored.lastActiveMs, stored.minutes, now)) {
+        return lockOrExpire(stored);
       } else {
         await save({ ...stored, lastActiveMs: now });
       }
@@ -90,7 +118,8 @@ export function createIdleGuard(deps: IdleDeps) {
     async touched(): Promise<IdleCheck> {
       if (!current) return 'active';
       const now = deps.now();
-      if (idleExpired(current.lastActiveMs, current.minutes, now)) return expire();
+      if (clockWentBack(current, now)) return expire();
+      if (idleExpired(current.lastActiveMs, current.minutes, now)) return lockOrExpire(current);
       current = { ...current, lastActiveMs: now };
       if (now - lastWriteMs >= TOUCH_WRITE_INTERVAL_MS) await save(current);
       return 'active';
@@ -104,7 +133,22 @@ export function createIdleGuard(deps: IdleDeps) {
     /** Called by the timer while the app is in front and untouched. */
     async tick(): Promise<IdleCheck> {
       if (!current) return 'active';
-      return idleExpired(current.lastActiveMs, current.minutes, deps.now()) ? expire() : 'active';
+      const now = deps.now();
+      if (clockWentBack(current, now)) return expire();
+      return idleExpired(current.lastActiveMs, current.minutes, now) ? lockOrExpire(current) : 'active';
+    },
+
+    /** S11.10: the locked record (for its last full sign-in time), or null when not locked. */
+    lockedRecord(): IdleRecord | null {
+      return locked;
+    },
+
+    /** S11.10: the unlock passed and the session refreshed: the idle count starts again. */
+    async unlocked(): Promise<void> {
+      if (!locked) return;
+      const record = { ...locked, lastActiveMs: deps.now() };
+      locked = null;
+      await save(record);
     },
 
     /** Milliseconds until the set minutes pass, for the timer; null when nobody is signed in. */
@@ -121,6 +165,7 @@ export function createIdleGuard(deps: IdleDeps) {
     /** The person signed out: forget the record. */
     async signedOut(): Promise<void> {
       current = null;
+      locked = null;
       await deps.storage.removeItem(IDLE_STATE_KEY).catch(() => undefined);
     },
   };
