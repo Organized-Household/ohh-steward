@@ -36,7 +36,14 @@ export interface PersonRow {
 export type Plan = 'family' | 'individual';
 
 export type PeopleState =
-  | { status: 'ok'; people: PersonRow[]; maxPlaces: number; householdCode: string | null }
+  | {
+      status: 'ok';
+      people: PersonRow[];
+      maxPlaces: number;
+      householdCode: string | null;
+      /** The household's id and whether parents see each other's personal budgets (DIP-S5.3 D-5). */
+      household: { id: string; parentVisibility: boolean };
+    }
   | { status: 'error' };
 
 export const PEOPLE_TEXT = {
@@ -116,9 +123,12 @@ function toPerson(value: unknown): PersonRow | null {
 
 export interface PeopleClient extends RpcClient {
   from(table: 'households'): {
-    select(columns: 'plan, login_code'): PromiseLike<{ data: unknown; error: unknown }>;
+    select(columns: typeof HOUSEHOLD_COLUMNS): PromiseLike<{ data: unknown; error: unknown }>;
   };
 }
+
+/** The household columns People reads (S5.2 plan and code; S5.3 id and parent visibility). */
+export const HOUSEHOLD_COLUMNS = 'id, plan, login_code, parent_visibility';
 
 const LOGIN_CODE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
 
@@ -127,7 +137,7 @@ export async function loadPeople(client: PeopleClient): Promise<PeopleState> {
   try {
     const [peopleAnswer, householdAnswer] = await Promise.all([
       client.rpc('household_people'),
-      client.from('households').select('plan, login_code'),
+      client.from('households').select(HOUSEHOLD_COLUMNS),
     ]);
     if (peopleAnswer.error || !Array.isArray(peopleAnswer.data)) return { status: 'error' };
     if (householdAnswer.error || !Array.isArray(householdAnswer.data) || householdAnswer.data.length !== 1) return { status: 'error' };
@@ -141,11 +151,15 @@ export async function loadPeople(client: PeopleClient): Promise<PeopleState> {
     const plan = household?.plan;
     if (plan !== 'family' && plan !== 'individual') return { status: 'error' };
     const code = household?.login_code;
+    const id = household?.id;
+    const parentVisibility = household?.parent_visibility;
+    if (typeof id !== 'string' || !UUID.test(id) || typeof parentVisibility !== 'boolean') return { status: 'error' };
     return {
       status: 'ok',
       people,
       maxPlaces: maxPlacesFor(plan),
       householdCode: typeof code === 'string' && LOGIN_CODE.test(code) ? code : null,
+      household: { id, parentVisibility },
     };
   } catch {
     return { status: 'error' };
