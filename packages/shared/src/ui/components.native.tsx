@@ -260,12 +260,17 @@ export function Banner({ title, message, tone = 'notice' }: BannerProps) {
   );
 }
 
-export function Screen({ state = 'ready', message, contentTopInset = 0, children }: ScreenProps) {
+export function Screen({ state = 'ready', message, contentTopInset = 0, contentBottomInset = 0, children }: ScreenProps) {
   const colors = useThemeColors();
   const body = useBodyFont();
   const base = nativeBox(screenSpec, colors);
   const top = base.paddingVertical ?? base.padding ?? 0;
-  const box = contentTopInset > 0 ? { ...base, paddingTop: top + contentTopInset } : base;
+  const bottom = base.paddingVertical ?? base.padding ?? 0;
+  const box = {
+    ...base,
+    ...(contentTopInset > 0 ? { paddingTop: top + contentTopInset } : {}),
+    ...(contentBottomInset > 0 ? { paddingBottom: bottom + contentBottomInset } : {}),
+  };
   let content: ReactNode = children;
   if (state === 'loading') {
     content = (

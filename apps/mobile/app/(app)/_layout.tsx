@@ -4,7 +4,7 @@ import { useCallback, useEffect } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FamilyBanner } from '../../components/FamilyBanner';
-import { ShellInsetContext } from '../../components/ShellPage';
+import { ShellBottomInsetContext, ShellInsetContext } from '../../components/ShellPage';
 import { ShellProvider, useShell } from '../../components/ShellProvider';
 import { ShellTitleProvider, useShellTitle } from '../../components/ShellTitle';
 import { bannerContent } from '../../lib/banner';
@@ -16,9 +16,10 @@ import { goBack, openFromMenu, titleListeners, type ShellRouter } from '../../li
 
 // The app shell, drawn once for every signed-in page (DIP-UX8 D-1; owner, Dec 13: "I just want to see
 // the page move"). Top to bottom: the status-bar space, the family banner (row 1) and its hairline,
-// then the pages' own navigator with row 2 (menu button, Back, the page's title) floating over its top.
+// then the pages' own navigator with row 2 (menu button, the page's title) floating over its top and,
+// on pages with a way back, the Back bar floating over its bottom (DIP-STEW-147).
 // Only the navigator's area slides when a page opens or closes; the banner and row 2 stay mounted and
-// still, and row 2's title and Back fade to the new page's (B-1 a). The environment footer is drawn
+// still, and row 2's title and the Back bar fade to the new page's (B-1 a). The environment footer is drawn
 // once below everything by the root layout. The folder's brackets keep it out of every address.
 // DIP-S5.6 D-3: the menu button shows the unread count that My budget last read, on every page.
 // DIP-S11.1 D-3: a tapped notification opens its screen once this person is signed in here; a
@@ -72,9 +73,11 @@ function ShellFrame() {
           await client?.auth.signOut({ scope: 'local' });
         }}
       >
-        {(topInset) => (
+        {(topInset, bottomInset) => (
           <ShellInsetContext.Provider value={topInset}>
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} screenListeners={listeners} />
+            <ShellBottomInsetContext.Provider value={bottomInset}>
+              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} screenListeners={listeners} />
+            </ShellBottomInsetContext.Provider>
           </ShellInsetContext.Provider>
         )}
       </FamilyBanner>

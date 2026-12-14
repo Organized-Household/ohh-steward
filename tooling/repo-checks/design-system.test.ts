@@ -211,7 +211,8 @@ describe('slim see-through title row (DIP-UX6)', () => {
   });
 
   it('gives the page the row height as top space', () => {
-    expect(banner).toMatch(/children\(rowHeight\)/);
+    // DIP-STEW-147: row 2's height is still the first thing handed to the page; the Back bar's comes second.
+    expect(banner).toMatch(/children\(rowHeight, bottomInset\)/);
     // DIP-UX8: the shell hands row 2's height to every page, and each page's Screen leaves it as top
     // space through ShellPage, Home's included.
     expect(shell).toMatch(/<ShellInsetContext\.Provider value=\{topInset\}>/);
