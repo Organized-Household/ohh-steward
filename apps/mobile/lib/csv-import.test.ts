@@ -13,6 +13,7 @@ import {
   importEntries,
   readImportFile,
   refusedLabel,
+  shareTemplate,
   splitCsv,
   toImportRows,
   utf8Bytes,
@@ -375,5 +376,17 @@ describe('the template file in documentation/', () => {
     const { resolve } = await import('node:path');
     const text = readFileSync(resolve(__dirname, '../../../documentation/steward-import-template.csv'), 'utf8');
     expect(text.trimEnd()).toBe(TEMPLATE_TEXT);
+  });
+});
+
+describe('Share template', () => {
+  it('opens the share sheet with the template text', async () => {
+    const share = vi.fn().mockResolvedValue({ action: 'sharedAction' });
+    await expect(shareTemplate(share)).resolves.toBe(true);
+    expect(share).toHaveBeenCalledWith({ message: TEMPLATE_TEXT, title: 'steward-import-template.csv' });
+  });
+
+  it('says so when the sheet can’t open', async () => {
+    await expect(shareTemplate(vi.fn().mockRejectedValue(new Error('no sheet')))).resolves.toBe(false);
   });
 });

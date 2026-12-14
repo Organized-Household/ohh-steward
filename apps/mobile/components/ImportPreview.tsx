@@ -2,7 +2,8 @@
 // holds them (and how the file is picked, B-1) waits for the owner's answer; both parts take the
 // reader's result as it is, so the screen only feeds them.
 import { Banner, Button, Card, Text } from '@ohh/shared/ui';
-import { View } from 'react-native';
+import { useState } from 'react';
+import { Share, View } from 'react-native';
 import {
   IMPORT_TEXT,
   TEMPLATE_TEXT,
@@ -11,6 +12,7 @@ import {
   draftAmountLabel,
   draftCategoryLabel,
   refusedLabel,
+  shareTemplate,
   type ImportDraft,
   type RefusedRow,
 } from '../lib/csv-import';
@@ -20,6 +22,8 @@ import { Chip } from './Chip';
 
 /** The template's columns and its two example rows, as a parent copies them (D-3 item 1). */
 export function TemplateCard() {
+  const [failed, setFailed] = useState(false);
+  const share = async () => setFailed(!(await shareTemplate((content) => Share.share(content))));
   return (
     <Card>
       <View style={{ gap: 8 }}>
@@ -30,6 +34,8 @@ export function TemplateCard() {
             {line}
           </Text>
         ))}
+        <Button label={IMPORT_TEXT.shareTemplate} variant="secondary" onPress={() => void share()} />
+        {failed ? <Banner tone="error" title={IMPORT_TEXT.shareFailed} /> : null}
       </View>
     </Card>
   );

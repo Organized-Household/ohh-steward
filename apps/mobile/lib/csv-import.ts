@@ -35,6 +35,8 @@ export const IMPORT_TEXT = {
   title: 'Import',
   templateHeading: 'The template',
   templateColumns: `Columns: ${TEMPLATE_COLUMNS.join(', ')}`,
+  shareTemplate: 'Share template',
+  shareFailed: 'Couldn’t open sharing. Try again.',
   account: 'Add to',
   noCategory: 'No category',
   cancel: 'Cancel',
@@ -279,6 +281,22 @@ export function readImportFile(text: string, categories: readonly Category[], to
     else refused.push(result.refused);
   }
   return { ok: true, drafts, refused };
+}
+
+/** React Native's Share.share, or a stand-in in tests. */
+export type Sharer = (content: { message: string; title?: string }) => Promise<unknown>;
+
+/**
+ * Opens the phone's share sheet with the template's text, so a parent can send it to mail, notes or
+ * files (no clipboard module needed). Returns false when the sheet couldn't open.
+ */
+export async function shareTemplate(share: Sharer): Promise<boolean> {
+  try {
+    await share({ message: TEMPLATE_TEXT, title: 'steward-import-template.csv' });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // --- The preview's words ---------------------------------------------------------------------
