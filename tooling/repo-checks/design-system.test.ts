@@ -135,8 +135,9 @@ describe('menu, footer and emblem (DIP-UX3)', () => {
   });
 
   it('uses the Steward logo file as the emblem, with no letter', () => {
-    expect(banner).toMatch(/from '\.\.\/assets\/steward-logo\.png'/);
-    expect(existsSync(path.join(repoRoot, 'apps/mobile/assets/steward-logo.png'))).toBe(true);
+    // DIP-STEW-150 D-6: the emblem is the Steward icon in the person's colour pair.
+    expect(banner).toMatch(/source=\{BRAND_IMAGES\[pair\]\.emblem\}/);
+    expect(existsSync(path.join(repoRoot, 'apps/mobile/assets/brand/evergreen-emblem.png'))).toBe(true);
     expect(banner).not.toMatch(/emblemLetter/);
   });
 
@@ -155,7 +156,7 @@ describe('menu, footer and emblem (DIP-UX3)', () => {
       './assets/icon.png',
       './assets/splash-logo.png',
     ]);
-    expect(appJson).not.toMatch(/steward-logo/);
+    expect(appJson).not.toMatch(/steward-logo|emblem/);
   });
 });
 

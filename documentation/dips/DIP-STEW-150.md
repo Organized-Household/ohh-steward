@@ -47,11 +47,23 @@
 ### D-5. Builds
 The icon, adaptive icon and splash change both fingerprints, so after the merge the phones need new builds (Joseph's standing rule: start them without asking). The update channel keeps working for the old builds until they are replaced.
 
+### D-6. Logos in each person's colour pair (owner, Dec 14)
+
+Owner, Dec 14: "evergreen "is default" everywhere", the logos "should change to that color combo as well" when the colour is changed, and "color picking is not a family pick it's an individual pick". So:
+
+1. The OHh logo (Sign in, Forgot password, the lock screen) and the Steward emblem (Home banner) come in all five pairs, from the brand files: `assets/brand/<pair>-logo.png` (840 wide) and `assets/brand/<pair>-emblem.png` (192 by 192). `components/brand-images.ts` maps each pair to its two files; `lib/brand.ts` `brandImageFile()` names them, Evergreen for anything unknown.
+2. They follow the pair on screen from `ColourPairProvider`, unchanged: the signed-in person's own pair (my_person), and before sign-in the last pair this phone showed (only the pair's name is kept on the phone), Evergreen when none. Sign-out keeps today's behaviour.
+3. The app icon and the splash are fixed in the build and stay Evergreen (B-1, D-1, D-2).
+4. Images bundled from JS ship by EAS Update, so D-6 adds no new phone build beyond D-5.
+
 ## Tests
 - Vitest: `app.json` names the icon, adaptive icon (background `#173F33`) and the splash plugin with that colour; each file it names exists and is a PNG of the right size (1024 square for the icon and foreground); the banner emblem file is the Steward icon; PoweredByBlock shows the logo image with an accessible name; the web layout's metadata names the favicon, Apple touch icon and manifest, and each file exists in `public/`; the manifest parses and has the theme colour.
 - Fingerprints change (checked before the PR).
 
 ## Phone taps (after the new builds)
+
+- D-6: in Preferences pick Harbour: the Home emblem turns navy and coral. Sign out: Sign in shows the Harbour logo. Pick Evergreen again: both go back to green.
+
 1. The home screen shows the Steward icon (dark green, white roof, gold bars); on Android a long press shows the same icon in a round or squircle shape.
 2. Opening the app shows the dark green start screen with the light OHh logo.
 3. Sign in shows "Powered by:" and the OHh logo.
