@@ -1,5 +1,7 @@
 // S11.7 Import (DIP-S11.7 D-3): the template card and the preview of a read file. The Import screen
 // (app/(app)/import.tsx) picks the file (B-1 (a)) and feeds both parts the reader's result as it is.
+// Since STEW-140 the preview adds the good rows to the review list (components/ImportReview.tsx),
+// where categories are picked.
 import { Banner, Button, Card, Text } from '@ohh/shared/ui';
 import { useState } from 'react';
 import { Share, View } from 'react-native';
@@ -9,13 +11,11 @@ import {
   addLabel,
   countLine,
   draftAmountLabel,
-  draftCategoryLabel,
   refusedLabel,
   shareTemplate,
   type ImportDraft,
   type RefusedRow,
 } from '../lib/csv-import';
-import type { Category } from '../lib/categories';
 import type { EntryAccount } from '../lib/transactions';
 import { Chip } from './Chip';
 
@@ -43,7 +43,6 @@ export function TemplateCard() {
 export interface ImportPreviewProps {
   drafts: readonly ImportDraft[];
   refused: readonly RefusedRow[];
-  categories: readonly Category[];
   currency: string;
   accounts: readonly EntryAccount[];
   accountId: string | null;
@@ -58,7 +57,6 @@ export interface ImportPreviewProps {
 export function ImportPreview({
   drafts,
   refused,
-  categories,
   currency,
   accounts,
   accountId,
@@ -89,7 +87,7 @@ export function ImportPreview({
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text variant="label">{d.description}</Text>
                   <Text variant="small" tone="mid">
-                    {`${d.occurredOn} · ${draftCategoryLabel(d, categories)}`}
+                    {d.occurredOn}
                   </Text>
                 </View>
                 <Text variant="label">{draftAmountLabel(d, currency)}</Text>

@@ -1,11 +1,11 @@
 /**
- * S11.7 CSV import: reads a file written to the template (DIP-S11.7 B-2), checks each row (B-3,
- * B-4) and saves the good rows in one insert (D-1). Nothing in the file is ever run: it is read as
- * text, split into fields and checked. The template's columns live in TEMPLATE_COLUMNS only, so a
- * change from the owner is one edit here.
+ * S11.7 CSV import: reads a file written to the template (DIP-S11.7 B-2), checks each row (B-3)
+ * and adds the good rows to the household's review list in one insert (STEW-140 D-3), where a
+ * parent picks categories and approves them (lib/import-review.ts). Nothing in the file is ever
+ * run: it is read as text, split into fields and checked. The template's columns live in
+ * TEMPLATE_COLUMNS only, so a change from the owner is one edit here.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { normalizeName, type Category } from './categories';
 import { AMOUNT_MAX, formatSigned } from './money';
 import {
   DESCRIPTION_MAX,
@@ -13,11 +13,10 @@ import {
   messageFor,
   type Direction,
   type EntryAccount,
-  type NewTransactionRow,
 } from './transactions';
 
-/** The template's columns, in order (B-2). */
-export const TEMPLATE_COLUMNS = ['date', 'description', 'amount', 'type', 'category'] as const;
+/** The template's columns, in order (B-2; STEW-140 D-1: no category column, categories are picked in review). */
+export const TEMPLATE_COLUMNS = ['date', 'description', 'amount', 'type'] as const;
 
 /** The words the type column takes, in any capital letters. */
 export const TYPE_WORDS: Readonly<Record<string, Direction>> = { spent: 'expense', in: 'income' };
@@ -31,13 +30,13 @@ export const IMPORT_BYTES_MAX = 100 * 1024;
 /** The template file's text: the header and two invented rows (also in documentation/). */
 export const TEMPLATE_TEXT = [
   TEMPLATE_COLUMNS.join(','),
-  '2026-12-01,Groceries,54.20,spent,Food',
-  '2026-12-02,"Birthday money, from Grandma",20.00,in,',
+  '2026-12-01,Groceries,54.20,spent',
+  '2026-12-02,"Birthday money, from Grandma",20.00,in',
 ].join('\n');
 
 export const IMPORT_TEXT = {
   title: 'Import',
-  intro: 'Add many entries at once from a CSV file written to the template.',
+  intro: 'Add many entries at once from a CSV file written to the template. The rows wait in a review list until you approve them.',
   pickFile: 'Pick a file',
   pickAnother: 'Pick another file',
   pickFailed: 'Couldn’t open your files. Try again.',
@@ -49,7 +48,6 @@ export const IMPORT_TEXT = {
   shareTemplate: 'Share template',
   shareFailed: 'Couldn’t open sharing. Try again.',
   account: 'Add to',
-  noCategory: 'No category',
   cancel: 'Cancel',
   adding: 'Adding…',
 } as const;
@@ -85,9 +83,6 @@ export interface ImportDraft {
   description: string;
   amount: number;
   direction: Direction;
-  categoryId: string | null;
-  /** The category the file named that the household doesn't have (B-4); the row saves with none. */
-  unknownCategory: string | null;
 }
 
 export interface RefusedRow {
@@ -222,20 +217,14 @@ export function readTemplateAmount(text: string): { ok: true; value: number } | 
   return { ok: true, value };
 }
 
-const nameKey = (name: string) => normalizeName(name).toLowerCase();
-
-function checkRow(
-  record: RawRecord,
-  categories: readonly Category[],
-  today: string,
-): { draft: ImportDraft } | { refused: RefusedRow } {
+function checkRow(record: RawRecord, today: string): { draft: ImportDraft } | { refused: RefusedRow } {
   const refuse = (reason: string) => ({ refused: { line: record.line, reason } });
   if (record.fields.length !== TEMPLATE_COLUMNS.length) return refuse(ROW_REASONS.fieldCount);
   if (record.badQuotes) return refuse(ROW_REASONS.quotes);
   if (record.fields.some((f) => looksLikeFormula(f.raw))) return refuse(ROW_REASONS.formula);
 
-  const [date = '', description = '', amountText = '', typeText = '', categoryText = ''] = record.fields.map((f) => f.raw.trim());
-  if (looksLikeAccountNumber(description) || looksLikeAccountNumber(categoryText)) return refuse(ROW_REASONS.digits);
+  const [date = '', description = '', amountText = '', typeText = ''] = record.fields.map((f) => f.raw.trim());
+  if (looksLikeAccountNumber(description)) return refuse(ROW_REASONS.digits);
   if (!isRealDate(date)) return refuse(ROW_REASONS.date);
   if (date > today) return refuse(ROW_REASONS.futureDate);
   if (description.length < 1 || description.length > DESCRIPTION_MAX) return refuse(ROW_REASONS.description);
@@ -243,14 +232,6 @@ function checkRow(
   if (!amount.ok) return refuse(amount.reason);
   const direction = TYPE_WORDS[typeText.toLowerCase()];
   if (!direction) return refuse(ROW_REASONS.type);
-
-  let categoryId: string | null = null;
-  let unknownCategory: string | null = null;
-  if (categoryText !== '') {
-    const match = categories.find((c) => nameKey(c.name) === categoryText.toLowerCase());
-    if (match) categoryId = match.id;
-    else unknownCategory = categoryText;
-  }
   return {
     draft: {
       line: record.line,
@@ -258,17 +239,15 @@ function checkRow(
       description,
       amount: amount.value,
       direction,
-      categoryId,
-      unknownCategory,
     },
   };
 }
 
 /**
  * Reads the file's text into drafts and refused rows (D-2), or refuses the whole file (B-3).
- * `categories` are the household's live categories; `today` is the household's date (YYYY-MM-DD).
+ * `today` is the household's date (YYYY-MM-DD).
  */
-export function readImportFile(text: string, categories: readonly Category[], today: string): ImportRead {
+export function readImportFile(text: string, today: string): ImportRead {
   if (text.includes('\u0000') || text.includes('�')) return { ok: false, message: FILE_MESSAGES.notText };
   if (utf8Bytes(text) > IMPORT_BYTES_MAX) return { ok: false, message: FILE_MESSAGES.tooBig };
   const body = text.startsWith('﻿') ? text.slice(1) : text;
@@ -287,7 +266,7 @@ export function readImportFile(text: string, categories: readonly Category[], to
   const drafts: ImportDraft[] = [];
   const refused: RefusedRow[] = [];
   for (const record of data) {
-    const result = checkRow(record, categories, today);
+    const result = checkRow(record, today);
     if ('draft' in result) drafts.push(result.draft);
     else refused.push(result.refused);
   }
@@ -383,16 +362,9 @@ export function countLine(read: { drafts: readonly unknown[]; refused: readonly 
   return read.refused.length > 0 ? `${add}, ${read.refused.length} refused` : add;
 }
 
-/** "Add 12 entries". */
+/** "Add 12 rows to the review list" (STEW-140 D-3). */
 export function addLabel(count: number): string {
-  return `Add ${plural(count, 'entry', 'entries')}`;
-}
-
-/** The category a draft will be saved with, as the preview shows it (B-4). */
-export function draftCategoryLabel(draft: ImportDraft, categories: readonly Category[]): string {
-  if (draft.unknownCategory !== null) return `${IMPORT_TEXT.noCategory} (${draft.unknownCategory} isn’t a category)`;
-  if (draft.categoryId === null) return IMPORT_TEXT.noCategory;
-  return categories.find((c) => c.id === draft.categoryId)?.name ?? IMPORT_TEXT.noCategory;
+  return `Add ${plural(count, 'row', 'rows')} to the review list`;
 }
 
 /** The amount with its sign, as the preview shows it. */
@@ -405,15 +377,26 @@ export function refusedLabel(row: RefusedRow): string {
   return `Row ${row.line}: ${row.reason}`;
 }
 
-// --- Saving ----------------------------------------------------------------------------------
+// --- Saving to the review list (STEW-140 D-3) -------------------------------------------------
+
+/** A review-list row as the phone sends it. The category is picked in review; the database fills in
+ * a remembered one and who added the row. */
+export interface NewImportRow {
+  household_id: string;
+  budget_id: string;
+  balance_record_id: string;
+  direction: Direction;
+  amount: number;
+  description: string;
+  occurred_on: string;
+}
 
 /** The rows to insert: only the columns the phone may send, into the account picked (AC1). */
-export function toImportRows(account: EntryAccount, drafts: readonly ImportDraft[]): NewTransactionRow[] {
+export function toImportRows(account: EntryAccount, drafts: readonly ImportDraft[]): NewImportRow[] {
   return drafts.map((d) => ({
     household_id: account.householdId,
     budget_id: account.budgetId,
     balance_record_id: account.id,
-    category_id: d.categoryId,
     direction: d.direction,
     amount: d.amount,
     description: d.description,
@@ -425,8 +408,8 @@ type DbError = { code?: string; message?: string };
 
 /** The one call this file makes; the Supabase client provides it. */
 export interface ImportClient {
-  from(table: 'transactions'): {
-    insert(values: NewTransactionRow[]): PromiseLike<{ data: unknown; error: DbError | null }>;
+  from(table: 'import_rows'): {
+    insert(values: NewImportRow[]): PromiseLike<{ data: unknown; error: DbError | null }>;
   };
 }
 
@@ -437,9 +420,15 @@ export function asImportClient(client: SupabaseClient): ImportClient {
 
 export type ImportResult = { ok: true; added: number } | { ok: false; message: string; reload?: boolean };
 
+/** The review list holds at most this many rows per household (STEW-140 D-2). */
+export const REVIEW_ROWS_MAX = 500;
+
+/** Why adding to the review list was refused when the list is full. */
+export const LIST_FULL = `The review list holds ${REVIEW_ROWS_MAX} rows. Approve or remove some first.`;
+
 /**
- * Saves every good row in one insert (D-1). One insert is one statement, so either every row is
- * saved or none is, and a refusal says so.
+ * Adds every good row to the review list in one insert (STEW-140 D-3). One insert is one
+ * statement, so either every row is added or none is, and a refusal says so.
  */
 export async function importEntries(
   client: ImportClient,
@@ -448,8 +437,11 @@ export async function importEntries(
 ): Promise<ImportResult> {
   if (drafts.length === 0) return { ok: false, message: FILE_MESSAGES.empty };
   try {
-    const { error } = await client.from('transactions').insert(toImportRows(account, drafts));
-    if (error) return { ok: false, message: messageFor(error), reload: error.code === '23503' };
+    const { error } = await client.from('import_rows').insert(toImportRows(account, drafts));
+    if (error) {
+      if ((error.message ?? '').includes('import_list_full')) return { ok: false, message: LIST_FULL };
+      return { ok: false, message: messageFor(error), reload: error.code === '23503' };
+    }
     return { ok: true, added: drafts.length };
   } catch {
     return { ok: false, message: ENTRY_MESSAGES.failed };
