@@ -4,6 +4,7 @@
  * text, split into fields and checked. The template's columns live in TEMPLATE_COLUMNS only, so a
  * change from the owner is one edit here.
  */
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizeName, type Category } from './categories';
 import { AMOUNT_MAX, formatSigned } from './money';
 import {
@@ -21,6 +22,9 @@ export const TEMPLATE_COLUMNS = ['date', 'description', 'amount', 'type', 'categ
 /** The words the type column takes, in any capital letters. */
 export const TYPE_WORDS: Readonly<Record<string, Direction>> = { spent: 'expense', in: 'income' };
 
+/** The Import screen's address (B-5: parents, from the menu). */
+export const IMPORT_PATH = '/import';
+
 export const IMPORT_ROWS_MAX = 200;
 export const IMPORT_BYTES_MAX = 100 * 1024;
 
@@ -33,6 +37,13 @@ export const TEMPLATE_TEXT = [
 
 export const IMPORT_TEXT = {
   title: 'Import',
+  intro: 'Add many entries at once from a CSV file written to the template.',
+  pickFile: 'Pick a file',
+  pickAnother: 'Pick another file',
+  pickFailed: 'Couldn’t open your files. Try again.',
+  readFailed: 'Couldn’t read that file. Try again.',
+  fileLine: (name: string) => `File: ${name}`,
+  chooseBudget: 'Choose a budget',
   templateHeading: 'The template',
   templateColumns: `Columns: ${TEMPLATE_COLUMNS.join(', ')}`,
   shareTemplate: 'Share template',
@@ -299,6 +310,69 @@ export async function shareTemplate(share: Sharer): Promise<boolean> {
   }
 }
 
+// --- Picking the file (B-1 (a)) ------------------------------------------------------------
+
+/** The kinds of file the picker offers. Phones label CSV files in several ways; the header check decides. */
+export const IMPORT_FILE_TYPES = [
+  'text/csv',
+  'text/comma-separated-values',
+  'application/csv',
+  'text/plain',
+  'application/vnd.ms-excel',
+] as const;
+
+/** A file the person picked: the app's own copy of it, its name, and its size when the phone knows it. */
+export interface PickedFile {
+  uri: string;
+  name: string;
+  size: number | null;
+}
+
+/** The phone's file picker and file reading (lib/import-files.ts), or a stand-in in tests. */
+export interface ImportFiles {
+  /** Opens the picker; null when the person backs out. */
+  pick(): Promise<PickedFile | null>;
+  /** The copy's size in bytes, or null when it can't be told. */
+  size(uri: string): number | null;
+  /** The copy's text. */
+  text(uri: string): Promise<string>;
+  /** Removes the app's copy once it has been read (or couldn't be). */
+  remove(uri: string): void;
+}
+
+export type PickResult =
+  | { status: 'canceled' }
+  | { status: 'refused'; message: string }
+  | { status: 'read'; name: string; text: string };
+
+/**
+ * Opens the picker and reads the picked file as text. A file over the size limit is refused before it
+ * is read. The app's copy is removed afterwards either way, so the file's rows stay only on the screen.
+ */
+export async function pickImportFile(files: ImportFiles): Promise<PickResult> {
+  let picked: PickedFile | null;
+  try {
+    picked = await files.pick();
+  } catch {
+    return { status: 'refused', message: IMPORT_TEXT.pickFailed };
+  }
+  if (!picked) return { status: 'canceled' };
+  try {
+    const size = picked.size ?? files.size(picked.uri);
+    if (size !== null && size > IMPORT_BYTES_MAX) return { status: 'refused', message: FILE_MESSAGES.tooBig };
+    const text = await files.text(picked.uri);
+    return { status: 'read', name: picked.name, text };
+  } catch {
+    return { status: 'refused', message: IMPORT_TEXT.readFailed };
+  } finally {
+    try {
+      files.remove(picked.uri);
+    } catch {
+      // A copy left in the app's cache is cleared by the phone; nothing to tell the person.
+    }
+  }
+}
+
 // --- The preview's words ---------------------------------------------------------------------
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -354,6 +428,11 @@ export interface ImportClient {
   from(table: 'transactions'): {
     insert(values: NewTransactionRow[]): PromiseLike<{ data: unknown; error: DbError | null }>;
   };
+}
+
+/** The app's Supabase client, seen through the one call this file makes. */
+export function asImportClient(client: SupabaseClient): ImportClient {
+  return client as unknown as ImportClient;
 }
 
 export type ImportResult = { ok: true; added: number } | { ok: false; message: string; reload?: boolean };

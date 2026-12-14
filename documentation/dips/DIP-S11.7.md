@@ -6,7 +6,7 @@
 | DIP ID | DIP-S11.7 |
 | Author | Persona 5 (Forge v3), written at pick time per the owner's override ("DIPs in repo", Dec 11, 2026) |
 | Date | 2026-12-14 |
-| Readiness | Waiting for the reviewer: B-1 to B-5. B-2 (the template) also needs the owner's word, since the backlog lists "Owner defines the template" as blocking (OC-11: "The DIP will propose a template for Joseph to accept"). |
+| Readiness | Approved. Owner, Dec 14 13:07 UTC: "Choose file button" (B-1 (a)) and "2-ok" (B-2 (a), the template as proposed). The reviewer approved B-3 (a), B-4 (a) and B-5 (a). Built as below. |
 | Sources | BACKLOG.md S11.7 (AC1 to AC3; screen Import, pattern AddSpending form); DVP TC-11.7-1 to TC-11.7-3 and step 52 ("Owner-defined CSV template, no account numbers; parse on phone, validate each row, preview; insert through RLS"); PIB C8 (no account or card numbers, "CSV import uses an owner-defined template with no account numbers or names") and §scope ("CSV import from a file on the phone"); PSDD §1.3 item 7; OC-11; DIP-S6.3 (add an entry), DIP-S11.6 (splits are out of scope for import) |
 
 ## What is already there
@@ -101,7 +101,17 @@ These need the new phone build from the end of batch 3 (D-4).
    2026-12-12,Card 4111 1111 1111 1111,5.00,spent,Groceries
    ```
 2. As a parent, menu → **Import**. Tap **Pick a file** and pick `test-import.csv`.
-3. Pick your main spending account. The preview says 3 rows to add and 2 refused: row 5 (a formula) and row 6 (looks like an account or card number). "Pizza, Friday" shows "No category (Dining isn't a category)" unless your household has Dining.
+3. Under **Add to**, keep your main spending account (it is picked first). The preview says 3 rows to add and 2 refused: row 5 (a formula) and row 6 (looks like an account or card number). "Pizza, Friday" shows "No category (Dining isn't a category)" unless your household has Dining.
 4. Tap **Cancel**: the preview clears. Open Transactions: nothing was added.
 5. Import the file again and tap **Add 3 entries**. Transactions shows the three entries in December; the account went down by $84.50 and up by $50.00.
 6. Sign in as a child: the menu has no Import.
+
+## As built
+- **B-1 (a):** `expo-document-picker` 58.0.5 (the version Expo SDK 58 lists) is added to `apps/mobile`. `expo-file-system` 58.0.17 is now listed in `apps/mobile/package.json` too: it was already in the build through `expo` (same version, already in the lockfile), and the screen reads the picked file with it, so the app names what it imports. No config plugin is needed (no iCloud setting). The lockfile passes the supply-chain policy.
+- **Fingerprints** after S11.1, S11.10 and S11.7: Android `f2f5a0fd5af481591fc82462b1e29994a1b278db`, iOS `13e41ffcb61fe3d27dbfa52bb633a0637c6c183e`. The batch's new phone builds carry all three; Import isn't reachable by an over-the-air update before them (D-4).
+- **Reading the file:** `lib/import-files.ts` is the only file that imports the picker and the file system. The picker offers one file (CSV, plain text, and the labels Android and iOS give CSV files) and copies it into the app's cache. `pickImportFile` (in `lib/csv-import.ts`, tested with a stand-in) refuses a file over 100 KB from its size before reading it, reads the copy as text, and removes the copy afterwards whether or not it could be read. The text then goes through `readImportFile` as designed (D-2), which still checks the size, the text and the header.
+- **Screen:** `app/(app)/import.tsx`, through ShellPage, with Back to My budget. It loads the same budgets, accounts, categories and household date as Add spending (`loadForm`), so it adds no reads of its own. Order: a one-line intro, the template card, **Pick a file** (then **Pick another file** and the file's name), the whole-file reason if the file is refused, then the budget chip (only when the parent can edit more than one budget), the preview with **Add to** account chips (main spending account first), the count line, good rows, refused rows, **Add N entries** and **Cancel**. Add saves in one insert and opens Transactions on that budget. If the database refuses because a category or account changed (23503), the screen reloads and reads the same file again against the new lists; nothing was saved.
+- **"Copy template" became "Share template"** (the reviewer's no-clipboard rule): it opens the phone's share sheet with the template text, titled `steward-import-template.csv`.
+- **Menu:** **Import** sits after Transactions in Money, for parents only (B-5 (a)).
+- **Tests:** 914 mobile tests pass, 8 new for picking (cancel, size refused before reading, size asked of the file when the picker doesn't say, unreadable file, picker failure, copy removed on every path, a failed removal keeps the result) and 2 source checks (one file, copied, no base64; the screen saves only from Add and makes no reads of its own). The menu tests list Import as a parent-only row.
+

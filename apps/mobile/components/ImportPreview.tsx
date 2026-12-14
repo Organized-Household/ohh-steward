@@ -1,6 +1,5 @@
-// S11.7 Import (DIP-S11.7 D-3): the template card and the preview of a read file. The screen that
-// holds them (and how the file is picked, B-1) waits for the owner's answer; both parts take the
-// reader's result as it is, so the screen only feeds them.
+// S11.7 Import (DIP-S11.7 D-3): the template card and the preview of a read file. The Import screen
+// (app/(app)/import.tsx) picks the file (B-1 (a)) and feeds both parts the reader's result as it is.
 import { Banner, Button, Card, Text } from '@ohh/shared/ui';
 import { useState } from 'react';
 import { Share, View } from 'react-native';

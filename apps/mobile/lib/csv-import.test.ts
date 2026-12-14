@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   FILE_MESSAGES,
   IMPORT_BYTES_MAX,
+  IMPORT_PATH,
+  IMPORT_TEXT,
   IMPORT_ROWS_MAX,
   ROW_REASONS,
   TEMPLATE_COLUMNS,
@@ -11,6 +13,7 @@ import {
   draftAmountLabel,
   draftCategoryLabel,
   importEntries,
+  pickImportFile,
   readImportFile,
   refusedLabel,
   shareTemplate,
@@ -19,6 +22,8 @@ import {
   utf8Bytes,
   type ImportClient,
   type ImportDraft,
+  type ImportFiles,
+  type PickedFile,
 } from './csv-import';
 import { formatMoney } from './money';
 import { ENTRY_MESSAGES, type EntryAccount } from './transactions';
@@ -388,5 +393,103 @@ describe('Share template', () => {
 
   it('says so when the sheet can’t open', async () => {
     await expect(shareTemplate(vi.fn().mockRejectedValue(new Error('no sheet')))).resolves.toBe(false);
+  });
+});
+
+describe('Pick a file (B-1 (a))', () => {
+  const PICKED: PickedFile = { uri: 'file:///cache/DocumentPicker/test-import.csv', name: 'test-import.csv', size: 120 };
+
+  function fakeFiles(over: Partial<ImportFiles> = {}) {
+    const files = {
+      pick: vi.fn<ImportFiles['pick']>().mockResolvedValue(PICKED),
+      size: vi.fn<ImportFiles['size']>().mockReturnValue(null),
+      text: vi.fn<ImportFiles['text']>().mockResolvedValue(`${HEADER}\n2026-12-10,Bread,4.50,spent,Food`),
+      remove: vi.fn<ImportFiles['remove']>(),
+      ...over,
+    };
+    return files;
+  }
+
+  it('reads the picked file and then removes the app’s copy', async () => {
+    const files = fakeFiles();
+    const result = await pickImportFile(files);
+    expect(result).toEqual({ status: 'read', name: 'test-import.csv', text: `${HEADER}\n2026-12-10,Bread,4.50,spent,Food` });
+    expect(files.text).toHaveBeenCalledWith(PICKED.uri);
+    expect(files.remove).toHaveBeenCalledWith(PICKED.uri);
+  });
+
+  it('does nothing when the person backs out of the picker', async () => {
+    const files = fakeFiles({ pick: vi.fn<ImportFiles['pick']>().mockResolvedValue(null) });
+    await expect(pickImportFile(files)).resolves.toEqual({ status: 'canceled' });
+    expect(files.text).not.toHaveBeenCalled();
+    expect(files.remove).not.toHaveBeenCalled();
+  });
+
+  it('refuses a file over the size limit before reading it', async () => {
+    const files = fakeFiles({ pick: vi.fn<ImportFiles['pick']>().mockResolvedValue({ ...PICKED, size: IMPORT_BYTES_MAX + 1 }) });
+    await expect(pickImportFile(files)).resolves.toEqual({ status: 'refused', message: FILE_MESSAGES.tooBig });
+    expect(files.text).not.toHaveBeenCalled();
+    expect(files.remove).toHaveBeenCalledWith(PICKED.uri);
+  });
+
+  it('asks the file for its size when the picker didn’t say', async () => {
+    const files = fakeFiles({
+      pick: vi.fn<ImportFiles['pick']>().mockResolvedValue({ ...PICKED, size: null }),
+      size: vi.fn<ImportFiles['size']>().mockReturnValue(IMPORT_BYTES_MAX + 1),
+    });
+    await expect(pickImportFile(files)).resolves.toEqual({ status: 'refused', message: FILE_MESSAGES.tooBig });
+    expect(files.size).toHaveBeenCalledWith(PICKED.uri);
+    expect(files.text).not.toHaveBeenCalled();
+  });
+
+  it('reads a file whose size can’t be told; the reader’s own size check still applies', async () => {
+    const files = fakeFiles({ pick: vi.fn<ImportFiles['pick']>().mockResolvedValue({ ...PICKED, size: null }) });
+    const result = await pickImportFile(files);
+    expect(result.status).toBe('read');
+    expect(readImportFile('x'.repeat(IMPORT_BYTES_MAX + 1), CATEGORIES, TODAY)).toEqual({ ok: false, message: FILE_MESSAGES.tooBig });
+  });
+
+  it('says so when the picker can’t open', async () => {
+    const files = fakeFiles({ pick: vi.fn<ImportFiles['pick']>().mockRejectedValue(new Error('no picker')) });
+    await expect(pickImportFile(files)).resolves.toEqual({ status: 'refused', message: IMPORT_TEXT.pickFailed });
+  });
+
+  it('says so when the file can’t be read, and still removes the copy', async () => {
+    const files = fakeFiles({ text: vi.fn<ImportFiles['text']>().mockRejectedValue(new Error('unreadable')) });
+    await expect(pickImportFile(files)).resolves.toEqual({ status: 'refused', message: IMPORT_TEXT.readFailed });
+    expect(files.remove).toHaveBeenCalledWith(PICKED.uri);
+  });
+
+  it('keeps the result when removing the copy fails', async () => {
+    const files = fakeFiles({
+      remove: vi.fn<ImportFiles['remove']>().mockImplementation(() => {
+        throw new Error('busy');
+      }),
+    });
+    await expect(pickImportFile(files)).resolves.toMatchObject({ status: 'read' });
+  });
+});
+
+describe('the phone side and the screen (source checks)', () => {
+  async function source(path: string) {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    return readFileSync(resolve(__dirname, path), 'utf8');
+  }
+
+  it('picks one file, copied into the app, with no base64 read of an unchecked size', async () => {
+    const text = await source('./import-files.ts');
+    expect(text).toMatch(/getDocumentAsync\(\{[^}]*copyToCacheDirectory: true,[^}]*multiple: false,/s);
+    expect(text).not.toMatch(/base64/);
+    expect(text).toMatch(/file\.delete\(\)/);
+  });
+
+  it('is the menu’s Import address, saves only from Add, and makes no reads of its own', async () => {
+    expect(IMPORT_PATH).toBe('/import');
+    const text = await source('../app/(app)/import.tsx');
+    expect(text.match(/importEntries\(/g)).toHaveLength(1);
+    expect(text).toMatch(/async function add\(\)[\s\S]*importEntries\(/);
+    expect(text).not.toMatch(/\.from\(/);
+    expect(text).not.toMatch(/\.insert\(/);
   });
 });
