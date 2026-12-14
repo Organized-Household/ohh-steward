@@ -40,8 +40,8 @@ language plpgsql as $$
 declare
   v_id uuid := gen_random_uuid();
 begin
-  insert into public.people (id, household_id, display_name, role, sign_in_type, status, birth_date)
-    values (v_id, p_household, p_name, p_role, 'none', p_status, p_birth);
+  insert into public.people (id, household_id, display_name, role, sign_in_type, status, birth_month)
+    values (v_id, p_household, p_name, p_role, 'none', p_status, date_trunc('month', p_birth)::date);
   return v_id;
 end $$;
 
@@ -182,7 +182,7 @@ insert into t_ids values
   ('kid', pg_temp.add_person(pg_temp.id('h1'), 'Ada Okafor', 'child',
                              (pg_temp.today(pg_temp.id('h1')) - interval '17 years')::date)),
   ('grad', pg_temp.add_person(pg_temp.id('h1'), 'Obi Okafor', 'child',
-                              (pg_temp.today(pg_temp.id('h1')) - interval '18 years')::date)),
+                              (pg_temp.today(pg_temp.id('h1')) - interval '18 years 1 month')::date)),
   ('aunt', pg_temp.add_person(pg_temp.id('h1'), 'Chioma Okafor', 'other_adult')),
   ('gone', pg_temp.add_person(pg_temp.id('h1'), 'Uche Okafor', 'child',
                               (pg_temp.today(pg_temp.id('h1')) - interval '15 years')::date, 'removed')),
@@ -190,9 +190,9 @@ insert into t_ids values
                               (pg_temp.today(pg_temp.id('h2')) - interval '12 years')::date)),
   ('pin_grad', gen_random_uuid());
 -- A child of 18 with a username and PIN who has never signed in.
-insert into public.people (id, household_id, display_name, role, sign_in_type, username, birth_date)
+insert into public.people (id, household_id, display_name, role, sign_in_type, username, birth_month)
   values (pg_temp.id('pin_grad'), pg_temp.id('h2'), 'Nils Berg', 'child', 'username_pin', 'nils_b',
-          (pg_temp.today(pg_temp.id('h2')) - interval '19 years')::date);
+          date_trunc('month', pg_temp.today(pg_temp.id('h2')) - interval '19 years')::date);
 
 insert into t_ids values
   ('owner_acct', pg_temp.add_account(pg_temp.budget(pg_temp.id('owner')), 'Owner chequing')),
@@ -269,7 +269,7 @@ select ok(not has_column_privilege('authenticated', 'public.people', 'role', 'up
           and not has_column_privilege('authenticated', 'public.transactions', 'source', 'insert')
           and not has_column_privilege('authenticated', 'public.purchase_requests', 'status', 'insert'),
           'clients cannot write roles, the owner, the subscription, the changer, the approval mark, the source or a request''s status');
-select ok(not has_column_privilege('authenticated', 'public.people', 'birth_date', 'select')
+select ok(not has_column_privilege('authenticated', 'public.people', 'birth_month', 'select')
           and not has_column_privilege('authenticated', 'public.people', 'auth_user_id', 'select')
           and has_column_privilege('authenticated', 'public.people', 'display_name', 'select'),
           'signed-in callers read display fields of people only');

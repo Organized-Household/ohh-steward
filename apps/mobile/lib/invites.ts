@@ -109,7 +109,7 @@ const FIELD_MESSAGES: Readonly<Record<InviteField, string>> = {
   displayName: INVITE_MESSAGES.nameInvalid,
   email: INVITE_MESSAGES.emailInvalid,
   role: INVITE_MESSAGES.failed,
-  birthDate: INVITE_MESSAGES.birthDateInvalid,
+  birthMonth: INVITE_MESSAGES.birthMonthInvalid,
 };
 
 function errorsFor(fields: readonly InviteField[]): InviteErrors {
@@ -126,9 +126,15 @@ export function checkAdultInviteForm(form: AdultInviteForm): { ok: true; input: 
 export function checkChildInviteForm(form: {
   displayName: string;
   email: string;
-  birthDate: string | null;
+  birth: { year: number; month: number } | null;
 }): { ok: true; input: InviteInput } | { ok: false; errors: InviteErrors } {
-  const check = checkInvite({ displayName: form.displayName, email: form.email, role: 'child', birthDate: form.birthDate });
+  const check = checkInvite({
+    displayName: form.displayName,
+    email: form.email,
+    role: 'child',
+    birthYear: form.birth?.year ?? null,
+    birthMonth: form.birth?.month ?? null,
+  });
   return check.ok ? { ok: true, input: check.value } : { ok: false, errors: errorsFor(check.fields) };
 }
 
@@ -152,7 +158,7 @@ export function inviteRefusalMessage(error: RpcError, email: string): { message:
       return { message: INVITE_MESSAGES.nameInvalid, errors: { displayName: INVITE_MESSAGES.nameInvalid } };
     case 'birth_date_out_of_range':
     case 'details_missing':
-      return { message: INVITE_MESSAGES.birthDateInvalid, errors: { birthDate: INVITE_MESSAGES.birthDateInvalid } };
+      return { message: INVITE_MESSAGES.birthMonthInvalid, errors: { birthMonth: INVITE_MESSAGES.birthMonthInvalid } };
     default:
       return { message: INVITE_MESSAGES.failed, errors: {} };
   }
@@ -177,7 +183,8 @@ export async function createInvite(client: RpcClient, input: InviteInput): Promi
     const { data, error } = await client.rpc('create_invite', {
       p_display_name: input.displayName,
       p_role: input.role,
-      p_birth_date: input.birthDate,
+      p_birth_year: input.birthYear,
+      p_birth_month: input.birthMonth,
       p_email: input.email,
     });
     if (error) return { ok: false, ...inviteRefusalMessage(error as RpcError, input.email) };

@@ -1,6 +1,6 @@
 import { WEB_BASE_URL, normalizeEmail, passwordTooLong } from './auth';
 import type { AppEnv } from './env';
-import { MAX_PERSON_NAME, isRealIsoDate } from './people';
+import { MAX_PERSON_NAME, birthMonthFromBody, type BirthMonth } from './people';
 
 // Inviting a person by email (DIP-S5.1 D-4). Shared by the phone, the web routes and the accept page.
 
@@ -72,11 +72,13 @@ export interface InviteInput {
   /** Lower-cased. */
   email: string;
   role: InviteRole;
-  /** YYYY-MM-DD for a child, null for an adult. */
-  birthDate: string | null;
+  /** For a child, null for an adult (DIP-S5.7: month and year only). */
+  birthYear: number | null;
+  /** 1 to 12 for a child, null for an adult. */
+  birthMonth: number | null;
 }
 
-export type InviteField = 'displayName' | 'email' | 'role' | 'birthDate';
+export type InviteField = 'displayName' | 'email' | 'role' | 'birthMonth';
 export type InviteCheck = { ok: true; value: InviteInput } | { ok: false; fields: InviteField[] };
 
 /** The invite form, checked and normalized. The database checks everything again. */
@@ -93,14 +95,20 @@ export function checkInvite(raw: unknown): InviteCheck {
   const role = isInviteRole(body.role) ? body.role : null;
   if (role === null) fields.push('role');
 
-  let birthDate: string | null = null;
+  // A full birth date is refused for anyone (DIP-S5.7 B-4); an adult's month and year are dropped.
+  let birth: BirthMonth | null = null;
   if (role === 'child') {
-    birthDate = isRealIsoDate(body.birthDate) ? body.birthDate : null;
-    if (birthDate === null) fields.push('birthDate');
+    birth = birthMonthFromBody(body);
+    if (birth === null) fields.push('birthMonth');
+  } else if ('birthDate' in body) {
+    fields.push('birthMonth');
   }
 
   if (fields.length > 0 || email === null || role === null) return { ok: false, fields };
-  return { ok: true, value: { displayName, email, role, birthDate } };
+  return {
+    ok: true,
+    value: { displayName, email, role, birthYear: birth?.year ?? null, birthMonth: birth?.month ?? null },
+  };
 }
 
 /** The new password on the accept page: present and within Auth's 72 bytes. Auth checks its strength. */
@@ -116,7 +124,7 @@ export const INVITE_MESSAGES = {
   alreadyMember: '{email} is already in your household.',
   emailInvalid: 'Enter a real email address.',
   nameInvalid: 'Enter a name, up to 60 characters.',
-  birthDateInvalid: 'Enter a real birth date. A child must be under 18.',
+  birthMonthInvalid: 'Enter their birth month and year. A child must be under 18.',
   emailNotSetUp: "Email isn't set up yet. Share the link instead.",
   emailFailed: "We couldn't send the email. Share the link instead.",
   emailSent: 'Invite email sent to {email}.',

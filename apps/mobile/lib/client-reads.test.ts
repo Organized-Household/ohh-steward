@@ -1,6 +1,6 @@
 // Every column the phone and the web app read from a table must be one a signed-in caller may
 // select (batch 2 people-columns fix, before S7.4). Child home and the allowance page read
-// people.birth_date and people.auth_user_id, which the column grant leaves out, and the unit
+// people.birth_date (now birth_month) and people.auth_user_id, which the column grant leaves out, and the unit
 // fakes didn't notice. This test finds every `.from('<table>') … .select(<columns>)` in the app
 // code and checks each (table, column) against the list in the pgTAP file below; that file
 // checks each listed pair against the real grants. A new read must be added to both.
@@ -180,9 +180,10 @@ describe('columns the apps read (batch 2 people-columns fix)', () => {
     expect([...listed].filter((p) => !used.has(p)).sort()).toEqual([]);
   });
 
-  it('never reads a person\'s birth date or sign-in', () => {
+  it('never reads a person\'s birth month or sign-in', () => {
     const people = reads.filter((r) => r.table === 'people').flatMap((r) => (r.columns ?? '').split(',').map((c) => c.trim()));
     expect(people).not.toContain('birth_date');
+    expect(people).not.toContain('birth_month');
     expect(people).not.toContain('auth_user_id');
   });
 });

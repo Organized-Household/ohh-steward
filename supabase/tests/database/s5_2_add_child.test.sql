@@ -13,7 +13,7 @@ begin
   end if;
 end $$;
 
-select plan(56);
+select plan(59);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -56,10 +56,10 @@ declare
   v_id uuid := gen_random_uuid();
 begin
   insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type,
-                             birth_date, username)
+                             birth_month, username)
     values (v_id, pg_temp.id(p_household), pg_temp.new_user(p_username is not null), p_name, p_role,
             case when p_username is null then 'email' else 'username_pin' end::public.sign_in_type,
-            p_birth, p_username);
+            date_trunc('month', p_birth)::date, p_username);
   insert into t_ids values (p_name, v_id);
   return v_id;
 end $$;
@@ -103,8 +103,8 @@ create function pg_temp.prepare(p_person text, p_name text, p_birth date, p_type
 returns text
 language sql as $$
   select pg_temp.call_as(p_person, format(
-    'select public.prepare_add_child(%L, %L::date, %L::public.sign_in_type, %L)::text',
-    p_name, p_birth, p_type, p_username))
+    'select public.prepare_add_child(%L, %L::integer, %L::integer, %L::public.sign_in_type, %L)::text',
+    p_name, extract(year from p_birth)::int, extract(month from p_birth)::int, p_type, p_username))
 $$;
 
 -- A create_child call as service_role; keeps the new id under p_key.
@@ -113,8 +113,8 @@ create function pg_temp.create(p_actor uuid, p_name text, p_birth date, p_type t
 language plpgsql as $$
 declare
   v_result text := pg_temp.call_as(null, format(
-    'select public.create_child(%L::uuid, %L, %L::date, %L::public.sign_in_type, %L, %L::uuid)::text',
-    p_actor, p_name, p_birth, p_type, p_username, p_auth));
+    'select public.create_child(%L::uuid, %L, %L::integer, %L::integer, %L::public.sign_in_type, %L, %L::uuid)::text',
+    p_actor, p_name, extract(year from p_birth)::int, extract(month from p_birth)::int, p_type, p_username, p_auth));
 begin
   if p_key is not null and v_result !~ '^error:' then
     insert into t_ids values (p_key, v_result::uuid);
@@ -145,23 +145,23 @@ select is(pg_temp.make_household('Hearth', 'Hal')::text is not null, true, 'setu
 select is(pg_temp.make_household('Solo', 'Sol', 'individual')::text is not null, true, 'setup: Solo household');
 
 -- 1. Who may call what --------------------------------------------------------------
-select is(has_function_privilege('authenticated', 'public.prepare_add_child(text, date, public.sign_in_type, text)', 'execute'),
+select is(has_function_privilege('authenticated', 'public.prepare_add_child(text, integer, integer, public.sign_in_type, text)', 'execute'),
           true, 'authenticated may call prepare_add_child');
-select is(has_function_privilege('anon', 'public.prepare_add_child(text, date, public.sign_in_type, text)', 'execute'),
+select is(has_function_privilege('anon', 'public.prepare_add_child(text, integer, integer, public.sign_in_type, text)', 'execute'),
           false, 'anon may not call prepare_add_child');
-select is(has_function_privilege('authenticated', 'public.create_child(uuid, text, date, public.sign_in_type, text, uuid)', 'execute'),
+select is(has_function_privilege('authenticated', 'public.create_child(uuid, text, integer, integer, public.sign_in_type, text, uuid)', 'execute'),
           false, 'authenticated may not call create_child');
-select is(has_function_privilege('anon', 'public.create_child(uuid, text, date, public.sign_in_type, text, uuid)', 'execute'),
+select is(has_function_privilege('anon', 'public.create_child(uuid, text, integer, integer, public.sign_in_type, text, uuid)', 'execute'),
           false, 'anon may not call create_child');
-select is(has_function_privilege('service_role', 'public.create_child(uuid, text, date, public.sign_in_type, text, uuid)', 'execute'),
+select is(has_function_privilege('service_role', 'public.create_child(uuid, text, integer, integer, public.sign_in_type, text, uuid)', 'execute'),
           true, 'service_role may call create_child');
 select is(has_function_privilege('authenticated', 'public.household_people()', 'execute'),
           true, 'authenticated may call household_people');
 select is(has_function_privilege('anon', 'public.household_people()', 'execute'),
           false, 'anon may not call household_people');
 select is(pg_temp.call_as('Ava', format(
-            'select public.create_child(%L::uuid, %L, %L::date, %L::public.sign_in_type, null, null)::text',
-            pg_temp.id('Ava'), 'Leo', date '2018-01-01', 'none')) ~ '^error:42501:', true,
+            'select public.create_child(%L::uuid, %L, 2018, 1, %L::public.sign_in_type, null, null)::text',
+            pg_temp.id('Ava'), 'Leo', 'none')) ~ '^error:42501:', true,
           'a parent cannot call create_child directly');
 
 -- 2. Who may add a child (prepare) -----------------------------------------------------
@@ -178,13 +178,20 @@ select is(pg_temp.prepare('Ava', 'Leo', date '2018-01-01', 'username_pin'), 'err
           'username and PIN needs a username');
 select is(pg_temp.prepare('Ava', 'Leo', date '2018-01-01', 'none', 'leo'), 'error:22023:username_invalid',
           'no app access takes no username');
-select is(pg_temp.prepare('Ava', 'Leo', pg_temp.today() + 1, 'none'), 'error:22023:birth_date_out_of_range',
-          'AC5: a birth date tomorrow is refused');
-select is(pg_temp.prepare('Ava', 'Leo', (pg_temp.today() - interval '25 years')::date - 1, 'none'),
-          'error:22023:birth_date_out_of_range', 'AC5: a birth date more than 25 years ago is refused');
-select is(pg_temp.prepare('Ava', 'Leo', pg_temp.today(), 'none'), pg_temp.id('Ava')::text, 'AC5: today is allowed');
+-- Birth month and year (DIP-S5.7 B-4): not after this month, not before this month 25 years ago.
+select is(pg_temp.prepare('Ava', 'Leo', (pg_temp.today() + interval '1 month')::date, 'none'), 'error:22023:birth_date_out_of_range',
+          'AC5: next month is refused');
+select is(pg_temp.prepare('Ava', 'Leo', (pg_temp.today() - interval '25 years 1 month')::date, 'none'),
+          'error:22023:birth_date_out_of_range', 'AC5: more than 25 years ago is refused');
+select is(pg_temp.prepare('Ava', 'Leo', pg_temp.today(), 'none'), pg_temp.id('Ava')::text, 'AC5: this month is allowed');
 select is(pg_temp.prepare('Ava', 'Leo', (pg_temp.today() - interval '25 years')::date, 'none'), pg_temp.id('Ava')::text,
-          'AC5: exactly 25 years ago is allowed');
+          'AC5: this month 25 years ago is allowed');
+select is(pg_temp.call_as('Ava', $$select public.prepare_add_child('Leo', 2018, 13, 'none', null)::text$$),
+          'error:22023:birth_date_out_of_range', 'a month of 13 is refused');
+select is(pg_temp.call_as('Ava', $$select public.prepare_add_child('Leo', 2018, 0, 'none', null)::text$$),
+          'error:22023:birth_date_out_of_range', 'a month of 0 is refused');
+select is(pg_temp.call_as('Ava', $$select public.prepare_add_child('Leo', 2018, null, 'none', null)::text$$),
+          'error:22023:details_missing', 'a year with no month is refused');
 select is(pg_temp.prepare('Ava', 'Leo', date '2018-01-01', 'username_pin', 'maya'), 'error:P0001:username_taken',
           'a username already used in the household is refused');
 
@@ -248,12 +255,13 @@ select is(pg_temp.create(pg_temp.id('Hal'), 'Sam', date '2018-01-01', 'username_
 select is(pg_temp.prepare('Sol', 'Ivy', date '2018-01-01', 'none'), 'error:P0001:limit_reached:This plan is for one person',
           'the Individual plan has no place for a child');
 
--- 8. The birth date rule on every path (B-4) ------------------------------------------------
-select is(pg_temp.state_of(format('update public.people set birth_date = %L where id = %L', pg_temp.today() + 1, pg_temp.id('Maya'))),
-          '22023:birth_date_out_of_range', 'B-4: a birth date changed to tomorrow is refused');
-select is(pg_temp.state_of(format('update public.people set birth_date = %L where id = %L',
-                                  (pg_temp.today() - interval '25 years')::date - 1, pg_temp.id('Maya'))),
-          '22023:birth_date_out_of_range', 'B-4: a birth date changed to over 25 years ago is refused');
+-- 8. The birth month rule on every path (B-4; DIP-S5.7) --------------------------------------
+select is(pg_temp.state_of(format('update public.people set birth_month = %L where id = %L',
+                                  date_trunc('month', pg_temp.today() + interval '1 month')::date, pg_temp.id('Maya'))),
+          '22023:birth_date_out_of_range', 'B-4: a birth month changed to next month is refused');
+select is(pg_temp.state_of(format('update public.people set birth_month = %L where id = %L',
+                                  date_trunc('month', pg_temp.today() - interval '25 years 1 month')::date, pg_temp.id('Maya'))),
+          '22023:birth_date_out_of_range', 'B-4: a birth month changed to over 25 years ago is refused');
 
 -- 9. The People list (B-3, B-6) --------------------------------------------------------------
 select is(pg_temp.call_as('Ava', $$select string_agg(concat_ws(':', display_name, role, is_owner, sign_in_type, username), ',' order by display_name)

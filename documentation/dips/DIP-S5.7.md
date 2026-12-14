@@ -6,7 +6,7 @@
 | DIP ID | DIP-S5.7 |
 | Author | Persona 5 (Forge v3), written at pick time per the owner's override ("DIPs in repo", Dec 11, 2026) |
 | Date | 2026-12-14 |
-| Readiness | Waiting for the reviewer: B-1 to B-4 |
+| Readiness | Approved by the reviewer Dec 14: B-1 (a), B-2 (a), B-3 (a), B-4 (a), with three build notes: find every reference (functions, grants, the client-reads list); drop the old date signatures and prove the new ones keep the same grants; test `is_minor` and the allowance stop in the household time zone, the day before `adult_from` and on it, in Kiritimati and Pago Pago. Build note: `private.minor_on(birth_month, day)` holds the under-18 rule so the day before and the day itself can be tested directly; `is_minor` calls it with the household's today. |
 | Sources | OC-10 (owner's words, Dec 14: "you don't think month/year could pose some difficulties later? The idea is not to have any PII at all... but if month/year is not considered a critical PII, then let's go with that."); owner Dec 14: "I noticed that when you add a child, it still asks for full birthdate"; DIP-S2.3 D-4 (`private.is_minor`, household time zone); DIP-S5.2 B-4, B-5 (birth date rule and the three number fields); DIP-S5.1 (child invites carry a birth date); DIP-S7.6 B-1 (allowance stops at the 18th birthday); batch-2 fix `20261214215000_people_minor_reads.sql` (the phone gets `is_minor`, never the date) |
 
 ## What is already there
