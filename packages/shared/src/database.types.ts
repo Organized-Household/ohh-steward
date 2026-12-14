@@ -484,6 +484,11 @@ isOneToOne: false
 "hand_off_owner":
 { Args: { "p_person_id": string }; Returns: undefined
                            },
+"household_budgets_left_out":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "owner_display_name": string,"reason": string
+            }[]
+                           },
 "household_invites":
 { Args: Record<PropertyKey, never>; Returns: {
               "display_name": string,"email": string,"expires_at": string,"id": string,"role": Database["public"]['Enums']["person_role"]
@@ -492,6 +497,11 @@ isOneToOne: false
 "household_people":
 { Args: Record<PropertyKey, never>; Returns: {
               "display_name": string,"id": string,"is_owner": boolean,"role": Database["public"]['Enums']["person_role"],"sign_in_type": Database["public"]['Enums']["sign_in_type"],"username": string
+            }[]
+                           },
+"household_totals":
+{ Args: { "p_month": string }; Returns: {
+              "budget_id": string,"category_id": string,"planned": number,"spent": number
             }[]
                            },
 "invite_lookup":
