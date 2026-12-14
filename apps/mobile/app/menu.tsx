@@ -1,5 +1,5 @@
-import { nativeFontFamilies, space } from '@ohh/shared';
-import { Banner, Button, useThemeColors } from '@ohh/shared/ui';
+import { space } from '@ohh/shared';
+import { Banner, Button, useFontFamilies, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
@@ -24,6 +24,7 @@ import { openFromMenu, type ShellRouter } from '../lib/shell';
 export default function Menu() {
   const { config, client, state } = useAuth();
   const colors = useThemeColors();
+  const fonts = useFontFamilies();
   const router = useRouter();
   // The Menu screen can cover the whole window, footer included, so the band uses the phone's real insets.
   const insets = useDeviceInsets();
@@ -81,7 +82,7 @@ export default function Menu() {
   }
 
   const body = (weight: 400 | 500 | 600, size: number, lineHeight: number, color: string) => ({
-    fontFamily: nativeFontFamilies.body[weight],
+    fontFamily: fonts.body[weight],
     fontSize: size,
     lineHeight,
     color,
@@ -155,7 +156,7 @@ export default function Menu() {
                 <Text
                   accessibilityRole="header"
                   style={{
-                    fontFamily: nativeFontFamilies.display[500],
+                    fontFamily: fonts.display[500],
                     fontSize: 22,
                     lineHeight: 28,
                     color: colors.onDark,

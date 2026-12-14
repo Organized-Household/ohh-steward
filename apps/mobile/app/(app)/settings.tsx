@@ -3,6 +3,7 @@ import { Banner, Button, Input, Text } from '@ohh/shared/ui';
 import { Link, Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ColourSection } from '../../components/ColourSection';
+import { FontSection } from '../../components/FontSection';
 import { ShellPage } from '../../components/ShellPage';
 import { canChangePair } from '../../lib/colour-pair';
 import { DELETE_ACCOUNT_PATH, DELETE_ACCOUNT_TEXT } from '../../lib/delete-account';
@@ -22,6 +23,7 @@ import { useAuth } from '../../lib/session';
 // database refuses anyone else (D-3).
 // DIP-S1.6 D-6: everyone sees Colours under the nickname; only parents can pick (rows stay disabled
 // while the role loads).
+// DIP-S1.7 D-6: everyone sees Font under Colours and picks their own font.
 export default function Settings() {
   const { config, client, state, idle } = useAuth();
   const [minutes, setMinutes] = useState('');
@@ -126,6 +128,7 @@ export default function Settings() {
         </>
       ) : null}
       <ColourSection canChange={canChangePair(me)} />
+      <FontSection />
       <Button label={DELETE_ACCOUNT_TEXT.settingsButton} variant="secondary" onPress={() => router.push(DELETE_ACCOUNT_PATH)} />
       {settingsDeveloperLinks(process.env.EXPO_PUBLIC_APP_ENV).map((link) => (
         <Link key={link.href} href={link.href} style={{ paddingVertical: 12 }}>

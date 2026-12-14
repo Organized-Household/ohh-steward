@@ -1,12 +1,14 @@
-import { Fraunces_500Medium, Fraunces_600SemiBold } from '@expo-google-fonts/fraunces';
-import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-google-fonts/inter';
+import { Fraunces_500Medium } from '@expo-google-fonts/fraunces/500Medium';
+import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces/600SemiBold';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { useThemeColors } from '@ohh/shared/ui';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { View, type HostInstance } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BodyFontProvider } from '../components/BodyFontProvider';
 import { ColourPairProvider } from '../components/ColourPairProvider';
+import { BODY_FONT_FILES } from '../components/font-files';
 import { EnvironmentFooter } from '../components/EnvironmentFooter';
 import { DeviceInsetsContext } from '../lib/device-insets';
 import { footerLayout } from '../lib/footer';
@@ -53,12 +55,13 @@ function WithFooter({ children }: { children: ReactNode }) {
 export default function RootLayout() {
   // S1.4: both fonts are bundled with the app. Nothing shows until they load; if loading fails,
   // the phone's own font is used rather than blocking the app.
+  // DIP-S1.7 D-4, D-9: Inter always loads (the fallback); the person's own font loads in
+  // BodyFontProvider. Each weight comes from the package's per-weight entry, so the update carries
+  // only the weights the app uses, not every weight and italic.
   const [fontsLoaded, fontError] = useFonts({
     Fraunces_500Medium,
     Fraunces_600SemiBold,
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
+    ...BODY_FONT_FILES.inter,
   });
   if (!fontsLoaded && !fontError) return null;
 
@@ -71,9 +74,12 @@ export default function RootLayout() {
   // opens over the shell without moving it.
   // DIP-S1.6 D-4: the colour pair follows the household. ColourPairProvider needs the signed-in
   // client, so it sits inside AuthProvider, and it holds the theme for the footer and every screen.
+  // DIP-S1.7 D-3: the body font follows the signed-in person, from the same place, so the footer,
+  // banner, menu and every page redraw together.
   return (
     <AuthProvider>
       <ColourPairProvider>
+        <BodyFontProvider>
         <WithFooter>
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen
@@ -86,6 +92,7 @@ export default function RootLayout() {
             />
           </Stack>
         </WithFooter>
+        </BodyFontProvider>
       </ColourPairProvider>
     </AuthProvider>
   );

@@ -102,8 +102,8 @@ select pg_temp.make_household('b', 'Pat');
 
 -- Shape and privileges ---------------------------------------------------------------
 select is((select pg_get_function_result('public.my_person()'::regprocedure)),
-  'TABLE(display_name text, role person_role, is_owner boolean, person_id uuid, is_minor boolean)',
-  'my_person() returns display_name, role, is_owner, person_id and is_minor');
+  'TABLE(display_name text, role person_role, is_owner boolean, person_id uuid, is_minor boolean, body_font text)',
+  'my_person() returns display_name, role, is_owner, person_id, is_minor and body_font (S1.7)');
 select is((select pg_get_function_result('public.household_people()'::regprocedure)),
   'TABLE(id uuid, display_name text, role person_role, is_owner boolean, sign_in_type sign_in_type, username text, is_minor boolean)',
   'household_people() adds is_minor to its columns');
