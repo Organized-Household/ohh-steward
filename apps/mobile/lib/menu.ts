@@ -7,6 +7,7 @@ import { ACCOUNTS_PATH } from './accounts';
 import { ADD_SPENDING_PATH } from './add-spending';
 import { TRANSACTIONS_PATH } from './entries';
 import { GOALS_PATH } from './goals';
+import { HOUSEHOLD_PATH } from './household-totals';
 import type { Me, PersonRole } from './me';
 import { PEOPLE_PATH } from './people';
 
@@ -31,7 +32,7 @@ export const MENU_GROUPS: readonly MenuGroupDef[] = [
     rows: [
       { label: 'My budget', href: '/home', roles: EVERYONE }, // S6.2, S7.1
       { label: 'Accounts', href: ACCOUNTS_PATH, roles: EVERYONE }, // S6.7 (DIP-S6.7 B-1)
-      { label: 'Household totals', href: null, roles: PARENTS }, // S6.6
+      { label: 'Household totals', href: HOUSEHOLD_PATH, roles: PARENTS }, // S6.6 (DIP-S6.6 D-3)
       { label: 'Requests to approve', href: null, roles: PARENTS }, // S7.5
       { label: 'Add spending', href: ADD_SPENDING_PATH, roles: EVERYONE }, // S6.3
       { label: 'Transactions', href: TRANSACTIONS_PATH, roles: EVERYONE }, // S6.4 (DIP-S6.4 D-5)
