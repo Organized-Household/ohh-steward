@@ -1,0 +1,268 @@
+import { sizes } from '@ohh/shared';
+import { Banner, Button, Card, Input, Text, useThemeColors } from '@ohh/shared/ui';
+import { Redirect, useLocalSearchParams } from 'expo-router';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { Chip } from '../../components/Chip';
+import { ShellPage } from '../../components/ShellPage';
+import { readBudgetParam } from '../../lib/add-spending';
+import {
+  addDays,
+  ALLOWANCE_PATH,
+  ALLOWANCE_TEXT,
+  asAllowanceClient,
+  dayFor,
+  defaultDay,
+  earliestStart,
+  FREQUENCIES,
+  FREQUENCY_LABELS,
+  loadAllowanceChild,
+  markEntryReceived,
+  needsLastDayNote,
+  pickAccount,
+  saveSchedule,
+  setActive,
+  WEEKDAY_SHORT,
+  WEEKDAYS,
+  type AllowanceChildState,
+  type Frequency,
+} from '../../lib/allowance';
+import { longDate } from '../../lib/goals';
+import { useAuth } from '../../lib/session';
+
+// One child's allowance (S7.2 AC1, AC4; DIP-S7.2 D-1, D-5, B-3, B-4): amount, how often, the day,
+// when it starts and which account it goes into, then Save. Under the form: Stop allowance or Start
+// again, and the history with "Mark received" on an expected entry. The daily limit (S7.3) comes
+// later on this same page. Writes use the parent's own session; the database decides.
+export default function AllowanceChild() {
+  const { config, client: supabase, state } = useAuth();
+  const client = useMemo(() => (supabase ? asAllowanceClient(supabase) : null), [supabase]);
+  const params = useLocalSearchParams<{ budget?: string | string[] }>();
+  const budgetId = readBudgetParam(params.budget);
+  const [page, setPage] = useState<AllowanceChildState | null>(null);
+  const [amount, setAmount] = useState('');
+  const [frequency, setFrequency] = useState<Frequency>('weekly');
+  const [day, setDay] = useState(6);
+  const [startDate, setStartDate] = useState('');
+  const [accountId, setAccountId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(
+    async (fillForm: boolean) => {
+      if (!client) return;
+      const result = await loadAllowanceChild(client, budgetId);
+      setPage(result);
+      if (fillForm && result.status === 'ok') {
+        const s = result.schedule;
+        setAmount(s ? String(s.amount) : '');
+        setFrequency(s ? s.frequency : 'weekly');
+        setDay(s ? s.day : 6);
+        setStartDate(s ? s.startDate : result.today);
+        setAccountId(pickAccount(result.accounts, s ? s.destinationId : null));
+      }
+    },
+    [client, budgetId],
+  );
+
+  useEffect(() => {
+    if (state.status !== 'signed-in') return;
+    void load(true);
+  }, [load, state.status]);
+
+  if (!config.ok || !client) return <Redirect href="/" />;
+  if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
+  if (state.status === 'loading' || page === null) return <ShellPage title={ALLOWANCE_TEXT.title} back={ALLOWANCE_PATH} state="loading" />;
+
+  if (page.status !== 'ok') {
+    return (
+      <ShellPage title={ALLOWANCE_TEXT.title} back={ALLOWANCE_PATH}>
+        {page.status === 'unavailable' ? (
+          <Text tone="mid">{ALLOWANCE_TEXT.unavailable}</Text>
+        ) : (
+          <>
+            <Banner tone="error" title={ALLOWANCE_TEXT.loadFailed} />
+            <Button label={ALLOWANCE_TEXT.tryAgain} variant="secondary" onPress={() => void load(true)} />
+          </>
+        )}
+      </ShellPage>
+    );
+  }
+
+  const ok = page;
+  const schedule = ok.schedule;
+
+  async function run(action: () => Promise<{ ok: true } | { ok: false; message: string }>, done: string | null) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    const result = await action();
+    setBusy(false);
+    if (!result.ok) setError(result.message);
+    else {
+      setNotice(done);
+      await load(false);
+    }
+  }
+
+  const save = () =>
+    run(() => saveSchedule(client, ok, { amount, frequency, day, startDate, accountId }), ALLOWANCE_TEXT.saved);
+
+  if (!ok.canEdit) {
+    return (
+      <ShellPage title={ok.name} back={ALLOWANCE_PATH}>
+        <Text tone="mid">{ALLOWANCE_TEXT.grownUp}</Text>
+      </ShellPage>
+    );
+  }
+
+  return (
+    <ShellPage title={ok.name} back={ALLOWANCE_PATH}>
+      <Input
+        id="allowance-amount"
+        label={ALLOWANCE_TEXT.amountLabel(ok.currency)}
+        keyboard="decimal-pad"
+        maxLength={9}
+        value={amount}
+        onChangeText={(text) => {
+          setAmount(text);
+          setError(null);
+        }}
+      />
+
+      <Text variant="label">{ALLOWANCE_TEXT.howOften}</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {FREQUENCIES.map((f) => (
+          <Chip
+            key={f}
+            label={FREQUENCY_LABELS[f]}
+            selected={frequency === f}
+            onPress={() => {
+              setFrequency(f);
+              setDay((d) => ((f === 'monthly') === (frequency === 'monthly') ? dayFor(f, d) : defaultDay(f)));
+            }}
+          />
+        ))}
+      </View>
+
+      <Text variant="label">{ALLOWANCE_TEXT.dayLabel}</Text>
+      {frequency === 'monthly' ? (
+        <View style={{ gap: 4 }}>
+          <Stepper
+            label={ALLOWANCE_TEXT.dayOfMonth(day)}
+            canGoEarlier={day > 1}
+            canGoLater={day < 31}
+            onStep={(n) => setDay((d) => Math.min(31, Math.max(1, d + n)))}
+          />
+          {needsLastDayNote(frequency, day) ? <Text variant="small">{ALLOWANCE_TEXT.lastDayNote}</Text> : null}
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {WEEKDAY_SHORT.map((label, i) => (
+            <Chip key={label} label={label} accessibilityLabel={WEEKDAYS[i]} selected={day === i + 1} onPress={() => setDay(i + 1)} />
+          ))}
+        </View>
+      )}
+
+      <Text variant="label">{ALLOWANCE_TEXT.startsOn}</Text>
+      <Stepper
+        label={longDate(startDate)}
+        canGoEarlier={startDate > earliestStart(ok.today, schedule ? schedule.startDate : null)}
+        canGoLater
+        onStep={(n) => setStartDate((d) => addDays(d, n))}
+      />
+
+      <Text variant="label">{ALLOWANCE_TEXT.intoAccount}</Text>
+      {ok.accounts.length === 0 ? (
+        <Text tone="mid">{ALLOWANCE_TEXT.noAccount}</Text>
+      ) : (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {ok.accounts.map((a) => (
+            <Chip
+              key={a.id}
+              label={a.isMainSpending ? `${a.name} · ${ALLOWANCE_TEXT.spendingMoney}` : a.name}
+              selected={accountId === a.id}
+              onPress={() => setAccountId(a.id)}
+            />
+          ))}
+        </View>
+      )}
+
+      {error ? <Banner tone="error" title={error} /> : null}
+      {notice ? <Banner tone="notice" title={notice} /> : null}
+      <Button label={busy ? ALLOWANCE_TEXT.saving : ALLOWANCE_TEXT.save} onPress={() => void save()} disabled={busy} />
+
+      {schedule ? (
+        <View style={{ gap: 8 }}>
+          {!schedule.active ? <Text tone="mid">{ALLOWANCE_TEXT.stoppedNote}</Text> : null}
+          <Button
+            label={schedule.active ? ALLOWANCE_TEXT.stop : ALLOWANCE_TEXT.startAgain}
+            variant="secondary"
+            disabled={busy}
+            onPress={() => void run(() => setActive(client, ok, !schedule.active), null)}
+          />
+        </View>
+      ) : null}
+
+      <Text variant="section" level={2}>
+        {ALLOWANCE_TEXT.history}
+      </Text>
+      {ok.history.length === 0 ? <Text tone="mid">{ALLOWANCE_TEXT.noHistory}</Text> : null}
+      {ok.history.map((h) => (
+        <Card key={h.id}>
+          <View style={{ gap: 8 }}>
+            <Text tone={h.received ? 'good' : 'ink'}>{h.line}</Text>
+            {h.canMark ? (
+              <Button
+                label={ALLOWANCE_TEXT.markReceived}
+                variant="accent"
+                disabled={busy}
+                onPress={() => void run(() => markEntryReceived(client, h.id), null)}
+              />
+            ) : null}
+          </View>
+        </Card>
+      ))}
+    </ShellPage>
+  );
+}
+
+function Stepper({
+  label,
+  canGoEarlier,
+  canGoLater,
+  onStep,
+}: {
+  label: string;
+  canGoEarlier: boolean;
+  canGoLater: boolean;
+  onStep: (n: number) => void;
+}) {
+  const colors = useThemeColors();
+  const arrow = (n: number, name: string, disabled: boolean) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={name}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={() => onStep(n)}
+      style={{ width: sizes.minTouch, height: sizes.minTouch, alignItems: 'center', justifyContent: 'center' }}
+    >
+      {n < 0 ? <ChevronLeft size={22} color={disabled ? colors.line : colors.ink} /> : <ChevronRight size={22} color={disabled ? colors.line : colors.ink} />}
+    </Pressable>
+  );
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {arrow(-1, ALLOWANCE_TEXT.earlier, !canGoEarlier)}
+      <View style={{ flex: 1 }}>
+        <Text variant="label" align="center">
+          {label}
+        </Text>
+      </View>
+      {arrow(1, ALLOWANCE_TEXT.later, !canGoLater)}
+    </View>
+  );
+}
