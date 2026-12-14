@@ -1,10 +1,13 @@
+import { TITLE_ROW_MIN_HEIGHT } from '@ohh/shared/ui';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  BACK_HIT_SLOP,
   BACK_ICON_SIZE,
   BACK_ROW_MIN_HEIGHT,
   BACK_TEXT,
+  BACK_TEXT_SIZE,
   estimatedFooterHeight,
   footerInset,
   keyboardEvents,
@@ -15,10 +18,20 @@ const ROOT = join(__dirname, '..');
 const read = (...parts: string[]) => readFileSync(join(ROOT, ...parts), 'utf8');
 
 describe('DIP-STEW-147: the Back footer', () => {
-  it('reads "Back" and is a large tap target (AC 2, 3, 5)', () => {
+  it('reads "Back" and keeps a touch area at least 44 tall (AC 2, 3, 5)', () => {
     expect(BACK_TEXT.label).toBe('Back');
-    expect(BACK_ROW_MIN_HEIGHT).toBeGreaterThanOrEqual(44);
-    expect(BACK_ICON_SIZE).toBeGreaterThanOrEqual(20);
+    expect(BACK_ROW_MIN_HEIGHT + BACK_HIT_SLOP.top + BACK_HIT_SLOP.bottom).toBeGreaterThanOrEqual(44);
+    expect(BACK_ICON_SIZE).toBeGreaterThanOrEqual(16);
+  });
+
+  it('is as slim as row 2, with text 1 to 2 points smaller than before (STEW-148)', () => {
+    expect(BACK_ROW_MIN_HEIGHT).toBe(TITLE_ROW_MIN_HEIGHT);
+    expect(17 - BACK_TEXT_SIZE).toBeGreaterThanOrEqual(1);
+    expect(17 - BACK_TEXT_SIZE).toBeLessThanOrEqual(2);
+    const footer = read('components', 'BackFooter.tsx');
+    expect(footer).not.toMatch(/borderTopWidth|borderTopColor/);
+    expect(footer).toMatch(/hitSlop=\{BACK_HIT_SLOP\}/);
+    expect(footer).toMatch(/opacity: TITLE_ROW_FILL_OPACITY/);
   });
 
   it('shows only on pages with Back, and not while the keyboard is up (AC 4, B-3 a)', () => {
@@ -36,10 +49,10 @@ describe('DIP-STEW-147: the Back footer', () => {
     expect(footerInset(true, false, 0)).toBe(0);
   });
 
-  it('estimates its height before measuring: the row, the hairline and the home-bar space (AC 3)', () => {
-    expect(estimatedFooterHeight(34)).toBe(BACK_ROW_MIN_HEIGHT + 1 + 34);
-    expect(estimatedFooterHeight(0)).toBe(BACK_ROW_MIN_HEIGHT + 1);
-    expect(estimatedFooterHeight(-5)).toBe(BACK_ROW_MIN_HEIGHT + 1);
+  it('estimates its height before measuring: the row and the home-bar space (AC 3)', () => {
+    expect(estimatedFooterHeight(34)).toBe(BACK_ROW_MIN_HEIGHT + 34);
+    expect(estimatedFooterHeight(0)).toBe(BACK_ROW_MIN_HEIGHT);
+    expect(estimatedFooterHeight(-5)).toBe(BACK_ROW_MIN_HEIGHT);
   });
 
   it('follows the keyboard with the events each platform sends', () => {

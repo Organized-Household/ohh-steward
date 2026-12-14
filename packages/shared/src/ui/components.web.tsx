@@ -3,6 +3,9 @@
 import { Menu } from 'lucide-react';
 import { createElement } from 'react';
 import { sizes, space } from '../tokens';
+// The shell's row specs are plain numbers, so the web entry carries them too; the phone's logic modules
+// (and their tests, which resolve the web entry) read them from either.
+export { MENU_COMPACT_HIT_SLOP, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, TITLE_ROW_TEXT } from './specs';
 import {
   LOADING_TEXT,
   MENU_ICON_COLOR,

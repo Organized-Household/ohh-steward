@@ -19,6 +19,7 @@ import {
 import {
   LOADING_TEXT,
   MENU_ICON_COLOR,
+  MENU_COMPACT_ICON_SIZE,
   MENU_ICON_SIZE,
   MENU_ICON_STROKE,
   MENU_COMPACT_HIT_SLOP,
@@ -53,7 +54,7 @@ import {
   type TextProps,
 } from './types';
 
-export { MENU_COMPACT_HIT_SLOP, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT } from './specs';
+export { MENU_COMPACT_HIT_SLOP, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, TITLE_ROW_TEXT } from './specs';
 
 const ThemeContext = createContext<ThemeColors>(themeColors(DEFAULT_COLOR_PAIR));
 
@@ -223,7 +224,7 @@ export function MenuButton({ label = MENU_LABEL, onPress, compact = false, count
         justifyContent: 'center',
       }}
     >
-      <Menu size={MENU_ICON_SIZE} strokeWidth={MENU_ICON_STROKE} color={colors[MENU_ICON_COLOR]} />
+      <Menu size={compact ? MENU_COMPACT_ICON_SIZE : MENU_ICON_SIZE} strokeWidth={MENU_ICON_STROKE} color={colors[MENU_ICON_COLOR]} />
       {countText === null ? null : (
         <View
           accessibilityElementsHidden

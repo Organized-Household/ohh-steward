@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COLOR_PAIR_NAMES, sizes, themeColors, typeScale, type TypeVariant } from '../tokens';
-import { MENU_COMPACT_HIT_SLOP, MENU_ICON_COLOR, PRESSABLE_BOXES, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, allBoxSpecs, menuButtonCompactSpec, menuButtonSpec, menuCountLabel, menuCountSpec, menuCountText, buttonSpecs, inputSpec, passwordToggleLabel, textSpec } from './specs';
+import { MENU_COMPACT_HIT_SLOP, MENU_ICON_COLOR, TITLE_ROW_TEXT, PRESSABLE_BOXES, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, allBoxSpecs, menuButtonCompactSpec, menuButtonSpec, menuCountLabel, menuCountSpec, menuCountText, buttonSpecs, inputSpec, passwordToggleLabel, textSpec } from './specs';
 import { nativeBox, nativeText } from './style-native';
 import { webBox, webText } from './style-web';
 
@@ -23,10 +23,13 @@ describe('component specs', () => {
     expect(MENU_ICON_COLOR).toBe('ink');
   });
 
-  // DIP-UX6 D-1, D-2 (owner, Dec 13): the title row is 65% of the old 44 row, and the compact menu
-  // button keeps a 44 by 44 touch area through hitSlop (S1.4 AC3).
-  it('makes the title row 65% of 44 and keeps a 44 touch area on its menu button', () => {
-    expect(TITLE_ROW_MIN_HEIGHT).toBe(Math.round(sizes.minTouch * 0.65));
+  // DIP-UX6 D-1, D-2 (owner, Dec 13): the title row was 65% of the old 44 row; STEW-148 (owner, Dec 14:
+  // "make both smaller") brings it to 55%. The compact menu button keeps a 44 by 44 touch area through
+  // hitSlop (S1.4 AC3).
+  it('makes the title row 55% of 44 and keeps a 44 touch area on its menu button', () => {
+    expect(TITLE_ROW_MIN_HEIGHT).toBe(Math.round(sizes.minTouch * 0.55));
+    expect(TITLE_ROW_TEXT.size).toBe(15);
+    expect(TITLE_ROW_TEXT.lineHeight).toBeLessThanOrEqual(TITLE_ROW_MIN_HEIGHT);
     expect(menuButtonCompactSpec.minHeight).toBe(TITLE_ROW_MIN_HEIGHT);
     expect(menuButtonCompactSpec.minWidth ?? 0).toBeGreaterThanOrEqual(sizes.minTouch);
     const tall = (menuButtonCompactSpec.minHeight ?? 0) + MENU_COMPACT_HIT_SLOP.top + MENU_COMPACT_HIT_SLOP.bottom;
