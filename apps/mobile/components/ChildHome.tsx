@@ -1,0 +1,239 @@
+// Child home's body (S7.1; DIP-S7.1 D-3 to D-9), drawn inside My budget's ShellPage, so the
+// family banner, the menu row and the footer stay where the shell puts them. Layout follows the
+// KidHome mockup with the theme's tokens: the dark card with spending money and today's limit, the
+// allowance rows, one goal, the two buttons and "Lately". Read-only: nothing here writes. Ask to buy
+// is dimmed with "Coming soon" until S7.4 (B-2); the button that marks an allowance received comes with S7.2 (B-1).
+import { Banner, Button, Card, HeaderBlock, Text, useThemeColors } from '@ohh/shared/ui';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { Pressable, View } from 'react-native';
+import { addSpendingHref } from '../lib/add-spending';
+import {
+  allowanceLine,
+  asChildHomeClient,
+  CHILD_HOME_TEXT,
+  loadChildHome,
+  money,
+  type ChildHomeState,
+  type Part,
+} from '../lib/child-home';
+import { goalHref } from '../lib/goals';
+import { formatSigned } from '../lib/money';
+import { GoalBar } from './GoalBar';
+
+export function ChildHome({
+  supabase,
+  authUserId,
+  onBudget,
+}: {
+  supabase: SupabaseClient;
+  authUserId: string;
+  onBudget?: (budgetId: string | null) => void;
+}) {
+  const client = useMemo(() => asChildHomeClient(supabase), [supabase]);
+  const router = useRouter();
+  const colors = useThemeColors();
+  const [state, setState] = useState<ChildHomeState | null>(null);
+
+  const load = useCallback(async () => {
+    const result = await loadChildHome(client, authUserId);
+    setState(result);
+    onBudget?.(result.status === 'ok' ? result.budget.id : null);
+  }, [client, authUserId, onBudget]);
+
+  // Read again each time Home comes into view (D-9), like the budget page.
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+
+  if (state === null) return <Text tone="mid">…</Text>;
+  if (state.status === 'error') {
+    return (
+      <View style={{ gap: 12 }}>
+        <Banner tone="error" title={CHILD_HOME_TEXT.loadFailed} />
+        <Button label={CHILD_HOME_TEXT.tryAgain} variant="secondary" onPress={() => void load()} />
+      </View>
+    );
+  }
+  if (state.status === 'no-budget') return <Text tone="mid">{CHILD_HOME_TEXT.noBudget}</Text>;
+
+  const { budget, today } = state;
+  const cash = (amount: number) => money(amount, budget.currency);
+  const retry = () => void load();
+
+  return (
+    <View style={{ gap: 12 }}>
+      <HeaderBlock>
+        <Text variant="small" tone="soft">
+          {CHILD_HOME_TEXT.spendingMoney}
+        </Text>
+        <PartOr part={state.spending} onDark onRetry={retry}>
+          {(amount) =>
+            amount === null ? (
+              <Text variant="lead" tone="onDark">
+                {CHILD_HOME_TEXT.noSpendingAccount}
+              </Text>
+            ) : (
+              <Text variant="hero" tone="onDark" level={1}>
+                {cash(amount)}
+              </Text>
+            )
+          }
+        </PartOr>
+        <PartOr part={state.limit} onDark onRetry={retry}>
+          {(limit) =>
+            limit === null ? null : (
+              <View style={{ gap: 6 }}>
+                {limit.reached ? (
+                  <Text variant="bodySmall" tone="onDark">
+                    {CHILD_HOME_TEXT.limitUsed(cash(limit.limit))}
+                  </Text>
+                ) : (
+                  <Text variant="bodySmall" tone="onDark">
+                    {CHILD_HOME_TEXT.canSpendBefore}
+                    <Text variant="bodySmall" tone="accent">
+                      {CHILD_HOME_TEXT.canSpendAmount(cash(limit.left))}
+                    </Text>
+                    {CHILD_HOME_TEXT.canSpendAfter}
+                  </Text>
+                )}
+                <View
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  style={{ height: 6, borderRadius: 3, backgroundColor: colors.track, overflow: 'hidden' }}
+                >
+                  <View
+                    style={{ width: `${Math.round(limit.share * 100)}%`, height: 6, borderRadius: 3, backgroundColor: colors.accent }}
+                  />
+                </View>
+                <Text variant="small" tone="soft">
+                  {CHILD_HOME_TEXT.usedToday(cash(limit.used), cash(limit.limit))}
+                </Text>
+              </View>
+            )
+          }
+        </PartOr>
+      </HeaderBlock>
+
+      <PartOr part={state.allowance} onRetry={retry}>
+        {(rows) =>
+          rows.length === 0 ? null : (
+            <View style={{ gap: 12 }}>
+              {rows.map((row) => (
+                <Card key={row.id}>
+                  <Text variant="lead" tone="ink">
+                    {CHILD_HOME_TEXT.allowance(cash(row.amount))}
+                  </Text>
+                  <Text variant="small" tone={row.status.kind === 'received' ? 'good' : row.status.kind === 'expected' ? 'accentInk' : 'muted'}>
+                    {allowanceLine(row.status, today)}
+                  </Text>
+                </Card>
+              ))}
+            </View>
+          )
+        }
+      </PartOr>
+
+      <PartOr part={state.goal} onRetry={retry}>
+        {(goal) =>
+          goal === null ? null : (
+            <Pressable accessibilityRole="button" onPress={() => router.push(goalHref(goal.id))}>
+              <Card>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                  <View style={{ flexShrink: 1 }}>
+                    <Text variant="lead" tone="ink">
+                      {goal.name}
+                    </Text>
+                  </View>
+                  <Text variant="lead" tone="mid">
+                    {CHILD_HOME_TEXT.goalShare(goal.percent)}
+                  </Text>
+                </View>
+                <GoalBar share={goal.percent / 100} />
+                <Text variant="small">{CHILD_HOME_TEXT.savedOf(cash(goal.saved), cash(goal.target))}</Text>
+              </Card>
+            </Pressable>
+          )
+        }
+      </PartOr>
+
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <Button label={CHILD_HOME_TEXT.spentMoney} onPress={() => router.push(addSpendingHref(budget.id))} />
+        </View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Button label={CHILD_HOME_TEXT.askToBuy} variant="secondary" disabled onPress={() => undefined} />
+          <Text variant="small" align="center">
+            {CHILD_HOME_TEXT.comingSoon}
+          </Text>
+        </View>
+      </View>
+
+      <Text variant="section" level={2}>
+        {CHILD_HOME_TEXT.lately}
+      </Text>
+      <PartOr part={state.lately} onRetry={retry}>
+        {(rows) =>
+          rows.length === 0 ? (
+            <Text tone="mid">{CHILD_HOME_TEXT.noEntries}</Text>
+          ) : (
+            <View>
+              {rows.map((row) => (
+                <View
+                  key={row.id}
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                    paddingVertical: 9,
+                    borderBottomWidth: 1,
+                    borderBottomColor: colors.hair,
+                  }}
+                >
+                  <View style={{ flexShrink: 1 }}>
+                    <Text>{row.what}</Text>
+                    <Text variant="small">{row.when}</Text>
+                  </View>
+                  <Text variant="lead" tone="ink">
+                    {formatSigned(row.amount, budget.currency, row.moneyIn)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )
+        }
+      </PartOr>
+    </View>
+  );
+}
+
+/** A part of the page: its content, or its own "couldn't load" line with Try again (D-9). */
+function PartOr<T>({
+  part,
+  onDark = false,
+  onRetry,
+  children,
+}: {
+  part: Part<T>;
+  onDark?: boolean;
+  onRetry: () => void;
+  children: (value: T) => ReactNode;
+}) {
+  if (part.ok) return <>{children(part.value)}</>;
+  return (
+    <View style={{ gap: 8 }}>
+      <Text variant="small" tone={onDark ? 'soft' : 'muted'}>
+        {CHILD_HOME_TEXT.partFailed}
+      </Text>
+      <Pressable accessibilityRole="button" onPress={onRetry} style={{ minHeight: 44, justifyContent: 'center' }}>
+        <Text variant="label" tone={onDark ? 'onDark' : 'mid'}>
+          {CHILD_HOME_TEXT.tryAgain}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}

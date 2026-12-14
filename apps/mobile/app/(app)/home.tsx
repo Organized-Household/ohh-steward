@@ -1,3 +1,4 @@
+import { Banner, Button } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
@@ -7,8 +8,11 @@ import { NoticeCards } from '../../components/NoticeCards';
 import { ShellPage } from '../../components/ShellPage';
 import { useShell } from '../../components/ShellProvider';
 import { BudgetHome } from '../../components/BudgetHome';
+import { ChildHome } from '../../components/ChildHome';
 import type { Budget } from '../../lib/accounts';
+import { CHILD_HOME_TEXT, firstName, homeKindFor } from '../../lib/child-home';
 import { budgetLabel } from '../../lib/home';
+import { loadMe, type MeResult } from '../../lib/me';
 import { badgeCount, loadNotices, markNoticeRead, withoutNotice, type LoadedNotices, type NoticesClient } from '../../lib/notices';
 import { useAuth } from '../../lib/session';
 
@@ -29,6 +33,9 @@ import { useAuth } from '../../lib/session';
 // back to the front; the count goes on the menu button and the cards at the top of the page body.
 // Since UX8 the menu button belongs to the shell and shows on every page, so Home hands the shell the
 // count it read (setBadge); the shell keeps showing it on other pages until Home reads it again.
+// DIP-S7.1 D-1: which Home comes from the signed-in person's role, read here each time Home comes into
+// view (homeKindFor), never from the address. A child gets Child home in the same ShellPage; until the
+// role is read neither body is drawn, and if it can't be read the page offers Try again.
 const HOME_TITLE = 'Home';
 
 export default function Home() {
@@ -36,9 +43,33 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const [shown, setShown] = useState<Budget | null>(null);
   const [notices, setNotices] = useState<LoadedNotices | null>(null);
+  // The role read, kept with the account it was read for, so a role read for someone who signed out
+  // never picks the next person's Home.
+  const [read, setRead] = useState<{ userId: string; result: MeResult } | null>(null);
+  const userId = state.status === 'signed-in' ? state.session.user.id : null;
+  const me = read !== null && read.userId === userId ? read.result : null;
+  const [childBudget, setChildBudget] = useState<string | null>(null);
   const { setBadge } = useShell();
   const signedIn = state.status === 'signed-in';
   const noticesClient = client as unknown as NoticesClient | null;
+
+  const meClient = client as unknown as Parameters<typeof loadMe>[0] | null;
+  const readMe = useCallback(async () => {
+    if (!meClient || userId === null) return;
+    const result = await loadMe(meClient);
+    // A failed read again keeps a good role already read for the same account.
+    setRead((current) =>
+      result.status === 'error' && current !== null && current.userId === userId && current.result.status !== 'error'
+        ? current
+        : { userId, result },
+    );
+  }, [meClient, userId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void readMe();
+    }, [readMe]),
+  );
 
   const readNotices = useCallback(async () => {
     if (!noticesClient || !signedIn) return;
@@ -86,6 +117,27 @@ export default function Home() {
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
   if (state.status === 'loading') return <ShellPage title={HOME_TITLE} state="loading" />;
+  const kind = homeKindFor(me);
+  if (kind === 'loading') return <ShellPage title={HOME_TITLE} state="loading" />;
+  if (kind === 'error') {
+    return (
+      <ShellPage title={HOME_TITLE}>
+        <Banner tone="error" title={CHILD_HOME_TEXT.loadFailed} />
+        <Button label={CHILD_HOME_TEXT.tryAgain} variant="secondary" onPress={() => void readMe()} />
+      </ShellPage>
+    );
+  }
+  if (kind === 'child' && me?.status === 'ok') {
+    return (
+      <ShellPage
+        title={CHILD_HOME_TEXT.hi(firstName(me.me.displayName))}
+        after={<AddSpendingButton budgetId={childBudget} bottom={insets.bottom} />}
+      >
+        <NoticeCards loaded={notices} onGotIt={gotIt} />
+        <ChildHome supabase={client} authUserId={state.session.user.id} onBudget={setChildBudget} />
+      </ShellPage>
+    );
+  }
   return (
     <ShellPage
       title={shown ? budgetLabel(shown) : HOME_TITLE}
