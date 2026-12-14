@@ -10,6 +10,10 @@ import {
   dayFor,
   earliestStart,
   historyRows,
+  LIMIT_TEXT,
+  limitLine,
+  limitMessage,
+  limitMode,
   loadAllowanceChild,
   loadAllowanceList,
   markEntryReceived,
@@ -17,6 +21,8 @@ import {
   needsLastDayNote,
   ordinal,
   pickAccount,
+  removeLimit,
+  saveLimit,
   saveMessage,
   saveSchedule,
   scheduleLine,
@@ -48,6 +54,17 @@ describe('both screens sit inside the app shell (coordinator rule; DIP-UX8)', ()
     const body = readFileSync(join(SHELL, 'allowance-child.tsx'), 'utf8');
     expect(body).toMatch(/label=\{ALLOWANCE_TEXT\.markReceived\}\s+variant="accent"/);
     expect(body).toContain('markEntryReceived(client, h.id)');
+  });
+
+  it('draws the daily limit inside the same page, for a child who signs in on their own too (S7.3)', () => {
+    const body = readFileSync(join(SHELL, 'allowance-child.tsx'), 'utf8');
+    // The section is a part of the page body, not a page: it returns a View, never its own shell.
+    expect(body).toContain('function DailyLimit(');
+    expect((body.match(/\{limitSection\}/g) ?? []).length).toBe(2);
+    const section = body.slice(body.indexOf('function DailyLimit('), body.indexOf('function Stepper('));
+    expect(section).not.toMatch(/<ShellPage|<FamilyBanner|<Screen\b/);
+    expect(section).toContain('saveLimit(client, page, amount)');
+    expect(section).toContain('removeLimit(client, page)');
   });
 });
 
@@ -220,6 +237,7 @@ function fakeDb(answers: Record<string, Answer>) {
       select: (columns: string) => (calls.push({ table, op: 'select', args: [columns] }), chain(table, `${table}:select`)),
       insert: (values: unknown) => (calls.push({ table, op: 'insert', args: [values] }), chain(table, `${table}:insert`)),
       update: (values: unknown) => (calls.push({ table, op: 'update', args: [values] }), chain(table, `${table}:update`)),
+      delete: () => (calls.push({ table, op: 'delete', args: [] }), chain(table, `${table}:delete`)),
     }),
   } as unknown as AllowanceClient;
   return { db, calls };
@@ -306,7 +324,7 @@ const childAnswers: Record<string, Answer> = {
     ],
     error: null,
   },
-  'people:select': { data: [{ id: 'p-leo', display_name: 'Leo' }], error: null },
+  'people:select': { data: [{ id: 'p-leo', display_name: 'Leo', birth_date: '2014-03-01' }], error: null },
   'transactions:select': { data: [{ id: 't1', occurred_on: '2026-12-06' }], error: null },
 };
 const NOW = new Date('2026-12-14T17:00:00Z');
@@ -439,6 +457,88 @@ describe("a parent's Mark received (D-5)", () => {
     expect(await markEntryReceived(fakeDb({ mark_allowance_received: 'throw' }).db, 'e2')).toEqual({
       ok: false,
       message: ALLOWANCE_MESSAGES.markFailed,
+    });
+  });
+});
+
+// --- Daily limit (S7.3; DIP-S7.3 D-1). pgTAP s7_3_daily_limit pins who may set it. --------------
+
+describe('the daily-limit section (S7.3 AC1, AC3)', () => {
+  it('words the limit and its absence', () => {
+    expect(limitLine(null, 'CAD', 'en-CA')).toBe(LIMIT_TEXT.none);
+    expect(limitLine(5, 'CAD', 'en-CA')).toBe('Up to $5.00 a day');
+  });
+
+  it('offers the form under 18, and only a note (with Remove for an old limit) from 18', () => {
+    expect(limitMode({ minor: true, limit: null })).toBe('form');
+    expect(limitMode({ minor: true, limit: 5 })).toBe('form');
+    expect(limitMode({ minor: false, limit: null })).toBe('adult');
+    expect(limitMode({ minor: false, limit: 5 })).toBe('adult-old-limit');
+  });
+
+  it("reads the limit and whether the child is under 18 with the page", async () => {
+    const { db, calls } = fakeDb({ ...childAnswers, 'daily_limits:select': { data: [{ amount: '5.00' }], error: null } });
+    const state = await loadAllowanceChild(db, 'b-leo', NOW);
+    expect(state).toMatchObject({ status: 'ok', minor: true, limit: 5 });
+    expect(calls).toContainEqual({ table: 'daily_limits', op: 'eq', args: ['child_person_id', 'p-leo'] });
+    expect((await page())).toMatchObject({ minor: true, limit: null });
+    const grown = await page({ 'people:select': { data: [{ id: 'p-leo', display_name: 'Leo', birth_date: '2006-01-01' }], error: null } });
+    expect(grown.minor).toBe(false);
+    // No birth date is not under 18, the database's own test.
+    const unknown = await page({ 'people:select': { data: [{ id: 'p-leo', display_name: 'Leo', birth_date: null }], error: null } });
+    expect(unknown.minor).toBe(false);
+    expect(await loadAllowanceChild(fakeDb({ ...childAnswers, 'daily_limits:select': { data: null, error: {} } }).db, 'b-leo', NOW)).toEqual({
+      status: 'error',
+    });
+  });
+
+  it('adds the first limit with the three columns a parent may write', async () => {
+    const p = await page();
+    const { db, calls } = fakeDb({ 'daily_limits:insert': { data: [{ child_person_id: 'p-leo' }], error: null } });
+    expect(await saveLimit(db, p, '5')).toEqual({ ok: true });
+    expect(calls).toContainEqual({ table: 'daily_limits', op: 'insert', args: [{ household_id: 'h1', child_person_id: 'p-leo', amount: 5 }] });
+  });
+
+  it('changes the limit the child has, never adding a second', async () => {
+    const p = await page({ 'daily_limits:select': { data: [{ amount: 5 }], error: null } });
+    const { db, calls } = fakeDb({ 'daily_limits:update': { data: [{ child_person_id: 'p-leo' }], error: null } });
+    expect(await saveLimit(db, p, '7.50')).toEqual({ ok: true });
+    expect(calls.some((c) => c.op === 'insert')).toBe(false);
+    expect(calls).toContainEqual({ table: 'daily_limits', op: 'update', args: [{ amount: 7.5 }] });
+    expect(calls).toContainEqual({ table: 'daily_limits', op: 'eq', args: ['child_person_id', 'p-leo'] });
+  });
+
+  it('checks the amount first and sends nothing for a wrong one or a child of 18 or over', async () => {
+    const p = await page();
+    const { db, calls } = fakeDb({});
+    expect(await saveLimit(db, p, '0')).toEqual({ ok: false, message: ALLOWANCE_MESSAGES.amountRange });
+    expect(await saveLimit(db, p, '10000.01')).toEqual({ ok: false, message: ALLOWANCE_MESSAGES.amountRange });
+    expect(await saveLimit(db, p, 'abc')).toEqual({ ok: false, message: ALLOWANCE_MESSAGES.amountFormat });
+    expect(await saveLimit(db, { ...p, minor: false }, '5')).toEqual({ ok: false, message: LIMIT_TEXT.adultsOnly });
+    expect(calls).toEqual([]);
+  });
+
+  it("says why the database refused, and that no row changed is a refusal", async () => {
+    const p = await page({ 'daily_limits:select': { data: [{ amount: 5 }], error: null } });
+    const minor = fakeDb({ 'daily_limits:update': { data: null, error: { code: 'P0001', message: 'minor_required' } } }).db;
+    expect(await saveLimit(minor, p, '6')).toEqual({ ok: false, message: LIMIT_TEXT.adultsOnly });
+    const none = fakeDb({ 'daily_limits:update': { data: [], error: null } }).db;
+    expect(await saveLimit(none, p, '6')).toEqual({ ok: false, message: LIMIT_TEXT.notAllowed });
+    expect(await saveLimit(fakeDb({ 'daily_limits:update': 'throw' }).db, p, '6')).toEqual({ ok: false, message: LIMIT_TEXT.failed });
+    expect(limitMessage({ code: '42501', message: 'permission denied' })).toBe(LIMIT_TEXT.notAllowed);
+    expect(limitMessage({ code: '500' })).toBe(LIMIT_TEXT.failed);
+  });
+
+  it("removes the child's limit, an old one from before 18 included", async () => {
+    const p = await page({ 'daily_limits:select': { data: [{ amount: 5 }], error: null } });
+    const { db, calls } = fakeDb({ 'daily_limits:delete': { data: [{ child_person_id: 'p-leo' }], error: null } });
+    expect(await removeLimit(db, { ...p, minor: false })).toEqual({ ok: true });
+    expect(calls).toContainEqual({ table: 'daily_limits', op: 'delete', args: [] });
+    expect(calls).toContainEqual({ table: 'daily_limits', op: 'eq', args: ['child_person_id', 'p-leo'] });
+    expect(await removeLimit(fakeDb({}).db, { ...p, limit: null })).toEqual({ ok: false, message: LIMIT_TEXT.notAllowed });
+    expect(await removeLimit(fakeDb({ 'daily_limits:delete': { data: [], error: null } }).db, p)).toEqual({
+      ok: false,
+      message: LIMIT_TEXT.notAllowed,
     });
   });
 });

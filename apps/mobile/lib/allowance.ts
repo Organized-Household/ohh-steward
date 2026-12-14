@@ -4,10 +4,12 @@
 // straight to allowance_schedules with the parent's own session, so the database rules decide (AC4);
 // the screen only hides what would always fail. The history lists the last entries, and a parent can
 // mark an expected one received with the same function the child's "I got it" uses (D-5).
+// The same page sets the child's daily limit (S7.3; DIP-S7.3 D-1): under 18 only, set, change or
+// remove, straight to daily_limits with the parent's session; the database refuses everyone else.
 // Every decision the screens make is here.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadBudgets, type Budget } from './accounts';
-import { shortDate } from './child-home';
+import { isUnder18, shortDate } from './child-home';
 import { addMonths } from './goals';
 import { loadTimeZone, todayIn, type HomeClient } from './home';
 import { formatMoney, parseAmount, toAmount } from './money';
@@ -75,6 +77,22 @@ export const ALLOWANCE_MESSAGES = {
   accountRequired: 'Pick an account for this allowance first.',
   failed: "Couldn't save. Check your connection and try again.",
   markFailed: "Couldn't mark it. Check your connection and try again.",
+} as const;
+
+export const LIMIT_TEXT = {
+  heading: 'Daily limit',
+  intro: 'Spending over this in one day is still saved, marked "not approved", and you get a notice.',
+  current: (amount: string) => `Up to ${amount} a day`,
+  none: 'No daily limit',
+  amountLabel: (currency: string) => `Daily limit (${currency})`,
+  save: 'Save limit',
+  remove: 'Remove limit',
+  saved: 'Daily limit saved.',
+  removed: 'Daily limit removed.',
+  adultsOnly: 'Daily limits are for children under 18.',
+  oldLimit: (amount: string) => `An old limit of ${amount} a day is kept but no longer applies.`,
+  notAllowed: "You can't change this limit.",
+  failed: "Couldn't save the limit. Check your connection and try again.",
 } as const;
 
 // --- Rules -----------------------------------------------------------------------------------
@@ -253,14 +271,24 @@ export interface NewScheduleRow extends ScheduleWrite {
   child_person_id: string;
 }
 
+/** daily_limits columns a parent may write (S2.4 grants): insert these three, update amount. */
+export interface NewLimitRow {
+  household_id: string;
+  child_person_id: string;
+  amount: number;
+}
+
 /** The reads and writes these screens make; the Supabase client provides them. */
 export interface AllowanceClient {
   rpc(fn: 'my_budgets'): PromiseLike<Result>;
   rpc(fn: 'mark_allowance_received', args: { p_entry_id: string }): PromiseLike<Result>;
   from(table: string): {
     select(columns: string): Query;
-    insert(values: NewScheduleRow): { select(columns: 'id'): PromiseLike<Result> };
-    update(values: Partial<ScheduleWrite>): { eq(column: 'id', value: string): { select(columns: 'id'): PromiseLike<Result> } };
+    insert(values: NewScheduleRow | NewLimitRow): { select(columns: string): PromiseLike<Result> };
+    update(values: Partial<ScheduleWrite> | { amount: number }): {
+      eq(column: 'id' | 'child_person_id', value: string): { select(columns: string): PromiseLike<Result> };
+    };
+    delete(): { eq(column: 'child_person_id', value: string): { select(columns: string): PromiseLike<Result> } };
   };
 }
 
@@ -376,6 +404,10 @@ export type AllowanceChildState =
       accounts: AccountChoice[];
       schedule: ScheduleView | null;
       history: HistoryRow[];
+      /** Under 18 today by the child's birth date, the database's own test (is_minor). */
+      minor: boolean;
+      /** The child's daily limit, if a parent set one (S7.3). */
+      limit: number | null;
     }
   | { status: 'unavailable' }
   | { status: 'error' };
@@ -430,7 +462,7 @@ export async function loadAllowanceChild(client: AllowanceClient, budgetId: stri
         .eq('budget_id', budgetId)
         .order('due_date', { ascending: false })
         .limit(HISTORY_LIMIT),
-      client.from('people').select('id, display_name'),
+      client.from('people').select('id, display_name, birth_date'),
     ]);
 
     const ownerRow = owner.error || !Array.isArray(owner.data) ? null : row(owner.data[0]);
@@ -438,11 +470,20 @@ export async function loadAllowanceChild(client: AllowanceClient, budgetId: stri
     const accountList = readRows(accounts, toAccount);
     const scheduleList = readRows(schedules, toSchedule);
     const entryList = readRows(entries, toHistoryEntry);
-    const peopleList = readRows(people, (v) => {
+    const peopleRows = readRows(people, (v) => {
       const r = row(v);
-      return r && str(r.id) && typeof r.display_name === 'string' ? ([r.id, r.display_name] as const) : null;
+      return r && str(r.id) && typeof r.display_name === 'string' && strOrNull(r.birth_date)
+        ? { id: r.id, name: r.display_name, birthDate: r.birth_date }
+        : null;
     });
-    if (!accountList || !scheduleList || !entryList || !peopleList) return { status: 'error' };
+    if (!accountList || !scheduleList || !entryList || !peopleRows) return { status: 'error' };
+    const peopleList = peopleRows.map((p) => [p.id, p.name] as const);
+    const childPersonId = ownerRow.owner_person_id;
+    const birthDate = peopleRows.find((p) => p.id === childPersonId)?.birthDate ?? null;
+
+    const limits = await client.from('daily_limits').select('amount').eq('child_person_id', childPersonId);
+    const limitList = readRows(limits, (v) => toAmount(row(v)?.amount));
+    if (!limitList) return { status: 'error' };
 
     // The day the money was marked received is the income entry's date (D-3 occurred_on).
     const txIds = entryList.flatMap((e) => (e.transactionId ? [e.transactionId] : []));
@@ -463,13 +504,15 @@ export async function loadAllowanceChild(client: AllowanceClient, budgetId: stri
       today,
       budgetId,
       householdId: ownerRow.household_id,
-      childPersonId: ownerRow.owner_person_id,
+      childPersonId,
       name: budget.ownerName ?? budget.name,
       currency: budget.currency,
       canEdit: budget.canEdit,
       accounts: accountList,
       schedule: newestByBudget(scheduleList).get(budgetId) ?? null,
       history: historyRows(withDates, new Map(peopleList), budget.currency, today, budget.canEdit),
+      minor: isUnder18(birthDate, today),
+      limit: limitList[0] ?? null,
     };
   } catch {
     return { status: 'error' };
@@ -540,5 +583,60 @@ export async function markEntryReceived(client: AllowanceClient, entryId: string
     return status === 'received' || status === 'already_received' ? { ok: true } : { ok: false, message: ALLOWANCE_MESSAGES.markFailed };
   } catch {
     return { ok: false, message: ALLOWANCE_MESSAGES.markFailed };
+  }
+}
+
+// --- Daily limit (S7.3; DIP-S7.3 D-1) ---------------------------------------------------------
+
+/** The section's line: the limit now, or that there is none. */
+export function limitLine(limit: number | null, currency: string, locale?: string): string {
+  return limit === null ? LIMIT_TEXT.none : LIMIT_TEXT.current(formatMoney(limit, currency, locale));
+}
+
+/** What the section offers: a form under 18; over that only a note, and Remove for an old limit. */
+export function limitMode(page: Pick<Page, 'minor' | 'limit'>): 'form' | 'adult-old-limit' | 'adult' {
+  if (page.minor) return 'form';
+  return page.limit === null ? 'adult' : 'adult-old-limit';
+}
+
+/** The database's refusals in plain words (D-1). */
+export function limitMessage(error: DbError): string {
+  if (error.message?.includes('minor_required')) return LIMIT_TEXT.adultsOnly;
+  if (error.code === '42501') return LIMIT_TEXT.notAllowed;
+  return LIMIT_TEXT.failed;
+}
+
+/** Save limit (AC1): adds the child's limit, or changes the one they have. */
+export async function saveLimit(client: AllowanceClient, page: Page, text: string): Promise<SaveResult> {
+  const amount = checkAmount(text);
+  if (!amount.ok) return amount;
+  if (!page.minor) return { ok: false, message: LIMIT_TEXT.adultsOnly };
+  try {
+    const { data, error } =
+      page.limit === null
+        ? await client
+            .from('daily_limits')
+            .insert({ household_id: page.householdId, child_person_id: page.childPersonId, amount: amount.value })
+            .select('child_person_id')
+        : await client.from('daily_limits').update({ amount: amount.value }).eq('child_person_id', page.childPersonId).select('child_person_id');
+    if (error) return { ok: false, message: limitMessage(error) };
+    // An update or insert the rules refuse may change no rows and report no error.
+    if (!Array.isArray(data) || data.length !== 1) return { ok: false, message: LIMIT_TEXT.notAllowed };
+    return { ok: true };
+  } catch {
+    return { ok: false, message: LIMIT_TEXT.failed };
+  }
+}
+
+/** Remove limit: deletes the child's limit (also an old one kept after they turned 18). */
+export async function removeLimit(client: AllowanceClient, page: Page): Promise<SaveResult> {
+  if (page.limit === null) return { ok: false, message: LIMIT_TEXT.notAllowed };
+  try {
+    const { data, error } = await client.from('daily_limits').delete().eq('child_person_id', page.childPersonId).select('child_person_id');
+    if (error) return { ok: false, message: limitMessage(error) };
+    if (!Array.isArray(data) || data.length !== 1) return { ok: false, message: LIMIT_TEXT.notAllowed };
+    return { ok: true };
+  } catch {
+    return { ok: false, message: LIMIT_TEXT.failed };
   }
 }

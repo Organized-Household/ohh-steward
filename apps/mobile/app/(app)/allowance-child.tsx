@@ -17,24 +17,31 @@ import {
   earliestStart,
   FREQUENCIES,
   FREQUENCY_LABELS,
+  LIMIT_TEXT,
+  limitLine,
+  limitMode,
   loadAllowanceChild,
   markEntryReceived,
   needsLastDayNote,
   pickAccount,
+  removeLimit,
+  saveLimit,
   saveSchedule,
   setActive,
   WEEKDAY_SHORT,
   WEEKDAYS,
   type AllowanceChildState,
+  type AllowanceClient,
   type Frequency,
 } from '../../lib/allowance';
 import { longDate } from '../../lib/goals';
+import { formatMoney } from '../../lib/money';
 import { useAuth } from '../../lib/session';
 
 // One child's allowance (S7.2 AC1, AC4; DIP-S7.2 D-1, D-5, B-3, B-4): amount, how often, the day,
 // when it starts and which account it goes into, then Save. Under the form: Stop allowance or Start
-// again, and the history with "Mark received" on an expected entry. The daily limit (S7.3) comes
-// later on this same page. Writes use the parent's own session; the database decides.
+// again, the daily limit (S7.3; DIP-S7.3 D-1), and the history with "Mark received" on an expected
+// entry. Writes use the parent's own session; the database decides.
 export default function AllowanceChild() {
   const { config, client: supabase, state } = useAuth();
   const client = useMemo(() => (supabase ? asAllowanceClient(supabase) : null), [supabase]);
@@ -111,10 +118,13 @@ export default function AllowanceChild() {
   const save = () =>
     run(() => saveSchedule(client, ok, { amount, frequency, day, startDate, accountId }), ALLOWANCE_TEXT.saved);
 
+  const limitSection = <DailyLimit client={client} page={ok} onChanged={() => load(false)} />;
+
   if (!ok.canEdit) {
     return (
       <ShellPage title={ok.name} back={ALLOWANCE_PATH}>
         <Text tone="mid">{ALLOWANCE_TEXT.grownUp}</Text>
+        {limitSection}
       </ShellPage>
     );
   }
@@ -207,6 +217,8 @@ export default function AllowanceChild() {
         </View>
       ) : null}
 
+      {limitSection}
+
       <Text variant="section" level={2}>
         {ALLOWANCE_TEXT.history}
       </Text>
@@ -227,6 +239,93 @@ export default function AllowanceChild() {
         </Card>
       ))}
     </ShellPage>
+  );
+}
+
+// The daily-limit section (S7.3 AC1, AC3; DIP-S7.3 D-1). Under 18: the limit, an amount, Save limit
+// and Remove limit. 18 or over: a note, and Remove for an old limit the database already ignores.
+function DailyLimit({
+  client,
+  page,
+  onChanged,
+}: {
+  client: AllowanceClient;
+  page: Extract<AllowanceChildState, { status: 'ok' }>;
+  onChanged: () => Promise<void>;
+}) {
+  const [amount, setAmount] = useState(page.limit === null ? '' : String(page.limit));
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const mode = limitMode(page);
+
+  async function run(action: () => Promise<{ ok: true } | { ok: false; message: string }>, done: string, clear: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    const result = await action();
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    setNotice(done);
+    if (clear) setAmount('');
+    await onChanged();
+  }
+
+  const remove =
+    page.limit !== null ? (
+      <Button
+        label={LIMIT_TEXT.remove}
+        variant="secondary"
+        disabled={busy}
+        onPress={() => void run(() => removeLimit(client, page), LIMIT_TEXT.removed, true)}
+      />
+    ) : null;
+
+  return (
+    <View style={{ gap: 8 }}>
+      <Text variant="section" level={2}>
+        {LIMIT_TEXT.heading}
+      </Text>
+      {mode === 'form' ? (
+        <>
+          <Text tone="mid">{LIMIT_TEXT.intro}</Text>
+          <Text>{limitLine(page.limit, page.currency)}</Text>
+          <Input
+            id="daily-limit-amount"
+            label={LIMIT_TEXT.amountLabel(page.currency)}
+            keyboard="decimal-pad"
+            maxLength={9}
+            value={amount}
+            onChangeText={(text) => {
+              setAmount(text);
+              setError(null);
+            }}
+          />
+          {error ? <Banner tone="error" title={error} /> : null}
+          {notice ? <Banner tone="notice" title={notice} /> : null}
+          <Button
+            label={busy ? ALLOWANCE_TEXT.saving : LIMIT_TEXT.save}
+            disabled={busy}
+            onPress={() => void run(() => saveLimit(client, page, amount), LIMIT_TEXT.saved, false)}
+          />
+          {remove}
+        </>
+      ) : (
+        <>
+          <Text tone="mid">{LIMIT_TEXT.adultsOnly}</Text>
+          {mode === 'adult-old-limit' && page.limit !== null ? (
+            <Text tone="mid">{LIMIT_TEXT.oldLimit(formatMoney(page.limit, page.currency))}</Text>
+          ) : null}
+          {error ? <Banner tone="error" title={error} /> : null}
+          {notice ? <Banner tone="notice" title={notice} /> : null}
+          {remove}
+        </>
+      )}
+    </View>
   );
 }
 
