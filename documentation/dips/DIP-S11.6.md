@@ -6,7 +6,7 @@
 | DIP ID | DIP-S11.6 |
 | Author | Persona 5 (Forge v3), written at pick time per the owner's override ("DIPs in repo", Dec 11, 2026) |
 | Date | 2026-12-14 |
-| Readiness | Waiting for the reviewer: B-1 to B-4. |
+| Readiness | Approved by the reviewer (coordinator), Dec 14: B-1 (a), B-2 (a), B-3 (a), B-4 (a), with seven build notes. Built; see As built. |
 | Sources | BACKLOG.md S11.6 (AC1 to AC3; screen AddSpending); DVP TC-11.6-1 to TC-11.6-3; ATD §3 (`transaction_splits` named as S11.6's own table), DD-12; OC-11 (owner, Dec 14: "let's add split transactions, csv import and face id"); DIP-S6.3 (add and edit an entry), DIP-S6.4 (entries list), DIP-S6.5/S6.6 (`period_spending`, `household_totals`), DIP-S6.8 (goal moves), DIP-S2.6 (history of a parent's edits in a child's budget) |
 
 ## What is already there
@@ -105,3 +105,16 @@ Splitting money in (B-2), splitting across budgets or accounts, splitting a chil
 3. Home: Groceries went up by $45.00 and Household by $15.00. The main account went down by $60.00 once.
 4. Transactions: "Costco run" shows "Split · 2 categories". Open it: both parts show. Remove part 2: it turns back into one category (Groceries). Save. Home now shows $60.00 in Groceries.
 5. Sign in as the other parent with visibility on and open the first parent's entry: it's read-only, and the parts show without Split.
+
+## As built
+- Migration `20261215050000_transaction_splits.sql`: the table (D-1) with RLS (read: `can_view_budget`; add and remove: `can_edit_budget`; no update grant), the add-up check at commit on both tables (D-2), `save_split_entry` running with the caller's rights (D-3), `period_spending` reading the parts (D-5) and the history branch (D-6).
+- Build note 1: categories are household-wide in Steward (there is no per-budget category), so a part's category must belong to the entry's household and not be deleted (`category_gone`, 23503, checked when the part is written). A category from another household is refused by the same check and by the foreign key. Tested both.
+- Build note 2: while an entry is split its own `category_id` is null; the check at commit refuses a category on an entry that has parts. `period_spending` (and so Home's bars and `household_totals`) counts the parts and never the entry under its old category. The only other readers that group by category were looked for: none (no CSV export yet; the Categories screen manages names only). Tested: the entry counts once in `balance_record_totals` and once per part in the totals.
+- Build note 3: an empty parts list in `save_split_entry` deletes the parts and sets the category in the same call; the check allows zero parts. Removing the entry row takes its parts (on delete cascade). Tested.
+- Build note 4: money in or a goal move is refused while the entry has parts, by the check at commit (direction or transfer) and by the function (22023 for money in, 42501 for a goal move). The phone asks first and turns the entry back into one category before switching (D-7).
+- Build note 5: parts store no date; a date change moves them with the entry. Tested across two periods.
+- Build note 6: `save_split_entry` is `security invoker`; parts follow the entry's budget rules; a viewer who can't edit reads the parts but can't add, remove or replace them. Column grants as on the other money tables (select; insert of the six written columns; delete).
+- Build note 7: history rows for parts carry `transaction_id`, `category_id`, `amount` and `position` only. Tested.
+- Phone: `lib/splits.ts` (parts, the line under them, the checks on Save, the one-call save, reading parts); Add spending shows **Split across categories** under the category chips on Spent when the household has two or more categories; the list reads "Split · N categories" from one extra read of `transaction_splits` for the listed entries. When the parts add up the line reads "Nothing left to split". The screen still renders through ShellPage.
+- No new native module or package; both fingerprints unchanged.
+

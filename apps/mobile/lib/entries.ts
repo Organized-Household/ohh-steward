@@ -7,6 +7,7 @@ import { ACCOUNT_KINDS, loadBudgets, type Budget } from './accounts';
 import { loadCategories, type Category, type CategoryTableClient } from './categories';
 import { loadTimeZone, pickDefault, sortBudgetsForPicker, todayIn, type HomeClient } from './home';
 import { formatSigned, toAmount } from './money';
+import { loadParts, SPLIT_TEXT, type SplitClient } from './splits';
 import { dateLabel, type Direction } from './transactions';
 
 export const TRANSACTIONS_PATH = '/transactions';
@@ -168,8 +169,17 @@ export function amountLabel(entry: ListEntry, currency: string, locale?: string)
   return formatSigned(entry.amount, currency, entry.direction === 'income', locale);
 }
 
-/** The category's name, "No category", or "Removed category" for one deleted since. */
-export function categoryLabel(entry: ListEntry, categories: readonly Category[]): string {
+/**
+ * The category's name, "No category", or "Removed category" for one deleted since; a split entry
+ * reads "Split · 3 categories" (S11.6; DIP-S11.6 D-8).
+ */
+export function categoryLabel(
+  entry: ListEntry,
+  categories: readonly Category[],
+  splitCounts: ReadonlyMap<string, number> = new Map(),
+): string {
+  const parts = splitCounts.get(entry.id) ?? 0;
+  if (entry.categoryId === null && parts > 0) return SPLIT_TEXT.listLabel(parts);
   if (entry.categoryId === null) return LIST_TEXT.noCategory;
   return categories.find((c) => c.id === entry.categoryId)?.name ?? LIST_TEXT.removedCategory;
 }
@@ -216,6 +226,7 @@ interface Query extends PromiseLike<Result> {
   lte(column: string, value: string): Query;
   order(column: string, options: { ascending: boolean }): Query;
   limit(count: number): Query;
+  in(column: string, values: readonly string[]): Query;
 }
 
 /** The calls this file makes; the Supabase client provides them. */
@@ -310,6 +321,8 @@ export type ListState =
       month: string;
       currentMonth: string;
       entries: ListEntry[];
+      /** How many parts each split entry has (S11.6), by entry id. */
+      splitCounts: Map<string, number>;
       capped: boolean;
     };
 
@@ -376,6 +389,11 @@ export async function loadList(
       if (!entry) return { status: 'error' };
       entries.push(entry);
     }
+    // Only spending with no category of its own can be split (DIP-S11.6 D-8).
+    const maybeSplit = entries.filter((e) => e.categoryId === null && e.direction === 'expense' && !e.isMove);
+    const parts = await loadParts(client as unknown as SplitClient, maybeSplit.map((e) => e.id));
+    if (!parts) return { status: 'error' };
+    const splitCounts = new Map([...parts].map(([id, list]) => [id, list.length] as const));
     return {
       status: 'ok',
       budgets,
@@ -388,6 +406,7 @@ export async function loadList(
       month: shown,
       currentMonth,
       entries,
+      splitCounts,
       capped: entries.length >= ENTRIES_LIMIT,
     };
   } catch {

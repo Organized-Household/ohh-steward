@@ -8,6 +8,7 @@ import { ACCOUNT_KINDS, loadBudgets, type Budget } from './accounts';
 import { loadCategories, type Category, type CategoryTableClient } from './categories';
 import { budgetLabel, loadTimeZone, sortBudgetsForPicker, todayIn, type HomeClient } from './home';
 import { AMOUNT_MAX, parseAmount, toAmount } from './money';
+import { loadParts, splitMessageFor, type SaveSplitArgs, type SavedPart, type SplitClient } from './splits';
 
 export const DESCRIPTION_MAX = 200;
 
@@ -341,6 +342,8 @@ export type FormState =
       categories: Category[];
       today: string;
       entry: EditedEntry | null;
+      /** The edited entry's parts when it is split (S11.6), in their saved order; else empty. */
+      parts: SavedPart[];
       readOnly: boolean;
     };
 
@@ -435,10 +438,25 @@ export async function loadForm(
       if (entry === 'deleted') return { status: 'deleted' };
       const budget = budgets.find((b) => b.id === entry.budgetId);
       if (!budget) return { status: 'unavailable' };
-      const accounts = await loadEntryAccounts(client, [budget.id]);
-      if (!accounts) return { status: 'error' };
+      const [accounts, parts] = await Promise.all([
+        loadEntryAccounts(client, [budget.id]),
+        entry.categoryId === null && entry.direction === 'expense'
+          ? loadParts(client as unknown as SplitClient, [entry.id])
+          : Promise.resolve(new Map<string, SavedPart[]>()),
+      ]);
+      if (!accounts || !parts) return { status: 'error' };
       const readOnly = !budget.canEdit || budget.archivedAt !== null;
-      return { status: 'ok', budgets: [budget], budget, accounts, categories, today, entry, readOnly };
+      return {
+        status: 'ok',
+        budgets: [budget],
+        budget,
+        accounts,
+        categories,
+        today,
+        entry,
+        parts: parts.get(entry.id) ?? [],
+        readOnly,
+      };
     }
 
     const editable = editableBudgets(budgets);
@@ -449,7 +467,7 @@ export async function loadForm(
       editable.map((b) => b.id),
     );
     if (!accounts) return { status: 'error' };
-    return { status: 'ok', budgets: editable, budget, accounts, categories, today, entry: null, readOnly: false };
+    return { status: 'ok', budgets: editable, budget, accounts, categories, today, entry: null, parts: [], readOnly: false };
   } catch {
     return { status: 'error' };
   }
@@ -504,6 +522,25 @@ export async function setEntryDeleted(
     if (error) return { ok: false, message: error.code === '42501' ? ENTRY_MESSAGES.notAllowed : ENTRY_MESSAGES.failed };
     if (!Array.isArray(data) || data.length === 0) return { ok: false, message: ENTRY_MESSAGES.notAllowed };
     return { ok: true };
+  } catch {
+    return { ok: false, message: ENTRY_MESSAGES.failed };
+  }
+}
+
+/**
+ * Saves a split entry, new or changed, or turns a split entry back into one category, in one call
+ * (S11.6; DIP-S11.6 D-3). A refused change says so in plain words.
+ */
+export async function saveSplitEntry(
+  client: SplitClient,
+  args: SaveSplitArgs,
+  currency: string,
+): Promise<SaveResult> {
+  try {
+    const { error } = await client.rpc('save_split_entry', args);
+    if (!error) return { ok: true };
+    const message = splitMessageFor(error, args.p_amount, currency);
+    return message ? { ok: false, message } : failure(error);
   } catch {
     return { ok: false, message: ENTRY_MESSAGES.failed };
   }

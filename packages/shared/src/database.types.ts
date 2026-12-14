@@ -375,6 +375,32 @@ isOneToOne: false
       referencedColumns: ["budget_id","id"]
     }
                   ]
+                },"transaction_splits": {
+                  Row: {
+                    "amount": number,"budget_id": string,"category_id": string,"created_at": string,"household_id": string,"id": string,"position": number,"transaction_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"budget_id": string,"category_id": string,"created_at"?: string,"household_id": string,"id"?: string,"position": number,"transaction_id": string
+                  }
+                  Update: {
+                    "amount"?: number,"budget_id"?: string,"category_id"?: string,"created_at"?: string,"household_id"?: string,"id"?: string,"position"?: number,"transaction_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "transaction_splits_category_in_household"
+      columns: ["household_id","category_id"]
+isOneToOne: false
+      referencedRelation: "categories"
+      referencedColumns: ["household_id","id"]
+    },{
+      foreignKeyName: "transaction_splits_entry"
+      columns: ["household_id","budget_id","transaction_id"]
+isOneToOne: false
+      referencedRelation: "transactions"
+      referencedColumns: ["household_id","budget_id","id"]
+    }
+                  ]
                 },"transactions": {
                   Row: {
                     "amount": number,"approval_status": Database["public"]['Enums']["approval_status"],"balance_record_id": string,"budget_id": string,"category_id": string | null,"created_at": string,"created_by": string | null,"deleted_at": string | null,"description": string,"direction": Database["public"]['Enums']["transaction_direction"],"household_id": string,"id": string,"occurred_at_time": string | null,"occurred_on": string,"purchase_request_id": string | null,"source": Database["public"]['Enums']["transaction_source"],"store": string | null,"transfer_id": string | null,"updated_at": string,"updated_by": string | null
@@ -618,6 +644,9 @@ isOneToOne: false
                            },
 "save_plan":
 { Args: { "p_lines": Json,"p_period_id": string }; Returns: undefined
+                           },
+"save_split_entry":
+{ Args: { "p_amount": number,"p_balance_record_id": string,"p_budget_id"?: string,"p_category_id"?: string,"p_description": string,"p_direction": Database["public"]['Enums']["transaction_direction"],"p_entry_id"?: string,"p_occurred_on": string,"p_parts": Json }; Returns: string
                            },
 "set_household_color_pair":
 { Args: { "p_pair": string }; Returns: string

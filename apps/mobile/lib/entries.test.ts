@@ -37,6 +37,7 @@ function fakeDb(answers: Record<string, Answer>) {
   const query = (table: string) => {
     const q = {
       eq: (c: string, v: string) => (calls.push({ table, op: 'eq', args: [c, v] }), q),
+      in: (c: string, v: readonly string[]) => (calls.push({ table, op: 'in', args: [c, [...v]] }), q),
       is: (c: string, v: null) => (calls.push({ table, op: 'is', args: [c, v] }), q),
       gte: (c: string, v: string) => (calls.push({ table, op: 'gte', args: [c, v] }), q),
       lte: (c: string, v: string) => (calls.push({ table, op: 'lte', args: [c, v] }), q),
@@ -173,6 +174,9 @@ describe('the list (D-1, B-4)', () => {
     expect(categoryLabel(entry(), categories)).toBe('Food');
     expect(categoryLabel(entry({ categoryId: null }), categories)).toBe(LIST_TEXT.noCategory);
     expect(categoryLabel(entry({ categoryId: 'c9' }), categories)).toBe(LIST_TEXT.removedCategory);
+    // A split entry (S11.6 D-8).
+    expect(categoryLabel(entry({ categoryId: null }), categories, new Map([['e1', 3]]))).toBe('Split · 3 categories');
+    expect(categoryLabel(entry({ categoryId: null }), categories, new Map([['e2', 3]]))).toBe(LIST_TEXT.noCategory);
   });
 });
 
@@ -279,6 +283,33 @@ describe('loadList', () => {
     const { db } = fakeDb(base);
     const list = await loadList(db, { budgetId: 'b-x', month: '2027-03-01' }, now);
     expect(list.status === 'ok' && [list.budget.id, list.month]).toEqual(['b-me', '2026-12-01']);
+  });
+  it('counts the parts of split entries only, in one read (S11.6 D-8)', async () => {
+    const rows = [
+      entryRow({ category_id: null }),
+      entryRow({ id: 'e2', category_id: null, direction: 'income' }),
+      entryRow({ id: 'e3', category_id: null, transfer_id: 't1' }),
+      entryRow({ id: 'e4' }),
+    ];
+    const parts = [
+      { transaction_id: 'e1', category_id: 'c1', amount: '5.00', position: 1 },
+      { transaction_id: 'e1', category_id: 'c2', amount: '7.50', position: 2 },
+    ];
+    const { db, calls } = fakeDb({ ...base, transactions: { data: rows, error: null }, transaction_splits: { data: parts, error: null } });
+    const list = await loadList(db, { budgetId: null, month: null }, now);
+    expect(list.status === 'ok' && [...list.splitCounts]).toEqual([['e1', 2]]);
+    expect(calls.filter((c) => c.table === 'transaction_splits' && c.op === 'in')).toEqual([
+      { table: 'transaction_splits', op: 'in', args: ['transaction_id', ['e1']] },
+    ]);
+    const { db: none, calls: noCalls } = fakeDb(base);
+    expect(await loadList(none, { budgetId: null, month: null }, now)).toMatchObject({ status: 'ok' });
+    expect(noCalls.some((c) => c.table === 'transaction_splits')).toBe(false);
+    const { db: broken } = fakeDb({
+      ...base,
+      transactions: { data: rows, error: null },
+      transaction_splits: { data: null, error: { code: 'XX000' } },
+    });
+    expect((await loadList(broken, { budgetId: null, month: null }, now)).status).toBe('error');
   });
   it('says when the person can see no budget', async () => {
     const { db } = fakeDb({ ...base, my_budgets: { data: [], error: null } });
