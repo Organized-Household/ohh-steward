@@ -12,6 +12,24 @@ import { budgetLabel } from '../../lib/home';
 import { formatMoney } from '../../lib/money';
 import { useAuth } from '../../lib/session';
 import {
+  addPart,
+  asSplitClient,
+  canSplit,
+  categoryWhenUnsplit,
+  changePart,
+  leftLabel,
+  leftToSplit,
+  partsFromSaved,
+  readSplit,
+  removePart,
+  SPLIT_MAX,
+  SPLIT_TEXT,
+  startSplit,
+  toSplitArgs,
+  type SplitPart,
+  type SplitPartInput,
+} from '../../lib/splits';
+import {
   accountsFor,
   addEntry,
   asEntryClient,
@@ -24,6 +42,7 @@ import {
   ENTRY_TEXT,
   loadForm,
   readForm,
+  saveSplitEntry,
   setEntryDeleted,
   startingInput,
   stepDate,
@@ -35,7 +54,8 @@ import {
 
 // Add spending, and edit one entry (S6.3; DIP-S6.3 D-1 to D-6; pattern: AddSpending). "+" opens it
 // with the budget being looked at; `?entry=<id>` opens one entry to change (B-2). Who added and who
-// changed the entry is recorded by the database, never sent from here.
+// changed the entry is recorded by the database, never sent from here. Spending can be split
+// across categories (S11.6; DIP-S11.6 D-7): the parts have to add up to the amount before Save.
 const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
 
 type OkState = Extract<FormState, { status: 'ok' }>;
@@ -43,6 +63,7 @@ type OkState = Extract<FormState, { status: 'ok' }>;
 export default function AddSpending() {
   const { config, client: supabase, state } = useAuth();
   const client = useMemo(() => (supabase ? asEntryClient(supabase) : null), [supabase]);
+  const splitClient = useMemo(() => (supabase ? asSplitClient(supabase) : null), [supabase]);
   const router = useRouter();
   const params = useLocalSearchParams<{ budget?: string | string[]; entry?: string | string[] }>();
   const budgetParam = readBudgetParam(params.budget);
@@ -56,6 +77,10 @@ export default function AddSpending() {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  /** The parts while the entry is split (S11.6); null for one category. */
+  const [parts, setParts] = useState<SplitPartInput[] | null>(null);
+  const [splitError, setSplitError] = useState<string | null>(null);
+  const [askingMoneyIn, setAskingMoneyIn] = useState(false);
 
   const load = useCallback(async () => {
     if (!client) return;
@@ -63,6 +88,9 @@ export default function AddSpending() {
     setForm(result);
     if (result.status !== 'ok') return;
     setBudgetId(result.budget.id);
+    setParts(result.parts.length > 0 ? partsFromSaved(result.parts) : null);
+    setSplitError(null);
+    setAskingMoneyIn(false);
     setInput(startingInput(accountsFor(result.accounts, result.budget.id), result.categories, result.today, result.entry));
   }, [client, budgetParam, entryParam]);
 
@@ -112,6 +140,38 @@ export default function AddSpending() {
     setMessage(null);
   }
 
+  function changeParts(next: SplitPartInput[] | null) {
+    setParts(next);
+    setSplitError(null);
+    setMessage(null);
+  }
+
+  // Money in can't be split (B-2): ask first, and keep the first part's category (D-7).
+  function changeDirection(direction: Direction) {
+    if (parts && !canSplit(direction)) {
+      setAskingMoneyIn(true);
+      return;
+    }
+    change({ direction });
+  }
+
+  function keepOneCategory() {
+    const categoryId = parts ? categoryWhenUnsplit(parts) : input?.categoryId ?? null;
+    changeParts(null);
+    setAskingMoneyIn(false);
+    change({ direction: 'income', categoryId });
+  }
+
+  function removeOnePart(key: string) {
+    if (!parts) return;
+    const next = removePart(parts, key);
+    if (next.split) changeParts(next.parts);
+    else {
+      changeParts(null);
+      change({ categoryId: next.categoryId });
+    }
+  }
+
   function pickBudget(id: string) {
     setBudgetId(id);
     setPickingBudget(false);
@@ -131,11 +191,27 @@ export default function AddSpending() {
       setFieldError({ field: 'account', message: ENTRY_TEXT.pickAccount });
       return;
     }
+    let split: SplitPart[] | null = null;
+    if (parts) {
+      const read = readSplit(parts, checked.draft.amount, budget.currency);
+      if (!read.ok) {
+        setSplitError(read.message);
+        return;
+      }
+      split = read.parts;
+    }
+    const target = ok.entry ? { entryId: ok.entry.id } : { budgetId: budget.id };
     setBusy(true);
     setMessage(null);
-    const result = ok.entry
-      ? await changeEntry(client, ok.entry.id, checked.draft)
-      : await addEntry(client, chosen, checked.draft);
+    // A split entry, or one that was split and goes back to one category, saves in one call (D-3).
+    const result =
+      split || ok.parts.length > 0
+        ? splitClient
+          ? await saveSplitEntry(splitClient, toSplitArgs(checked.draft, split ?? [], target), budget.currency)
+          : { ok: false as const, message: ENTRY_TEXT.loadFailed }
+        : ok.entry
+          ? await changeEntry(client, ok.entry.id, checked.draft)
+          : await addEntry(client, chosen, checked.draft);
     setBusy(false);
     if (result.ok) {
       if (router.canGoBack()) router.back();
@@ -186,7 +262,16 @@ export default function AddSpending() {
           : null}
       </View>
 
-      <DirectionSwitch value={input.direction} onChange={(direction) => change({ direction })} />
+      <DirectionSwitch value={input.direction} onChange={changeDirection} />
+      {askingMoneyIn ? (
+        <Card>
+          <View style={{ gap: 8 }}>
+            <Text>{SPLIT_TEXT.moneyInQuestion}</Text>
+            <Button label={SPLIT_TEXT.keepOne} onPress={keepOneCategory} />
+            <Button label={SPLIT_TEXT.staySplit} variant="secondary" onPress={() => setAskingMoneyIn(false)} />
+          </View>
+        </Card>
+      ) : null}
 
       {offered.length === 0 && !ok.entry ? (
         <View style={{ gap: 8 }}>
@@ -212,14 +297,35 @@ export default function AddSpending() {
             error={fieldError?.field === 'description' ? fieldError.message : undefined}
           />
 
-          <Text variant="label">{ENTRY_TEXT.category}</Text>
-          {entryCategoryGone ? <Text tone="mid">{ENTRY_TEXT.categoryRemoved}</Text> : null}
-          <View style={ROW}>
-            {ok.categories.map((c) => (
-              <Chip key={c.id} label={c.name} selected={input.categoryId === c.id} onPress={() => change({ categoryId: c.id })} />
-            ))}
-            <Chip label={ENTRY_TEXT.noCategory} selected={input.categoryId === null} onPress={() => change({ categoryId: null })} />
-          </View>
+          {parts ? (
+            <SplitParts
+              parts={parts}
+              categories={ok.categories}
+              symbol={currencySymbol(budget.currency)}
+              left={leftLabel(leftToSplit(input.amountText, parts), budget.currency)}
+              error={splitError}
+              onChange={changeParts}
+              onRemove={removeOnePart}
+            />
+          ) : (
+            <>
+              <Text variant="label">{ENTRY_TEXT.category}</Text>
+              {entryCategoryGone ? <Text tone="mid">{ENTRY_TEXT.categoryRemoved}</Text> : null}
+              <View style={ROW}>
+                {ok.categories.map((c) => (
+                  <Chip key={c.id} label={c.name} selected={input.categoryId === c.id} onPress={() => change({ categoryId: c.id })} />
+                ))}
+                <Chip label={ENTRY_TEXT.noCategory} selected={input.categoryId === null} onPress={() => change({ categoryId: null })} />
+              </View>
+              {canSplit(input.direction) && ok.categories.length >= 2 ? (
+                <Button
+                  label={SPLIT_TEXT.split}
+                  variant="secondary"
+                  onPress={() => changeParts(startSplit(input.categoryId, input.amountText))}
+                />
+              ) : null}
+            </>
+          )}
 
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <Tile
@@ -364,11 +470,81 @@ function DateTile({ date, today, onStep }: { date: string; today: string; onStep
   );
 }
 
+// The parts of a split entry (D-7): each with its category chips, amount box and Remove; the line
+// under them says what is left to split (B-4).
+function SplitParts({
+  parts,
+  categories,
+  symbol,
+  left,
+  error,
+  onChange,
+  onRemove,
+}: {
+  parts: SplitPartInput[];
+  categories: OkState['categories'];
+  symbol: string;
+  left: string | null;
+  error: string | null;
+  onChange: (parts: SplitPartInput[]) => void;
+  onRemove: (key: string) => void;
+}) {
+  return (
+    <View style={{ gap: 12 }}>
+      <Text variant="label">{SPLIT_TEXT.split}</Text>
+      {parts.map((part, index) => {
+        const n = index + 1;
+        return (
+          <Card key={part.key}>
+            <View style={{ gap: 8 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text variant="label">{SPLIT_TEXT.part(n)}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={SPLIT_TEXT.removePart(n)}
+                  onPress={() => onRemove(part.key)}
+                  style={{ minHeight: sizes.minTouch, justifyContent: 'center', paddingHorizontal: 8 }}
+                >
+                  <Text tone="mid">{SPLIT_TEXT.remove}</Text>
+                </Pressable>
+              </View>
+              <View style={ROW}>
+                {categories.map((c) => (
+                  <Chip
+                    key={c.id}
+                    label={c.name}
+                    accessibilityLabel={`${c.name}, ${SPLIT_TEXT.part(n)}`}
+                    selected={part.categoryId === c.id}
+                    onPress={() => onChange(changePart(parts, part.key, { categoryId: c.id }))}
+                  />
+                ))}
+              </View>
+              <Input
+                id={`split-amount-${n}`}
+                label={SPLIT_TEXT.partAmount(n, symbol)}
+                keyboard="decimal-pad"
+                value={part.amountText}
+                onChangeText={(amountText) => onChange(changePart(parts, part.key, { amountText }))}
+              />
+            </View>
+          </Card>
+        );
+      })}
+      {left ? <Text tone="mid">{left}</Text> : null}
+      {error ? <Text tone="warn">{error}</Text> : null}
+      {parts.length < SPLIT_MAX ? (
+        <Button label={SPLIT_TEXT.addPart} variant="secondary" onPress={() => onChange(addPart(parts))} />
+      ) : null}
+    </View>
+  );
+}
+
 function ReadOnlyEntry({ state, currency }: { state: OkState; currency: string }) {
   const entry = state.entry;
   if (!entry) return null;
   const account = state.accounts.find((a) => a.id === entry.accountId);
   const category = state.categories.find((c) => c.id === entry.categoryId);
+  const nameOf = (id: string) => state.categories.find((c) => c.id === id)?.name ?? ENTRY_TEXT.noCategory;
   return (
     <Card>
       <Text>{entry.description}</Text>
@@ -376,7 +552,15 @@ function ReadOnlyEntry({ state, currency }: { state: OkState; currency: string }
         {formatMoney(entry.amount, currency)}
       </Text>
       <Text tone="mid">{entry.direction === 'income' ? ENTRY_TEXT.moneyIn : ENTRY_TEXT.spent}</Text>
-      <Text tone="mid">{category?.name ?? ENTRY_TEXT.noCategory}</Text>
+      {state.parts.length > 0 ? (
+        state.parts.map((p) => (
+          <Text key={p.categoryId} tone="mid">
+            {`${nameOf(p.categoryId)} · ${formatMoney(p.amount, currency)}`}
+          </Text>
+        ))
+      ) : (
+        <Text tone="mid">{category?.name ?? ENTRY_TEXT.noCategory}</Text>
+      )}
       {account ? <Text tone="mid">{account.name}</Text> : null}
       <Text tone="mid">{dateLabel(entry.occurredOn, state.today)}</Text>
     </Card>

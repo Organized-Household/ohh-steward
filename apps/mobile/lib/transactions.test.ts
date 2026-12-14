@@ -336,6 +336,33 @@ describe('loadForm', () => {
     const { db: db2 } = fakeDb({ ...base, transactions: { data: [entryRow({ budget_id: 'b-x' })], error: null } });
     expect((await loadForm(db2, { budgetId: null, entryId: 'e1' }, now)).status).toBe('unavailable');
   });
+  it('opens a split entry with its parts in order, and reads no parts for one with a category (S11.6 D-7)', async () => {
+    const parts = [
+      { transaction_id: 'e1', category_id: 'c2', amount: 4.5, position: 2 },
+      { transaction_id: 'e1', category_id: 'c1', amount: '8.00', position: 1 },
+    ];
+    const { db, calls } = fakeDb({
+      ...base,
+      transactions: { data: [entryRow({ category_id: null })], error: null },
+      transaction_splits: { data: parts, error: null },
+    });
+    const form = await loadForm(db, { budgetId: null, entryId: 'e1' }, now);
+    expect(form.status === 'ok' && form.parts.map((p) => [p.categoryId, p.amount])).toEqual([
+      ['c1', 8],
+      ['c2', 4.5],
+    ]);
+    expect(calls).toContainEqual({ table: 'transaction_splits', op: 'in', args: ['transaction_id', ['e1']] });
+    const { db: db2, calls: calls2 } = fakeDb({ ...base, transactions: { data: [entryRow()], error: null } });
+    const plain = await loadForm(db2, { budgetId: null, entryId: 'e1' }, now);
+    expect(plain.status === 'ok' && plain.parts).toEqual([]);
+    expect(calls2.some((c) => c.table === 'transaction_splits')).toBe(false);
+    const { db: db3 } = fakeDb({
+      ...base,
+      transactions: { data: [entryRow({ category_id: null })], error: null },
+      transaction_splits: { data: null, error: { code: 'XX000' } },
+    });
+    expect((await loadForm(db3, { budgetId: null, entryId: 'e1' }, now)).status).toBe('error');
+  });
   it('says a deleted entry was deleted (S6.4)', async () => {
     const { db } = fakeDb({ ...base, transactions: { data: [entryRow({ deleted_at: '2026-12-13T10:00:00Z' })], error: null } });
     expect((await loadForm(db, { budgetId: null, entryId: 'e1' }, now)).status).toBe('deleted');

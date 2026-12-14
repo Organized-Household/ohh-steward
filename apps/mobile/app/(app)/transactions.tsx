@@ -247,7 +247,7 @@ function EntryRow({
   // A savings goal move (S6.8 D-4) names its account or goal and can't be opened or deleted here.
   const details = entry.isMove
     ? moveLabel(entry, state.accounts, state.goals)
-    : [categoryLabel(entry, state.categories), account?.name].filter(Boolean).join(' · ');
+    : [categoryLabel(entry, state.categories, state.splitCounts), account?.name].filter(Boolean).join(' · ');
   const isDeleted = entry.deletedAt !== null;
   const body = (
     <Card>
