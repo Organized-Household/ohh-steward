@@ -181,7 +181,7 @@ describe('the Delete account page and Settings (coordinator notes 4 and 5)', () 
   });
 
   it('Home\'s notice cards word every kind through noticeWords, the new one included', () => {
-    expect(cards).toContain('noticeWords(notice, loaded.names, loaded.timeZone)');
+    expect(cards).toContain('noticeWords(notice, loaded.names, loaded.timeZone, loaded.viewable)');
     expect(cards).not.toMatch(/kind ===/);
   });
 });

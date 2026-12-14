@@ -2,11 +2,23 @@
 // the menu badge make is here, so it can be tested without a phone. The database is the real gate:
 // RLS returns only the caller's own notices and lets them change only read_at (S2.4), so nothing
 // here filters by person.
+import { loadBudgets } from './accounts';
+import { formatMoney } from './money';
 
 /** The notice kinds the phone knows how to word; any other kind is still counted and can be cleared. */
 export type NoticeView =
   | { id: string; kind: 'visibility_changed'; createdAt: string; changedBy: string | null; turnedOn: boolean }
   | { id: string; kind: 'child_deleted_account'; createdAt: string; name: string }
+  | {
+      id: string;
+      kind: 'over_daily_limit';
+      createdAt: string;
+      transactionId: string;
+      budgetId: string;
+      childPersonId: string;
+      amount: number;
+      occurredOn: string;
+    }
   | { id: string; kind: 'other'; createdAt: string };
 
 export const NOTICE_TEXT = {
@@ -24,10 +36,18 @@ export const NOTICE_TEXT = {
   // DIP-S3.4 D-4: "Kit deleted their account" (the payload holds only the name).
   childDeletedTitle: (name: string) => `${name} deleted their account`,
   childDeletedBody: (name: string, date: string) => `${name} deleted their account and their budget on ${date}.`,
+  // DIP-S7.3 B-2 (a): a child's entry went over their daily limit and was saved as not approved.
+  child: 'Your child',
+  overLimitTitle: (name: string) => `${name} went over their daily limit`,
+  overLimitBody: (amount: string, day: string) => `${amount} on ${day}. Saved as not approved.`,
+  seeSpending: 'See spending',
   failed: 'Couldn’t save. Check your connection and try again.',
 } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 
 function toNotice(value: unknown): NoticeView | null {
   if (typeof value !== 'object' || value === null) return null;
@@ -41,6 +61,27 @@ function toNotice(value: unknown): NoticeView | null {
   }
   if (row.kind === 'child_deleted_account' && typeof payload.name === 'string' && payload.name.trim() !== '') {
     return { id: row.id, kind: 'child_deleted_account', createdAt: row.created_at, name: payload.name.trim() };
+  }
+  if (
+    row.kind === 'over_daily_limit' &&
+    isId(payload.transaction_id) &&
+    isId(payload.budget_id) &&
+    isId(payload.child_person_id) &&
+    typeof payload.amount === 'number' &&
+    Number.isFinite(payload.amount) &&
+    typeof payload.occurred_on === 'string' &&
+    DAY.test(payload.occurred_on)
+  ) {
+    return {
+      id: row.id,
+      kind: 'over_daily_limit',
+      createdAt: row.created_at,
+      transactionId: payload.transaction_id,
+      budgetId: payload.budget_id,
+      childPersonId: payload.child_person_id,
+      amount: payload.amount,
+      occurredOn: payload.occurred_on,
+    };
   }
   return { id: row.id, kind: 'other', createdAt: row.created_at };
 }
@@ -73,13 +114,31 @@ export function noticeDate(createdAt: string, timeZone: string | null, locale = 
   }
 }
 
-/** A notice's card words. `names` maps person ids to display names the caller can read. */
+/** "Dec 13" for a calendar day (an entry's date); the day itself, not a moment, so no time zone. */
+export function dayLabel(day: string, locale = 'en-CA'): string {
+  const at = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))));
+  return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(at);
+}
+
+/**
+ * A notice's card words. `names` maps person ids to display names the caller can read; `currencies`
+ * maps the budgets the caller can view to their currency (an over-limit notice's amount).
+ */
 export function noticeWords(
   notice: NoticeView,
   names: ReadonlyMap<string, string>,
   timeZone: string | null,
+  currencies: ReadonlyMap<string, string> = new Map(),
 ): { title: string; body: string } {
   if (notice.kind === 'other') return { title: NOTICE_TEXT.otherTitle, body: NOTICE_TEXT.otherBody };
+  if (notice.kind === 'over_daily_limit') {
+    const name = names.get(notice.childPersonId)?.trim() || NOTICE_TEXT.child;
+    const currency = currencies.get(notice.budgetId) ?? 'CAD';
+    return {
+      title: NOTICE_TEXT.overLimitTitle(name),
+      body: NOTICE_TEXT.overLimitBody(formatMoney(notice.amount, currency, 'en-CA'), dayLabel(notice.occurredOn)),
+    };
+  }
   if (notice.kind === 'child_deleted_account') {
     return {
       title: NOTICE_TEXT.childDeletedTitle(notice.name),
@@ -112,12 +171,37 @@ export interface NoticesClient {
     select(columns: 'id, display_name'): { in(column: 'id', values: string[]): PromiseLike<Result> };
   };
   from(table: 'households'): { select(columns: 'time_zone'): PromiseLike<Result> };
+  /** Only read when an over-limit notice is shown: which budgets "See spending" may open. */
+  rpc(fn: 'my_budgets'): PromiseLike<Result>;
 }
 
 export interface LoadedNotices {
   notices: NoticeView[];
   names: Map<string, string>;
   timeZone: string | null;
+  /**
+   * Budgets the caller can view, with their currency: read only when an over-limit notice is
+   * shown. "See spending" shows only for a budget in here (a child removed, or 18 or over with
+   * parent view off, has nothing to open).
+   */
+  viewable?: Map<string, string>;
+}
+
+/** Where "See spending" goes for this notice, or null when there's nothing the caller can open. */
+export function seeSpendingBudget(notice: NoticeView, viewable: ReadonlyMap<string, string> | undefined): string | null {
+  if (notice.kind !== 'over_daily_limit' || !viewable) return null;
+  return viewable.has(notice.budgetId) ? notice.budgetId : null;
+}
+
+async function loadViewable(client: NoticesClient): Promise<Map<string, string>> {
+  const viewable = new Map<string, string>();
+  try {
+    const budgets = await loadBudgets(client);
+    for (const b of budgets ?? []) if (b.archivedAt === null) viewable.set(b.id, b.currency);
+  } catch {
+    // The card still shows, without "See spending".
+  }
+  return viewable;
 }
 
 async function loadNames(client: NoticesClient, ids: string[]): Promise<Map<string, string>> {
@@ -161,10 +245,19 @@ export async function loadNotices(client: NoticesClient): Promise<LoadedNotices 
   const notices = noticesFrom(rows);
   if (notices.length === 0) return { notices, names: new Map(), timeZone: null };
   const ids = [
-    ...new Set(notices.flatMap((n) => (n.kind === 'visibility_changed' && n.changedBy ? [n.changedBy] : []))),
+    ...new Set(
+      notices.flatMap((n) =>
+        n.kind === 'visibility_changed' && n.changedBy ? [n.changedBy] : n.kind === 'over_daily_limit' ? [n.childPersonId] : [],
+      ),
+    ),
   ];
-  const [names, timeZone] = await Promise.all([loadNames(client, ids), loadZone(client)]);
-  return { notices, names, timeZone };
+  const overLimit = notices.some((n) => n.kind === 'over_daily_limit');
+  const [names, timeZone, viewable] = await Promise.all([
+    loadNames(client, ids),
+    loadZone(client),
+    overLimit ? loadViewable(client) : Promise.resolve(undefined),
+  ]);
+  return viewable ? { notices, names, timeZone, viewable } : { notices, names, timeZone };
 }
 
 /** "Got it": marks one notice read. Fails when no row changed (already read elsewhere is fine). */

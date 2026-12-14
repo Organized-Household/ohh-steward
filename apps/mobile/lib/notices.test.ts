@@ -1,4 +1,6 @@
 // S5.6 (DIP-S5.6): the badge count, notice wording and the reads behind them. TC-5.6-1 to TC-5.6-3.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   NOTICE_TEXT,
@@ -8,6 +10,7 @@ import {
   noticeDate,
   noticeWords,
   noticesFrom,
+  seeSpendingBudget,
   withoutNotice,
   type NoticesClient,
   type NoticeView,
@@ -142,9 +145,13 @@ describe('noticeDate', () => {
 
 type Answer = { data: unknown; error: { code?: string } | null };
 
-function fakeClient(answers: { notices?: Answer; people?: Answer; households?: Answer; update?: Answer }) {
+function fakeClient(answers: { notices?: Answer; people?: Answer; households?: Answer; update?: Answer; budgets?: Answer }) {
   const calls: { table: string; op: string; args: unknown[] }[] = [];
   const client = {
+    rpc(fn: string) {
+      calls.push({ table: fn, op: 'rpc', args: [] });
+      return Promise.resolve(answers.budgets ?? { data: [], error: null });
+    },
     from(table: string) {
       return {
         select(columns: string) {
@@ -251,5 +258,104 @@ describe('withoutNotice', () => {
     expect(after?.notices.map((n) => n.id)).toEqual([N2]);
     expect(badgeCount({ notices: after?.notices.length ?? 0 })).toBe(1);
     expect(withoutNotice(null, N1)).toBeNull();
+  });
+});
+
+describe('a child went over their daily limit (S7.3; DIP-S7.3 B-2)', () => {
+  const KID = '55555555-5555-4555-8555-555555555555';
+  const BUDGET = '66666666-6666-4666-8666-666666666666';
+  const TX = '77777777-7777-4777-8777-777777777777';
+  const payload = { transaction_id: TX, budget_id: BUDGET, child_person_id: KID, amount: 12.5, occurred_on: '2026-12-13' };
+  const overRow = (p: unknown = payload) => row(N3, '2026-12-14T01:00:00Z', p, 'over_daily_limit');
+  const budgetRow = (over: Record<string, unknown> = {}) => ({
+    id: BUDGET,
+    kind: 'personal',
+    name: 'Leo',
+    owner_display_name: 'Leo',
+    owner_role: 'child',
+    is_mine: false,
+    currency: 'CAD',
+    archived_at: null,
+    can_edit: true,
+    ...over,
+  });
+
+  it('is read with the entry, the budget, the child, the amount and the day', () => {
+    expect(noticesFrom([overRow()])).toEqual([
+      {
+        id: N3,
+        kind: 'over_daily_limit',
+        createdAt: '2026-12-14T01:00:00Z',
+        transactionId: TX,
+        budgetId: BUDGET,
+        childPersonId: KID,
+        amount: 12.5,
+        occurredOn: '2026-12-13',
+      },
+    ]);
+  });
+
+  it('is still counted, in plain words, when its payload can\'t be read', () => {
+    expect(noticesFrom([overRow({ ...payload, amount: '12.50' }), overRow({ ...payload, budget_id: 'x' })]).map((n) => n.kind)).toEqual([
+      'other',
+      'other',
+    ]);
+  });
+
+  it("is worded with the child's name, the amount in the budget's currency and the entry's day", () => {
+    const [notice] = noticesFrom([overRow()]);
+    expect(noticeWords(notice!, new Map([[KID, 'Leo']]), 'America/Toronto', new Map([[BUDGET, 'CAD']]))).toEqual({
+      title: 'Leo went over their daily limit',
+      body: '$12.50 on Dec 13. Saved as not approved.',
+    });
+    expect(noticeWords(notice!, new Map(), null).title).toBe('Your child went over their daily limit');
+  });
+
+  it('offers "See spending" only for a budget the parent can view', () => {
+    const [notice] = noticesFrom([overRow()]);
+    expect(seeSpendingBudget(notice!, new Map([[BUDGET, 'CAD']]))).toBe(BUDGET);
+    expect(seeSpendingBudget(notice!, new Map())).toBeNull();
+    expect(seeSpendingBudget(notice!, undefined)).toBeNull();
+    expect(seeSpendingBudget(noticesFrom([row(N1, '2026-12-13T10:00:00Z')])[0]!, new Map([[BUDGET, 'CAD']]))).toBeNull();
+  });
+
+  it("reads the child's name and the budgets the parent can view, leaving archived ones out", async () => {
+    const { client, calls } = fakeClient({
+      notices: { data: [overRow()], error: null },
+      people: { data: [{ id: KID, display_name: 'Leo' }], error: null },
+      households: { data: [{ time_zone: 'America/Toronto' }], error: null },
+      budgets: { data: [budgetRow()], error: null },
+    });
+    const loaded = await loadNotices(client);
+    expect(loaded?.names.get(KID)).toBe('Leo');
+    expect(loaded?.viewable).toEqual(new Map([[BUDGET, 'CAD']]));
+    expect(calls).toContainEqual({ table: 'people', op: 'in', args: ['id', [KID]] });
+    expect(calls).toContainEqual({ table: 'my_budgets', op: 'rpc', args: [] });
+
+    const archived = fakeClient({ notices: { data: [overRow()], error: null }, budgets: { data: [budgetRow({ archived_at: '2026-12-01T00:00:00Z' })], error: null } });
+    expect((await loadNotices(archived.client))?.viewable).toEqual(new Map());
+  });
+
+  it('still shows the card, without "See spending", when the budgets cannot be read', async () => {
+    const { client } = fakeClient({ notices: { data: [overRow()], error: null }, budgets: { data: null, error: { code: '500' } } });
+    const loaded = await loadNotices(client);
+    expect(loaded?.notices).toHaveLength(1);
+    expect(loaded?.viewable).toEqual(new Map());
+  });
+
+  it('reads no budgets when no over-limit notice is shown', async () => {
+    const { client, calls } = fakeClient({ notices: { data: [row(N1, '2026-12-13T10:00:00Z')], error: null } });
+    const loaded = await loadNotices(client);
+    expect(loaded?.viewable).toBeUndefined();
+    expect(calls.some((c) => c.op === 'rpc')).toBe(false);
+  });
+});
+
+describe("Home's notice card for an over-limit notice (S7.3)", () => {
+  it('opens that child\'s entries from "See spending", shown only when the budget can be viewed', () => {
+    const cards = readFileSync(join(__dirname, '..', 'components', 'NoticeCards.tsx'), 'utf8');
+    expect(cards).toContain('seeSpendingBudget(notice, loaded.viewable)');
+    expect(cards).toContain('{spendingBudget ? (');
+    expect(cards).toContain('router.push(transactionsHref(spendingBudget))');
   });
 });
