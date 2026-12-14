@@ -33,3 +33,11 @@ export function profileRole(me: Pick<Me, 'role' | 'isOwner'>): string {
 export function profileButtonLabel(name: string): string {
   return `Profile, signed in as ${name}`;
 }
+
+/**
+ * Who the banner's card belongs to. The card closes when this changes (reviewer, Dec 14). Me has no
+ * person id, so it is the name, role and owner flag; null when no one is signed in.
+ */
+export function profileKey(me: Pick<Me, 'displayName' | 'role' | 'isOwner'> | null): string | null {
+  return me ? JSON.stringify([me.displayName, me.role, me.isOwner]) : null;
+}

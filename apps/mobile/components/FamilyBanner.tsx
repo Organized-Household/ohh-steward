@@ -28,6 +28,7 @@ import { Animated, Image, Pressable, Text as RNText, View, type HostInstance } f
 import STEWARD_LOGO from '../assets/steward-logo.png';
 import type { BannerContent } from '../lib/banner';
 import type { Me } from '../lib/me';
+import { profileKey } from '../lib/profile-card';
 import { useMenuBounds } from '../lib/menu-bounds';
 import { TITLE_FADE_MS, titleChange } from '../lib/shell';
 import { InitialsAvatar } from './InitialsAvatar';
@@ -75,6 +76,12 @@ export function FamilyBanner({
   const [rowHeight, setRowHeight] = useState<number>(TITLE_ROW_MIN_HEIGHT);
   const row = useTitleFade(title, onBack);
   const [profileOpen, setProfileOpen] = useState(false);
+  // The card never carries over to another person: it closes whenever who is signed in changes, so a
+  // sign-out then a sign-in (or a switch of accounts) can't open the next person's card by itself.
+  const who = profileKey(me);
+  useEffect(() => {
+    setProfileOpen(false);
+  }, [who]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -124,7 +131,11 @@ export function FamilyBanner({
             setProfileOpen(false);
             onPreferences();
           }}
-          onSignOut={onSignOut}
+          onSignOut={async () => {
+            // Closed before signing out, so it is never left open for whoever signs in next.
+            setProfileOpen(false);
+            await onSignOut();
+          }}
         />
       ) : null}
       <View style={{ flex: 1 }}>

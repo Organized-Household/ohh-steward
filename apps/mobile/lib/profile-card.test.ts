@@ -11,6 +11,7 @@ import {
   PROFILE_CARD_MAX_WIDTH,
   PROFILE_TEXT,
   profileButtonLabel,
+  profileKey,
   profileRole,
 } from './profile-card';
 
@@ -109,6 +110,26 @@ describe('the banner opens the card (D-1)', () => {
   it('opens Preferences like a Menu row and signs out on this phone only (D-4, D-5)', () => {
     expect(shell).toContain('openFromMenu(router as unknown as ShellRouter, PREFERENCES_PATH)');
     expect(shell).toContain("signOut({ scope: 'local' })");
+  });
+});
+
+describe('the card closes for sign-out and for a new person (review, Dec 14)', () => {
+  const banner = read('components', 'FamilyBanner.tsx');
+
+  it('gives each person a different key, and none when signed out', () => {
+    expect(profileKey(null)).toBeNull();
+    expect(profileKey(owner)).toBe(profileKey({ ...owner }));
+    const keys = new Set([owner, parent, otherAdult, child].map(profileKey));
+    expect(keys.size).toBe(4);
+    expect(profileKey({ ...owner, isOwner: false })).not.toBe(profileKey(owner));
+  });
+
+  it('closes the card when the person changes', () => {
+    expect(banner).toMatch(/const who = profileKey\(me\);\s*useEffect\(\(\) => \{\s*setProfileOpen\(false\);\s*\}, \[who\]\);/);
+  });
+
+  it('closes the card before signing out', () => {
+    expect(banner).toMatch(/setProfileOpen\(false\);\s*await onSignOut\(\);/);
   });
 });
 
