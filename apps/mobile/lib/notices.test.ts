@@ -90,6 +90,43 @@ describe('noticeWords', () => {
   });
 });
 
+describe('a child deleted their account (S3.4; DIP-S3.4 D-4)', () => {
+  const kidRow = (payload: unknown) => row(N3, '2026-12-14T15:00:00Z', payload, 'child_deleted_account');
+
+  it('is read with the child\'s name from the payload', () => {
+    expect(noticesFrom([kidRow({ name: ' Kit ' })])).toEqual([
+      { id: N3, kind: 'child_deleted_account', createdAt: '2026-12-14T15:00:00Z', name: 'Kit' },
+    ]);
+  });
+
+  it('is still counted, in plain words, when the name can\'t be read', () => {
+    expect(noticesFrom([kidRow({}), kidRow({ name: ' ' })]).map((n) => n.kind)).toEqual(['other', 'other']);
+  });
+
+  it('is worded with the name and the day, on the Home card', () => {
+    const [notice] = noticesFrom([kidRow({ name: 'Kit' })]);
+    expect(noticeWords(notice!, new Map(), 'America/Toronto')).toEqual({
+      title: 'Kit deleted their account',
+      body: 'Kit deleted their account and their budget on Dec 14.',
+    });
+  });
+
+  it('counts on the badge with the other notices', () => {
+    const list = noticesFrom([kidRow({ name: 'Kit' }), row(N1, '2026-12-13T10:00:00Z')]);
+    expect(badgeCount({ notices: list.length })).toBe(2);
+  });
+
+  it('needs no name lookup: the payload already holds it', async () => {
+    const { client, calls } = fakeClient({
+      notices: { data: [kidRow({ name: 'Kit' })], error: null },
+      households: { data: [{ time_zone: 'America/Toronto' }], error: null },
+    });
+    const loaded = await loadNotices(client);
+    expect(loaded?.notices).toHaveLength(1);
+    expect(calls.filter((c) => c.table === 'people')).toEqual([]);
+  });
+});
+
 describe('noticeDate', () => {
   it('uses the household time zone', () => {
     // 03:00 UTC on Dec 14 is still Dec 13 in Toronto.

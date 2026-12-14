@@ -1,8 +1,9 @@
 import { IDLE_TIMEOUT_MINUTES } from '@ohh/shared';
 import { Banner, Button, Input, Text } from '@ohh/shared/ui';
-import { Link, Redirect } from 'expo-router';
+import { Link, Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ShellPage } from '../../components/ShellPage';
+import { DELETE_ACCOUNT_PATH, DELETE_ACCOUNT_TEXT } from '../../lib/delete-account';
 import { settingsDeveloperLinks } from '../../lib/design-sample';
 import { loadHouseholdNames, NICKNAME_MAX, type HouseholdNames } from '../../lib/household';
 import { loadIdleMinutes, saveIdleMinutes } from '../../lib/idle-settings';
@@ -10,8 +11,9 @@ import { loadMe, type MeResult } from '../../lib/me';
 import { canEditNickname, saveNickname } from '../../lib/nickname';
 import { useAuth } from '../../lib/session';
 
-// Settings (S3.3 AC3, AC4; DIP-S3.3 D-6). For now it holds the idle timeout only; later
-// stories add password, sign out and account deletion to this menu. DIP-UX1: Back and the title on
+// Settings (S3.3 AC3, AC4; DIP-S3.3 D-6). It holds the idle timeout; later stories add password and
+// sign out to this menu. DIP-S3.4 D-4: everyone gets Delete account at the bottom, which opens its
+// own page in the shell. DIP-UX1: Back and the title on
 // top (D-5); the Design sample link at the bottom, on development and preview builds only (D-2).
 // DIP-UX2 D-6: parents (the owner included) also see the family nickname, under the idle timeout.
 // The role comes from my_person; while it loads or on error the section stays hidden, and the
@@ -119,6 +121,7 @@ export default function Settings() {
           ) : null}
         </>
       ) : null}
+      <Button label={DELETE_ACCOUNT_TEXT.settingsButton} variant="secondary" onPress={() => router.push(DELETE_ACCOUNT_PATH)} />
       {settingsDeveloperLinks(process.env.EXPO_PUBLIC_APP_ENV).map((link) => (
         <Link key={link.href} href={link.href} style={{ paddingVertical: 12 }}>
           <Text tone="mid">{link.label}</Text>
