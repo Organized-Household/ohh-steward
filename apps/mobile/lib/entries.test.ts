@@ -69,6 +69,7 @@ const entry = (over: Partial<ListEntry> = {}): ListEntry => ({
   updatedBy: 'p-kit',
   deletedAt: null,
   notApproved: false,
+  fromRequest: false,
   isMove: false,
   ...over,
 });
@@ -185,6 +186,9 @@ describe('tags (D-2; PSDD J11)', () => {
   it('says who deleted a deleted entry', () => {
     expect(tagsFor(entry({ updatedBy: 'p-pat', deletedAt: '2026-12-13T10:00:00Z' }), people)).toEqual(['Deleted by Dad']);
   });
+  it('says who approved a request expense (DIP-S7.5 B-2)', () => {
+    expect(tagsFor(entry({ fromRequest: true, createdBy: 'p-pat', updatedBy: 'p-pat' }), people)).toEqual(['Approved by Dad']);
+  });
   it('names someone no longer in the household plainly', () => {
     expect(nameOf(people, 'p-gone')).toBe(LIST_TEXT.someoneWhoLeft);
     expect(nameOf(people, null)).toBe(LIST_TEXT.someoneWhoLeft);
@@ -195,6 +199,8 @@ describe('reading rows', () => {
   it('reads a row, with the not approved mark (DVP 3)', () => {
     expect(toListEntry(entryRow())).toEqual(entry());
     expect(toListEntry(entryRow({ approval_status: 'not_approved' }))?.notApproved).toBe(true);
+    expect(toListEntry(entryRow({ source: 'request' }))?.fromRequest).toBe(true);
+    expect(toListEntry(entryRow({ source: 'manual' }))?.fromRequest).toBe(false);
     expect(toListEntry(entryRow({ deleted_at: '2026-12-13T10:00:00Z' }))?.deletedAt).toBe('2026-12-13T10:00:00Z');
   });
   it('marks savings goal moves (S6.8 D-4)', () => {

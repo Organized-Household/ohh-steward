@@ -5,11 +5,13 @@ import { AppState } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddSpendingButton } from '../../components/AddSpendingButton';
 import { NoticeCards } from '../../components/NoticeCards';
+import { RequestCard } from '../../components/RequestCard';
 import { ShellPage } from '../../components/ShellPage';
 import { useShell } from '../../components/ShellProvider';
 import { BudgetHome } from '../../components/BudgetHome';
 import { ChildHome } from '../../components/ChildHome';
 import type { Budget } from '../../lib/accounts';
+import { loadRequestSummary, type ApprovalsClient, type RequestSummary } from '../../lib/approvals';
 import { CHILD_HOME_TEXT, firstName, homeKindFor } from '../../lib/child-home';
 import { budgetLabel } from '../../lib/home';
 import { loadMe, type MeResult } from '../../lib/me';
@@ -36,6 +38,9 @@ import { useAuth } from '../../lib/session';
 // DIP-S7.1 D-1: which Home comes from the signed-in person's role, read here each time Home comes into
 // view (homeKindFor), never from the address. A child gets Child home in the same ShellPage; until the
 // role is read neither body is drawn, and if it can't be read the page offers Try again.
+// DIP-S7.5 D-4: for a parent, the pending requests they can answer are read at the same moments as
+// the notices; the badge counts both, and the request card sits under the notice cards. A child's
+// or another adult's badge stays notices only.
 const HOME_TITLE = 'Home';
 
 export default function Home() {
@@ -52,6 +57,10 @@ export default function Home() {
   const { setBadge } = useShell();
   const signedIn = state.status === 'signed-in';
   const noticesClient = client as unknown as NoticesClient | null;
+  const requestsClient = client as unknown as ApprovalsClient | null;
+  const [requests, setRequests] = useState<{ userId: string; summary: RequestSummary | null } | null>(null);
+  const isParent = me?.status === 'ok' && me.me.role === 'parent';
+  const summary = isParent && requests !== null && requests.userId === userId ? requests.summary : null;
 
   const meClient = client as unknown as Parameters<typeof loadMe>[0] | null;
   const readMe = useCallback(async () => {
@@ -76,13 +85,29 @@ export default function Home() {
     setNotices(await loadNotices(noticesClient));
   }, [noticesClient, signedIn]);
 
+  // A failed read keeps the last summary read for the same account (D-4).
+  const readRequests = useCallback(async () => {
+    if (!requestsClient || userId === null || !isParent) return;
+    const result = await loadRequestSummary(requestsClient);
+    setRequests((current) => (result === null && current !== null && current.userId === userId ? current : { userId, summary: result }));
+  }, [requestsClient, userId, isParent]);
+
   // A return from the background counts as opening the app (DIP-S5.6 D-2).
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'active') void readNotices();
+      if (next === 'active') {
+        void readNotices();
+        void readRequests();
+      }
     });
     return () => sub.remove();
-  }, [readNotices]);
+  }, [readNotices, readRequests]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void readRequests();
+    }, [readRequests]),
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -97,10 +122,10 @@ export default function Home() {
     }, [noticesClient, signedIn]),
   );
 
-  // The count on the shell's menu button (DIP-S5.6 D-3).
+  // The count on the shell's menu button (DIP-S5.6 D-3), with a parent's pending requests (DIP-S7.5 D-4).
   useEffect(() => {
-    if (notices !== null) setBadge(badgeCount({ notices: notices.notices.length }));
-  }, [notices, setBadge]);
+    if (notices !== null) setBadge(badgeCount({ notices: notices.notices.length, requests: summary?.count ?? 0 }));
+  }, [notices, summary, setBadge]);
 
   const gotIt = useCallback(
     async (id: string): Promise<string | null> => {
@@ -144,6 +169,7 @@ export default function Home() {
       after={<AddSpendingButton budgetId={shown?.id ?? null} bottom={insets.bottom} />}
     >
       <NoticeCards loaded={notices} onGotIt={gotIt} />
+      <RequestCard summary={summary} />
       <BudgetHome supabase={client} onShown={setShown} />
     </ShellPage>
   );
