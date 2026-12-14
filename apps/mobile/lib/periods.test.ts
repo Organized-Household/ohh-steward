@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   linesFrom,
@@ -5,12 +7,14 @@ import {
   loadPlan,
   messageFor,
   PERIOD_MESSAGES,
+  PERIOD_TEXT,
   periodLabel,
   planRows,
   planTotal,
   savePlan,
   setUpBudget,
   setupSteps,
+  setupView,
   sortPeriods,
   stepPeriod,
   typedFrom,
@@ -234,11 +238,12 @@ describe('loadBudgetHome', () => {
       my_budgets: { data: [budgetRow()], error: null },
       ensure_period: { data: [], error: null },
       categories,
-      balance_records: { data: [{ id: 'r1' }], error: null },
+      balance_records: { data: [{ id: 'r2', name: 'Test Savings' }, { id: 'r1', name: 'Test Chequing' }], error: null },
       my_person: { data: [{ display_name: 'Kit', role: 'child', is_owner: false }], error: null },
     });
     const home = await loadBudgetHome(db);
-    expect(home).toMatchObject({ status: 'setup', hasAccount: true, isParent: false });
+    expect(home).toMatchObject({ status: 'setup', hasAccount: true, accountNames: ['Test Chequing', 'Test Savings'], isParent: false });
+    expect(calls).toContainEqual({ table: 'balance_records', op: 'eq', args: ['budget_id', 'b-me'] });
     expect(calls).toContainEqual({ table: 'balance_records', op: 'in', args: ['kind', ['account', 'savings']] });
     expect(calls).toContainEqual({ table: 'balance_records', op: 'is', args: ['archived_at', null] });
     expect(calls).toContainEqual({ table: 'balance_records', op: 'is', args: ['deleted_at', null] });
@@ -329,5 +334,78 @@ describe('setUpBudget and savePlan', () => {
   it('says it couldn’t save when offline', async () => {
     const { db } = fakeDb({ save_plan: 'throw' });
     expect(await savePlan(db, 'dec', lines)).toEqual({ ok: false, message: PERIOD_MESSAGES.failed });
+  });
+});
+
+// DIP-S6.9 D-5: reopening a finished first-setup step.
+describe('setupView', () => {
+  const bothDone = setupSteps({ liveCategories: 3, hasAccount: true, isParent: true });
+  const accountToDo = setupSteps({ liveCategories: 3, hasAccount: false, isParent: true });
+
+  it('a parent can reopen Done categories; an adult who isn’t a parent can’t (B-2)', () => {
+    expect(setupView(bothDone, null, true).categories).toEqual({ open: false, canReopen: true });
+    expect(setupView(bothDone, null, false).categories).toEqual({ open: false, canReopen: false });
+  });
+  it('anyone in setup can reopen a Done account', () => {
+    expect(setupView(bothDone, null, true).account).toEqual({ open: false, canReopen: true });
+    expect(setupView(bothDone, null, false).account).toEqual({ open: false, canReopen: true });
+  });
+  it('a reopened step shows its content, and the next step stays as the data says (AC1, AC2)', () => {
+    const view = setupView(accountToDo, 'categories', true);
+    expect(view.categories).toEqual({ open: true, canReopen: false });
+    expect(view.account).toEqual({ open: true, canReopen: false });
+    expect(view.reopened).toBe('categories');
+  });
+  it('only one Done step is open at a time', () => {
+    const view = setupView(bothDone, 'account', true);
+    expect(view.account.open).toBe(true);
+    expect(view.categories).toEqual({ open: false, canReopen: true });
+  });
+  it('closing shows Done again and setup carries on at the next step (AC2)', () => {
+    const view = setupView(bothDone, null, true);
+    expect(view.categories.open).toBe(false);
+    expect(view.account.open).toBe(false);
+    expect(view.amounts).toEqual({ open: true, canReopen: false });
+  });
+  it('a reopened step emptied elsewhere is to do again and drops the mark (B-3)', () => {
+    const view = setupView(accountToDo, 'account', true);
+    expect(view.account).toEqual({ open: true, canReopen: false });
+    expect(view.reopened).toBeNull();
+  });
+  it('a step still waiting never opens or reopens, and Amounts never reopens', () => {
+    const fresh = setupSteps({ liveCategories: 0, hasAccount: false, isParent: true });
+    const view = setupView(fresh, 'account', true);
+    expect(view.account).toEqual({ open: false, canReopen: false });
+    expect(view.amounts).toEqual({ open: false, canReopen: false });
+    expect(setupView(bothDone, null, true).amounts.canReopen).toBe(false);
+  });
+});
+
+describe('Home first setup screen (DIP-S6.9)', () => {
+  const screen = readFileSync(join(__dirname, '..', 'components', 'BudgetHome.tsx'), 'utf8');
+  const setup = screen.slice(screen.indexOf("if (home.status === 'setup')"), screen.indexOf('// --- A month'));
+  const month = screen.slice(screen.indexOf('// --- A month'), screen.indexOf('// One first-setup card'));
+
+  it('Done steps can be tapped to reopen, with a close button and Edit accounts', () => {
+    expect(setup).toContain("setReopened('categories')");
+    expect(setup).toContain("setReopened('account')");
+    expect(setup).toContain('PERIOD_TEXT.closeStep');
+    expect(setup).toContain('PERIOD_TEXT.editAccounts');
+    expect(setup).toContain('PERIOD_TEXT.inBudget(home.accountNames)');
+    expect(screen).toContain('PERIOD_TEXT.doneChange');
+  });
+  it('the reopened Categories list shows live categories only', () => {
+    expect(setup).toContain('const liveNames = [...live]');
+    expect(setup).toContain("liveNames.join(', ')");
+  });
+  it('after setup the month view has no reopen control (AC3)', () => {
+    expect(month).not.toContain('onReopen');
+    expect(month).not.toContain('setReopened');
+  });
+  it('the reopen texts', () => {
+    expect(PERIOD_TEXT.doneChange).toBe('Done · Change');
+    expect(PERIOD_TEXT.closeStep).toBe('Done with this step');
+    expect(PERIOD_TEXT.reopenLabel('Categories')).toBe('Categories, Done. Change');
+    expect(PERIOD_TEXT.inBudget(['Test Chequing', 'Test Savings'])).toBe('In this budget: Test Chequing, Test Savings');
   });
 });

@@ -6,7 +6,7 @@
 | DIP ID | DIP-S6.9 |
 | Author | Persona 5 (Forge v3), written at pick time per the owner's override ("DIPs in repo", Dec 11, 2026) |
 | Date | 2026-12-14 |
-| Readiness | Waiting for the reviewer's answers to B-1 to B-3. |
+| Readiness | Approved by the reviewer Dec 14, 2026 with (a) for B-1, B-2 and B-3. Build note from the approval: "In this budget" lists only this budget's live accounts (archived and deleted left out), and the reopened Categories list only live categories. Build note: the account names come from the read setup already makes for this budget's live accounts (it now selects `name` as well as `id`, A to Z), not from a second `loadAccounts` call. |
 | Sources | OC-12 (owner's words, Dec 14: "the first time I setup my budget, after categories which is the first you setup, i'm trying to get back to it before moving to step 2, but I couldn't anymore, it just gives me a 'Done'"); DIP-S6.5 (first setup, `setupSteps`, `set_up_budget`); DIP-S6.7 (accounts, `AddAccountForm`, the Accounts screen); DIP-S5.4 (categories screen, parents only); `apps/mobile/components/BudgetHome.tsx`, `apps/mobile/lib/periods.ts` |
 
 ## What is already there

@@ -17,6 +17,11 @@ export const PERIOD_TEXT = {
   stepAccount: 'An account',
   stepAmounts: 'This month’s amounts',
   done: 'Done',
+  doneChange: 'Done · Change',
+  reopenLabel: (step: string) => `${step}, Done. Change`,
+  closeStep: 'Done with this step',
+  editAccounts: 'Edit accounts',
+  inBudget: (names: readonly string[]) => `In this budget: ${names.join(', ')}`,
   useStarter: 'Use these categories',
   editCategories: 'Edit categories',
   askParent: 'Ask a parent to add categories first.',
@@ -87,6 +92,8 @@ export type BudgetHome =
       budgets: Budget[];
       categories: CategoryRef[];
       hasAccount: boolean;
+      /** This budget's live accounts' names, A to Z (archived and deleted left out); shown when the account step is reopened (DIP-S6.9). */
+      accountNames: string[];
       isParent: boolean;
     }
   | {
@@ -156,6 +163,41 @@ export function setupSteps(state: { liveCategories: number; hasAccount: boolean;
   const account: StepState = categories !== 'done' ? 'waiting' : state.hasAccount ? 'done' : 'todo';
   const amounts: StepState = account !== 'done' ? 'waiting' : 'todo';
   return { categories, account, amounts };
+}
+
+/** A finished setup step that can be opened again (DIP-S6.9). Amounts is never one: finishing it starts the month. */
+export type ReopenableStep = 'categories' | 'account';
+
+export interface StepView {
+  /** Whether the step's content shows: a step to do, or the Done step that was reopened. */
+  open: boolean;
+  /** Whether the Done step can be tapped to open it again. */
+  canReopen: boolean;
+}
+
+/**
+ * How each first-setup step shows, given which Done step (if any) was reopened (DIP-S6.9 B-2, B-3).
+ * Categories reopen only for a parent, the one who could do that step; An account for anyone in
+ * setup. A reopened step that is no longer Done (emptied elsewhere) is simply to do again, and
+ * `reopened` comes back null so the mark is dropped. Only one step is open at a time.
+ */
+export function setupView(
+  steps: SetupSteps,
+  reopened: ReopenableStep | null,
+  isParent: boolean,
+): { categories: StepView; account: StepView; amounts: StepView; reopened: ReopenableStep | null } {
+  const kept = reopened !== null && steps[reopened] === 'done' ? reopened : null;
+  const view = (step: ReopenableStep, mayReopen: boolean): StepView => {
+    const state = steps[step];
+    if (state === 'done') return { open: kept === step, canReopen: mayReopen };
+    return { open: state === 'todo' || state === 'ask-parent', canReopen: false };
+  };
+  return {
+    categories: view('categories', isParent && kept !== 'categories'),
+    account: view('account', kept !== 'account'),
+    amounts: { open: steps.amounts === 'todo', canReopen: false },
+    reopened: kept,
+  };
 }
 
 export interface LineInput {
@@ -297,16 +339,20 @@ export async function loadPlan(client: PeriodsClient, periodId: string): Promise
   }
 }
 
-async function hasLiveAccount(client: PeriodsClient, budgetId: string): Promise<boolean | null> {
+/** The names of this budget's live accounts, A to Z (archived and deleted left out); null if the read failed. */
+async function liveAccountNames(client: PeriodsClient, budgetId: string): Promise<string[] | null> {
   const { data, error } = await client
     .from('balance_records')
-    .select('id')
+    .select('id, name')
     .eq('budget_id', budgetId)
     .in('kind', ACCOUNT_KINDS)
     .is('archived_at', null)
     .is('deleted_at', null);
   if (error || !Array.isArray(data)) return null;
-  return data.length > 0;
+  return (data as { name?: unknown }[])
+    .map((row) => (typeof row.name === 'string' ? row.name : ''))
+    .filter((name) => name !== '')
+    .sort((a, b) => a.localeCompare(b));
 }
 
 /**
@@ -332,11 +378,12 @@ export async function loadBudgetHome(client: PeriodsClient, pickedId?: string | 
     const thisMonth = current[0];
     if (!thisMonth) {
       if (!budget.canEdit) return { status: 'not-set-up', budget, budgets };
-      const hasAccount = await hasLiveAccount(client, budget.id);
-      if (hasAccount === null) return { status: 'error' };
+      const accountNames = await liveAccountNames(client, budget.id);
+      if (accountNames === null) return { status: 'error' };
+      const hasAccount = accountNames.length > 0;
       const me = await loadMe(client as unknown as RpcClient);
       if (me.status !== 'ok') return { status: 'error' };
-      return { status: 'setup', budget, budgets, categories, hasAccount, isParent: me.me.role === 'parent' };
+      return { status: 'setup', budget, budgets, categories, hasAccount, accountNames, isParent: me.me.role === 'parent' };
     }
 
     const listed = await client.from('periods').select('id, start_date, end_date').eq('budget_id', budget.id);
