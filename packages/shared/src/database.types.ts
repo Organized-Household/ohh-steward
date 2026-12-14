@@ -465,6 +465,9 @@ isOneToOne: false
 "cancel_invite":
 { Args: { "p_invite_id": string }; Returns: undefined
                            },
+"cancel_purchase_request":
+{ Args: { "p_request_id": string }; Returns: Json
+                           },
 "create_child":
 { Args: { "p_actor": string,"p_auth_user_id": string,"p_birth_date": string,"p_display_name": string,"p_sign_in_type": Database["public"]['Enums']["sign_in_type"],"p_username": string }; Returns: string
                            },
