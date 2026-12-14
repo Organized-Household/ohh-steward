@@ -11,6 +11,7 @@ import { AppState } from 'react-native';
 import {
   FONT_MESSAGES,
   createFontChooser,
+  forgetLastFont,
   keepLastFont,
   loadMyBodyFont,
   readLastFont,
@@ -63,6 +64,14 @@ export function BodyFontProvider({ children }: { children: ReactNode }) {
       clearTimeout(timer);
     };
   }, [storage, chooser]);
+
+  // DIP-STEW-141 D-4: signed out, so the kept look goes and the defaults show, so nobody signing in
+  // next opens in the previous person's look. A person who stays signed in keeps theirs at app open.
+  useEffect(() => {
+    if (!ready || state.status !== 'signed-out') return;
+    void forgetLastFont(storage);
+    if (chooser.loaded(DEFAULT_BODY_FONT)) setFont(DEFAULT_BODY_FONT);
+  }, [ready, state.status, storage, chooser]);
 
   // The person's own font when signed in, and again each time the app comes back to the front.
   useEffect(() => {

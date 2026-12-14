@@ -4,6 +4,7 @@ import {
   IMPORT_BYTES_MAX,
   IMPORT_PATH,
   IMPORT_TEXT,
+  LIST_FULL,
   IMPORT_ROWS_MAX,
   ROW_REASONS,
   TEMPLATE_COLUMNS,
@@ -11,7 +12,6 @@ import {
   addLabel,
   countLine,
   draftAmountLabel,
-  draftCategoryLabel,
   importEntries,
   pickImportFile,
   readImportFile,
@@ -29,9 +29,6 @@ import { formatMoney } from './money';
 import { ENTRY_MESSAGES, type EntryAccount } from './transactions';
 
 const TODAY = '2026-12-14';
-const FOOD = { id: 'cat-food', name: 'Food' };
-const FUN = { id: 'cat-fun', name: 'Fun money' };
-const CATEGORIES = [FOOD, FUN];
 const HEADER = TEMPLATE_COLUMNS.join(',');
 
 const ACCOUNT: EntryAccount = {
@@ -47,7 +44,7 @@ const ACCOUNT: EntryAccount = {
 const file = (...rows: string[]) => [HEADER, ...rows].join('\n');
 
 function read(text: string) {
-  const result = readImportFile(text, CATEGORIES, TODAY);
+  const result = readImportFile(text, TODAY);
   if (!result.ok) throw new Error(`refused: ${result.message}`);
   return result;
 }
@@ -60,8 +57,8 @@ function reasonFor(row: string) {
 }
 
 describe('TC-11.7-1: a template file gives one draft per row', () => {
-  it('reads the date, description, amount, type and category of each row', () => {
-    const result = read(file('2026-12-01,Groceries,54.20,spent,Food', '2026-12-02,Allowance,10,in,'));
+  it('reads the date, description, amount and type of each row', () => {
+    const result = read(file('2026-12-01,Groceries,54.20,spent', '2026-12-02,Allowance,10,in'));
     expect(result.refused).toEqual([]);
     expect(result.drafts).toEqual([
       {
@@ -70,8 +67,6 @@ describe('TC-11.7-1: a template file gives one draft per row', () => {
         description: 'Groceries',
         amount: 54.2,
         direction: 'expense',
-        categoryId: 'cat-food',
-        unknownCategory: null,
       },
       {
         line: 3,
@@ -79,8 +74,6 @@ describe('TC-11.7-1: a template file gives one draft per row', () => {
         description: 'Allowance',
         amount: 10,
         direction: 'income',
-        categoryId: null,
-        unknownCategory: null,
       },
     ]);
   });
@@ -92,41 +85,39 @@ describe('TC-11.7-1: a template file gives one draft per row', () => {
   });
 
   it('reads quoted fields with commas and doubled quotes', () => {
-    const result = read(file('2026-12-03,"Pizza, Friday",18.50,spent,"Fun money"', '2026-12-04,"The ""big"" shop",5,spent,'));
+    const result = read(file('2026-12-03,"Pizza, Friday",18.50,spent', '2026-12-04,"The ""big"" shop",5,spent'));
     expect(result.drafts.map((d) => d.description)).toEqual(['Pizza, Friday', 'The "big" shop']);
-    expect(result.drafts[0]!.categoryId).toBe('cat-fun');
   });
 
   it('accepts CRLF line endings, a byte-order mark, blank lines and a header in any capitals', () => {
-    const text = '﻿Date,Description,AMOUNT,Type,Category\r\n2026-12-01,Bus,3.35,SPENT,food\r\n\r\n2026-12-02,Gift,20,In,\r\n';
+    const text = '﻿Date,Description,AMOUNT,Type\r\n2026-12-01,Bus,3.35,SPENT\r\n\r\n2026-12-02,Gift,20,In\r\n';
     const result = read(text);
     expect(result.refused).toEqual([]);
-    expect(result.drafts.map((d) => [d.line, d.description, d.direction, d.categoryId])).toEqual([
-      [2, 'Bus', 'expense', 'cat-food'],
-      [4, 'Gift', 'income', null],
+    expect(result.drafts.map((d) => [d.line, d.description, d.direction])).toEqual([
+      [2, 'Bus', 'expense'],
+      [4, 'Gift', 'income'],
     ]);
   });
 
-  it('trims spaces around fields and matches a category in any capitals', () => {
-    const result = read(file(' 2026-12-01 , Lunch , 12.00 , spent ,  FUN MONEY '));
-    expect(result.drafts[0]!).toMatchObject({ description: 'Lunch', amount: 12, categoryId: 'cat-fun' });
+  it('trims spaces around fields', () => {
+    const result = read(file(' 2026-12-01 , Lunch , 12.00 , spent '));
+    expect(result.drafts[0]!).toMatchObject({ description: 'Lunch', amount: 12 });
   });
 
   it('accepts today and the amount limits', () => {
-    const result = read(file(`${TODAY},Today,0.01,spent,`, '2026-12-01,Big,1000000,in,', '2024-02-29,Leap day,1.5,spent,'));
+    const result = read(file(`${TODAY},Today,0.01,spent`, '2026-12-01,Big,1000000,in', '2024-02-29,Leap day,1.5,spent'));
     expect(result.refused).toEqual([]);
     expect(result.drafts.map((d) => d.amount)).toEqual([0.01, 1_000_000, 1.5]);
   });
 
   it('sends the account picked and only the columns the phone may send', () => {
-    const result = read(file('2026-12-01,Groceries,54.20,spent,Food'));
+    const result = read(file('2026-12-01,Groceries,54.20,spent'));
     const rows = toImportRows(ACCOUNT, result.drafts);
     expect(rows).toEqual([
       {
         household_id: 'hh-1',
         budget_id: 'budget-1',
         balance_record_id: 'acct-main',
-        category_id: 'cat-food',
         direction: 'expense',
         amount: 54.2,
         description: 'Groceries',
@@ -134,16 +125,16 @@ describe('TC-11.7-1: a template file gives one draft per row', () => {
       },
     ]);
     expect(Object.keys(rows[0]!).sort()).toEqual(
-      ['amount', 'balance_record_id', 'budget_id', 'category_id', 'description', 'direction', 'household_id', 'occurred_on'].sort(),
+      ['amount', 'balance_record_id', 'budget_id', 'description', 'direction', 'household_id', 'occurred_on'].sort(),
     );
   });
 
-  it('saves every good row in one insert', async () => {
+  it('stages every good row in the review list in one insert', async () => {
     const insert = vi.fn().mockResolvedValue({ data: null, error: null });
     const client = { from: vi.fn(() => ({ insert })) } as unknown as ImportClient;
-    const result = read(file('2026-12-01,A,1,spent,', '2026-12-02,B,2,in,'));
+    const result = read(file('2026-12-01,A,1,spent', '2026-12-02,B,2,in'));
     await expect(importEntries(client, ACCOUNT, result.drafts)).resolves.toEqual({ ok: true, added: 2 });
-    expect(client.from).toHaveBeenCalledWith('transactions');
+    expect(client.from).toHaveBeenCalledWith('import_rows');
     expect(insert).toHaveBeenCalledTimes(1);
     expect(insert.mock.calls[0]![0]).toHaveLength(2);
   });
@@ -151,26 +142,26 @@ describe('TC-11.7-1: a template file gives one draft per row', () => {
 
 describe('TC-11.7-2: refusing a whole file', () => {
   it('refuses a wrong or missing header', () => {
-    expect(readImportFile('date,description,amount,type\n2026-12-01,A,1,spent', CATEGORIES, TODAY)).toEqual({
+    expect(readImportFile('date,description,amount,type,category\n2026-12-01,A,1,spent,Food', TODAY)).toEqual({
       ok: false,
       message: FILE_MESSAGES.header,
     });
-    expect(readImportFile('2026-12-01,A,1,spent,Food', CATEGORIES, TODAY)).toEqual({ ok: false, message: FILE_MESSAGES.header });
-    expect(readImportFile('date,amount,description,type,category\n', CATEGORIES, TODAY)).toEqual({
+    expect(readImportFile('2026-12-01,A,1,spent', TODAY)).toEqual({ ok: false, message: FILE_MESSAGES.header });
+    expect(readImportFile('date,amount,description,type\n', TODAY)).toEqual({
       ok: false,
       message: FILE_MESSAGES.header,
     });
   });
 
   it('refuses an empty file or a header with no rows', () => {
-    expect(readImportFile('', CATEGORIES, TODAY)).toEqual({ ok: false, message: FILE_MESSAGES.empty });
-    expect(readImportFile(`${HEADER}\n\n`, CATEGORIES, TODAY)).toEqual({ ok: false, message: FILE_MESSAGES.empty });
+    expect(readImportFile('', TODAY)).toEqual({ ok: false, message: FILE_MESSAGES.empty });
+    expect(readImportFile(`${HEADER}\n\n`, TODAY)).toEqual({ ok: false, message: FILE_MESSAGES.empty });
   });
 
   it(`refuses more than ${IMPORT_ROWS_MAX} rows, and takes exactly ${IMPORT_ROWS_MAX}`, () => {
-    const rows = Array.from({ length: IMPORT_ROWS_MAX }, (_, i) => `2026-12-01,Row ${i + 1},1,spent,`);
-    expect(readImportFile(file(...rows), CATEGORIES, TODAY).ok).toBe(true);
-    expect(readImportFile(file(...rows, '2026-12-01,One more,1,spent,'), CATEGORIES, TODAY)).toEqual({
+    const rows = Array.from({ length: IMPORT_ROWS_MAX }, (_, i) => `2026-12-01,Row ${i + 1},1,spent`);
+    expect(readImportFile(file(...rows), TODAY).ok).toBe(true);
+    expect(readImportFile(file(...rows, '2026-12-01,One more,1,spent'), TODAY)).toEqual({
       ok: false,
       message: FILE_MESSAGES.tooManyRows,
     });
@@ -179,19 +170,19 @@ describe('TC-11.7-2: refusing a whole file', () => {
   it('refuses a file over 100 KB, counted in UTF-8 bytes', () => {
     expect(utf8Bytes('aé€😀')).toBe(1 + 2 + 3 + 4);
     const big = `${HEADER}\n${'x'.repeat(IMPORT_BYTES_MAX)}`;
-    expect(readImportFile(big, CATEGORIES, TODAY)).toEqual({ ok: false, message: FILE_MESSAGES.tooBig });
+    expect(readImportFile(big, TODAY)).toEqual({ ok: false, message: FILE_MESSAGES.tooBig });
   });
 
   it('refuses a file that isn’t text', () => {
-    expect(readImportFile(`${HEADER}\n\u0000\u0001PK`, CATEGORIES, TODAY)).toEqual({ ok: false, message: FILE_MESSAGES.notText });
-    expect(readImportFile(`${HEADER}\n2026-12-01,�,1,spent,`, CATEGORIES, TODAY)).toEqual({
+    expect(readImportFile(`${HEADER}\n\u0000\u0001PK`, TODAY)).toEqual({ ok: false, message: FILE_MESSAGES.notText });
+    expect(readImportFile(`${HEADER}\n2026-12-01,�,1,spent`, TODAY)).toEqual({
       ok: false,
       message: FILE_MESSAGES.notText,
     });
   });
 
   it('refuses a quote that is never closed', () => {
-    expect(readImportFile(file('2026-12-01,"Open,1,spent,'), CATEGORIES, TODAY)).toEqual({ ok: false, message: FILE_MESSAGES.quotes });
+    expect(readImportFile(file('2026-12-01,"Open,1,spent'), TODAY)).toEqual({ ok: false, message: FILE_MESSAGES.quotes });
   });
 });
 
@@ -203,80 +194,78 @@ describe('TC-11.7-2: refusing a row, with its reason', () => {
     ['@SUM(A1)', 'description'],
     ['\tTab', 'description'],
     [' =HYPERLINK("x")', 'description'],
-    ['=Food', 'category'],
-  ])('refuses a formula %j in the %s', (value, column) => {
-    const row = column === 'description' ? `2026-12-01,"${value.replace(/"/g, '""')}",1,spent,` : `2026-12-01,Ok,1,spent,${value}`;
+  ])('refuses a formula %j in the %s', (value) => {
+    const row = `2026-12-01,"${value.replace(/"/g, '""')}",1,spent`;
     expect(reasonFor(row)).toBe(ROW_REASONS.formula);
   });
 
   it('refuses a formula in the date, amount or type too', () => {
-    expect(reasonFor('=TODAY(),A,1,spent,')).toBe(ROW_REASONS.formula);
-    expect(reasonFor('2026-12-01,A,-1,spent,')).toBe(ROW_REASONS.formula);
-    expect(reasonFor('2026-12-01,A,1,@spent,')).toBe(ROW_REASONS.formula);
-    expect(reasonFor('2026-12-01,"\rA",1,spent,')).toBe(ROW_REASONS.formula);
+    expect(reasonFor('=TODAY(),A,1,spent')).toBe(ROW_REASONS.formula);
+    expect(reasonFor('2026-12-01,A,-1,spent')).toBe(ROW_REASONS.formula);
+    expect(reasonFor('2026-12-01,A,1,@spent')).toBe(ROW_REASONS.formula);
+    expect(reasonFor('2026-12-01,"\rA",1,spent')).toBe(ROW_REASONS.formula);
   });
 
   it.each(['Card 4111111111111111', 'Account 1234 5678 9012', 'Ref 1234-5678', '12345678'])(
     'refuses 8 or more digits in the description: %j',
     (description) => {
-      expect(reasonFor(`2026-12-01,${description},1,spent,`)).toBe(ROW_REASONS.digits);
+      expect(reasonFor(`2026-12-01,${description},1,spent`)).toBe(ROW_REASONS.digits);
     },
   );
 
-  it('refuses 8 or more digits in the category, but not in the date', () => {
-    expect(reasonFor('2026-12-01,Ok,1,spent,Acct 12345678')).toBe(ROW_REASONS.digits);
-    expect(read(file('2026-12-01,Bus 1234567,1,spent,')).drafts).toHaveLength(1);
+  it('allows fewer than 8 digits in the description', () => {
+    expect(read(file('2026-12-01,Bus 1234567,1,spent')).drafts).toHaveLength(1);
   });
 
   it.each(['2026-13-01', '2026-02-30', '2025-02-29', '26-12-01', '2026/12/01', 'yesterday', ''])('refuses the date %j', (date) => {
-    expect(reasonFor(`${date},A,1,spent,`)).toBe(ROW_REASONS.date);
+    expect(reasonFor(`${date},A,1,spent`)).toBe(ROW_REASONS.date);
   });
 
   it('refuses a date after today', () => {
-    expect(reasonFor('2026-12-15,A,1,spent,')).toBe(ROW_REASONS.futureDate);
+    expect(reasonFor('2026-12-15,A,1,spent')).toBe(ROW_REASONS.futureDate);
   });
 
   it('refuses an empty or too long description', () => {
-    expect(reasonFor('2026-12-01,,1,spent,')).toBe(ROW_REASONS.description);
-    expect(reasonFor('2026-12-01,"   ",1,spent,')).toBe(ROW_REASONS.description);
-    expect(reasonFor(`2026-12-01,${'a'.repeat(201)},1,spent,`)).toBe(ROW_REASONS.description);
-    expect(read(file(`2026-12-01,${'a'.repeat(200)},1,spent,`)).drafts).toHaveLength(1);
+    expect(reasonFor('2026-12-01,,1,spent')).toBe(ROW_REASONS.description);
+    expect(reasonFor('2026-12-01,"   ",1,spent')).toBe(ROW_REASONS.description);
+    expect(reasonFor(`2026-12-01,${'a'.repeat(201)},1,spent`)).toBe(ROW_REASONS.description);
+    expect(read(file(`2026-12-01,${'a'.repeat(200)},1,spent`)).drafts).toHaveLength(1);
   });
 
   it.each(['1.234', '"1,234.00"', '$5', '5 CAD', '1e3', '.5', '5.', 'ten', '', '12,50'])('refuses the amount %j', (amount) => {
-    const result = read(file(`2026-12-01,A,${amount},spent,`));
+    const result = read(file(`2026-12-01,A,${amount},spent`));
     expect(result.drafts).toEqual([]);
     expect([ROW_REASONS.amount, ROW_REASONS.fieldCount]).toContain(result.refused[0]!.reason);
   });
 
   it('gives the amount reason for a comma-thousands amount in quotes', () => {
-    expect(reasonFor('2026-12-01,A,"1,234.00",spent,')).toBe(ROW_REASONS.amount);
+    expect(reasonFor('2026-12-01,A,"1,234.00",spent')).toBe(ROW_REASONS.amount);
   });
 
   it('refuses a zero or too large amount', () => {
-    expect(reasonFor('2026-12-01,A,0,spent,')).toBe(ROW_REASONS.amountRange);
-    expect(reasonFor('2026-12-01,A,0.00,spent,')).toBe(ROW_REASONS.amountRange);
-    expect(reasonFor('2026-12-01,A,1000000.01,spent,')).toBe(ROW_REASONS.amountRange);
+    expect(reasonFor('2026-12-01,A,0,spent')).toBe(ROW_REASONS.amountRange);
+    expect(reasonFor('2026-12-01,A,0.00,spent')).toBe(ROW_REASONS.amountRange);
+    expect(reasonFor('2026-12-01,A,1000000.01,spent')).toBe(ROW_REASONS.amountRange);
   });
 
   it.each(['expense', 'out', 'income', '', 'spend'])('refuses the type %j', (type) => {
-    expect(reasonFor(`2026-12-01,A,1,${type},`)).toBe(ROW_REASONS.type);
+    expect(reasonFor(`2026-12-01,A,1,${type}`)).toBe(ROW_REASONS.type);
   });
 
   it('refuses a wrong field count', () => {
-    expect(reasonFor('2026-12-01,A,1,spent')).toBe(ROW_REASONS.fieldCount);
-    expect(reasonFor('2026-12-01,A,1,spent,Food,extra')).toBe(ROW_REASONS.fieldCount);
-    expect(reasonFor('2026-12-01,Pizza, Friday,1,spent,')).toBe(ROW_REASONS.fieldCount);
+    expect(reasonFor('2026-12-01,A,1')).toBe(ROW_REASONS.fieldCount);
+    expect(reasonFor('2026-12-01,A,1,spent,Food')).toBe(ROW_REASONS.fieldCount);
+    expect(reasonFor('2026-12-01,Pizza, Friday,1,spent')).toBe(ROW_REASONS.fieldCount);
   });
 
   it('refuses a row whose quotes don’t match the template', () => {
-    expect(reasonFor('2026-12-01,"Pizza"Friday,1,spent,')).toBe(ROW_REASONS.quotes);
-    expect(reasonFor('2026-12-01,Pi"zza,1,spent,')).toBe(ROW_REASONS.quotes);
+    expect(reasonFor('2026-12-01,"Pizza"Friday,1,spent')).toBe(ROW_REASONS.quotes);
+    expect(reasonFor('2026-12-01,Pi"zza,1,spent')).toBe(ROW_REASONS.quotes);
   });
 
   it('keeps the good rows and numbers the refused ones by their line in the file', () => {
     const result = read(
-      file('2026-12-01,Groceries,54.20,spent,Food', '2026-12-02,=1+1,1,spent,', '2026-12-03,Card 4111111111111111,1,spent,', '2026-12-04,Bus,3,spent,'),
+      file('2026-12-01,Groceries,54.20,spent', '2026-12-02,=1+1,1,spent', '2026-12-03,Card 4111111111111111,1,spent', '2026-12-04,Bus,3,spent'),
     );
     expect(result.drafts.map((d) => d.line)).toEqual([2, 5]);
     expect(result.refused).toEqual([
@@ -286,35 +275,19 @@ describe('TC-11.7-2: refusing a row, with its reason', () => {
   });
 
   it('counts lines inside a quoted field when numbering rows', () => {
-    const result = read(file('2026-12-01,"Two\nlines",1,spent,', '2026-12-02,=bad,1,spent,'));
+    const result = read(file('2026-12-01,"Two\nlines",1,spent', '2026-12-02,=bad,1,spent'));
     expect(result.drafts[0]!).toMatchObject({ line: 2, description: 'Two\nlines' });
     expect(result.refused).toEqual([{ line: 4, reason: ROW_REASONS.formula }]);
   });
 
   it('never works out a formula: the text is only read', () => {
-    const evil = '2026-12-01,"=cmd|\' /C calc\'!A0",1,spent,';
+    const evil = '2026-12-01,"=cmd|\' /C calc\'!A0",1,spent';
     expect(reasonFor(evil)).toBe(ROW_REASONS.formula);
   });
 });
 
-describe('B-4: an unknown category', () => {
-  it('keeps the row with no category and says why', () => {
-    const result = read(file('2026-12-05,"Pizza, Friday",18.50,spent,Dining'));
-    expect(result.refused).toEqual([]);
-    expect(result.drafts[0]!).toMatchObject({ categoryId: null, unknownCategory: 'Dining' });
-    expect(draftCategoryLabel(result.drafts[0]!, CATEGORIES)).toBe('No category (Dining isn’t a category)');
-    expect(toImportRows(ACCOUNT, result.drafts)[0]!.category_id).toBeNull();
-  });
-
-  it('labels a known or empty category', () => {
-    const result = read(file('2026-12-01,A,1,spent,food', '2026-12-01,B,1,spent,'));
-    expect(draftCategoryLabel(result.drafts[0]!, CATEGORIES)).toBe('Food');
-    expect(draftCategoryLabel(result.drafts[1]!, CATEGORIES)).toBe('No category');
-  });
-});
-
 describe('TC-11.7-3: Cancel, leaving and a refusal save nothing', () => {
-  const drafts: ImportDraft[] = read(file('2026-12-01,A,1,spent,')).drafts;
+  const drafts: ImportDraft[] = read(file('2026-12-01,A,1,spent')).drafts;
 
   it('makes no insert call when there is nothing to add', async () => {
     const insert = vi.fn();
@@ -325,7 +298,7 @@ describe('TC-11.7-3: Cancel, leaving and a refusal save nothing', () => {
 
   it('reading a file makes no call at all', () => {
     // readImportFile takes no client: reading, previewing and cancelling can't save anything.
-    expect(readImportFile.length).toBe(3);
+    expect(readImportFile.length).toBe(2);
   });
 
   it('says so when the database refuses, and asks for a reload for a gone category', async () => {
@@ -341,6 +314,10 @@ describe('TC-11.7-3: Cancel, leaving and a refusal save nothing', () => {
       message: ENTRY_MESSAGES.gone,
       reload: true,
     });
+    await expect(importEntries(refuse({ code: '23514', message: 'import_list_full' }), ACCOUNT, drafts)).resolves.toEqual({
+      ok: false,
+      message: LIST_FULL,
+    });
   });
 
   it('says so when the call fails', async () => {
@@ -354,12 +331,12 @@ describe('the preview’s words', () => {
     expect(countLine({ drafts: Array(12), refused: Array(2) })).toBe('12 rows to add, 2 refused');
     expect(countLine({ drafts: Array(1), refused: [] })).toBe('1 row to add');
     expect(countLine({ drafts: [], refused: Array(3) })).toBe('0 rows to add, 3 refused');
-    expect(addLabel(12)).toBe('Add 12 entries');
-    expect(addLabel(1)).toBe('Add 1 entry');
+    expect(addLabel(12)).toBe('Add 12 rows to the review list');
+    expect(addLabel(1)).toBe('Add 1 row to the review list');
   });
 
   it('shows amounts with their sign and refused rows with their line', () => {
-    const [spent, got] = read(file('2026-12-01,A,54.20,spent,', '2026-12-01,B,20,in,')).drafts;
+    const [spent, got] = read(file('2026-12-01,A,54.20,spent', '2026-12-01,B,20,in')).drafts;
     expect(draftAmountLabel(spent!, 'CAD')).toBe(`−${formatMoney(54.2, 'CAD')}`);
     expect(draftAmountLabel(got!, 'CAD')).toBe(`+${formatMoney(20, 'CAD')}`);
     expect(refusedLabel({ line: 5, reason: ROW_REASONS.type })).toBe(`Row 5: ${ROW_REASONS.type}`);
@@ -403,7 +380,7 @@ describe('Pick a file (B-1 (a))', () => {
     const files = {
       pick: vi.fn<ImportFiles['pick']>().mockResolvedValue(PICKED),
       size: vi.fn<ImportFiles['size']>().mockReturnValue(null),
-      text: vi.fn<ImportFiles['text']>().mockResolvedValue(`${HEADER}\n2026-12-10,Bread,4.50,spent,Food`),
+      text: vi.fn<ImportFiles['text']>().mockResolvedValue(`${HEADER}\n2026-12-10,Bread,4.50,spent`),
       remove: vi.fn<ImportFiles['remove']>(),
       ...over,
     };
@@ -413,7 +390,7 @@ describe('Pick a file (B-1 (a))', () => {
   it('reads the picked file and then removes the app’s copy', async () => {
     const files = fakeFiles();
     const result = await pickImportFile(files);
-    expect(result).toEqual({ status: 'read', name: 'test-import.csv', text: `${HEADER}\n2026-12-10,Bread,4.50,spent,Food` });
+    expect(result).toEqual({ status: 'read', name: 'test-import.csv', text: `${HEADER}\n2026-12-10,Bread,4.50,spent` });
     expect(files.text).toHaveBeenCalledWith(PICKED.uri);
     expect(files.remove).toHaveBeenCalledWith(PICKED.uri);
   });
@@ -446,7 +423,7 @@ describe('Pick a file (B-1 (a))', () => {
     const files = fakeFiles({ pick: vi.fn<ImportFiles['pick']>().mockResolvedValue({ ...PICKED, size: null }) });
     const result = await pickImportFile(files);
     expect(result.status).toBe('read');
-    expect(readImportFile('x'.repeat(IMPORT_BYTES_MAX + 1), CATEGORIES, TODAY)).toEqual({ ok: false, message: FILE_MESSAGES.tooBig });
+    expect(readImportFile('x'.repeat(IMPORT_BYTES_MAX + 1), TODAY)).toEqual({ ok: false, message: FILE_MESSAGES.tooBig });
   });
 
   it('says so when the picker can’t open', async () => {

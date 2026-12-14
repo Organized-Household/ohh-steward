@@ -205,6 +205,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"category_memory": {
+                  Row: {
+                    "category_id": string,"direction": Database["public"]['Enums']["transaction_direction"],"household_id": string,"match_key": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "category_id": string,"direction": Database["public"]['Enums']["transaction_direction"],"household_id": string,"match_key": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "category_id"?: string,"direction"?: Database["public"]['Enums']["transaction_direction"],"household_id"?: string,"match_key"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "category_memory_category_in_household"
+      columns: ["household_id","category_id"]
+isOneToOne: false
+      referencedRelation: "categories"
+      referencedColumns: ["household_id","id"]
+    },{
+      foreignKeyName: "category_memory_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"currency": {
                   Row: {
                     "code": string,"minor_units": number,"name": string
@@ -256,6 +282,82 @@ isOneToOne: false
       columns: ["id","owner_person_id"]
 isOneToOne: false
       referencedRelation: "people"
+      referencedColumns: ["household_id","id"]
+    }
+                  ]
+                },"import_rows": {
+                  Row: {
+                    "amount": number,"balance_record_id": string,"budget_id": string,"category_id": string | null,"created_at": string,"created_by": string | null,"description": string,"direction": Database["public"]['Enums']["transaction_direction"],"household_id": string,"id": string,"occurred_on": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"balance_record_id": string,"budget_id": string,"category_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description": string,"direction"?: Database["public"]['Enums']["transaction_direction"],"household_id": string,"id"?: string,"occurred_on": string
+                  }
+                  Update: {
+                    "amount"?: number,"balance_record_id"?: string,"budget_id"?: string,"category_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"direction"?: Database["public"]['Enums']["transaction_direction"],"household_id"?: string,"id"?: string,"occurred_on"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "import_rows_budget"
+      columns: ["household_id","budget_id"]
+isOneToOne: false
+      referencedRelation: "budgets"
+      referencedColumns: ["household_id","id"]
+    },{
+      foreignKeyName: "import_rows_category_in_household"
+      columns: ["household_id","category_id"]
+isOneToOne: false
+      referencedRelation: "categories"
+      referencedColumns: ["household_id","id"]
+    },{
+      foreignKeyName: "import_rows_created_by"
+      columns: ["household_id","created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["household_id","id"]
+    },{
+      foreignKeyName: "import_rows_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "import_rows_record_in_budget"
+      columns: ["budget_id","balance_record_id"]
+isOneToOne: false
+      referencedRelation: "balance_record_totals"
+      referencedColumns: ["budget_id","balance_record_id"]
+    },{
+      foreignKeyName: "import_rows_record_in_budget"
+      columns: ["budget_id","balance_record_id"]
+isOneToOne: false
+      referencedRelation: "balance_records"
+      referencedColumns: ["budget_id","id"]
+    }
+                  ]
+                },"leftover_moves": {
+                  Row: {
+                    "amount": number,"budget_id": string,"created_at": string,"household_id": string,"id": string,"moved_by": string | null,"period_id": string,"transfer_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"budget_id": string,"created_at"?: string,"household_id": string,"id"?: string,"moved_by"?: string | null,"period_id": string,"transfer_id": string
+                  }
+                  Update: {
+                    "amount"?: number,"budget_id"?: string,"created_at"?: string,"household_id"?: string,"id"?: string,"moved_by"?: string | null,"period_id"?: string,"transfer_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "leftover_moves_budget"
+      columns: ["household_id","budget_id"]
+isOneToOne: false
+      referencedRelation: "budgets"
+      referencedColumns: ["household_id","id"]
+    },{
+      foreignKeyName: "leftover_moves_period"
+      columns: ["household_id","period_id"]
+isOneToOne: false
+      referencedRelation: "periods"
       referencedColumns: ["household_id","id"]
     }
                   ]
@@ -474,6 +576,50 @@ isOneToOne: false
       referencedColumns: ["household_id","id"]
     }
                   ]
+                },"import_review": {
+                  Row: {
+                    "amount": number,"balance_record_id": string,"budget_id": string,"category_id": string | null,"created_at": string,"description": string,"direction": Database["public"]['Enums']["transaction_direction"],"household_id": string,"id": string,"looks_like_copy": boolean | null,"occurred_on": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "amount"?: number | null,"balance_record_id"?: string | null,"budget_id"?: string | null,"category_id"?: string | null,"created_at"?: string | null,"description"?: string | null,"direction"?: Database["public"]['Enums']["transaction_direction"] | null,"household_id"?: string | null,"id"?: string | null,"looks_like_copy"?: never,"occurred_on"?: string | null
+                         }
+                        Update: {
+                           "amount"?: number | null,"balance_record_id"?: string | null,"budget_id"?: string | null,"category_id"?: string | null,"created_at"?: string | null,"description"?: string | null,"direction"?: Database["public"]['Enums']["transaction_direction"] | null,"household_id"?: string | null,"id"?: string | null,"looks_like_copy"?: never,"occurred_on"?: string | null
+                         }
+                        Relationships: [
+                    {
+      foreignKeyName: "import_rows_budget"
+      columns: ["household_id","budget_id"]
+isOneToOne: false
+      referencedRelation: "budgets"
+      referencedColumns: ["household_id","id"]
+    },{
+      foreignKeyName: "import_rows_category_in_household"
+      columns: ["household_id","category_id"]
+isOneToOne: false
+      referencedRelation: "categories"
+      referencedColumns: ["household_id","id"]
+    },{
+      foreignKeyName: "import_rows_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "import_rows_record_in_budget"
+      columns: ["budget_id","balance_record_id"]
+isOneToOne: false
+      referencedRelation: "balance_record_totals"
+      referencedColumns: ["budget_id","balance_record_id"]
+    },{
+      foreignKeyName: "import_rows_record_in_budget"
+      columns: ["budget_id","balance_record_id"]
+isOneToOne: false
+      referencedRelation: "balance_records"
+      referencedColumns: ["budget_id","id"]
+    }
+                  ]
                 },"period_received": {
                   Row: {
                     "budget_id": string,"category_id": string | null,"period_id": string,"received": number | null
@@ -495,6 +641,9 @@ isOneToOne: false
           Functions: {
             "accept_invite":
 { Args: { "p_auth_user_id": string,"p_token_hash": string }; Returns: string
+                           },
+"approve_import_rows":
+{ Args: { "p_row_ids": (string)[] }; Returns: number
                            },
 "approve_purchase_request":
 { Args: { "p_balance_record_id": string,"p_category_id": string,"p_request_id": string }; Returns: Json
@@ -579,6 +728,9 @@ isOneToOne: false
                            },
 "move_goal_money":
 { Args: { "p_account_id": string,"p_amount": number,"p_direction": string,"p_goal_id": string }; Returns: string
+                           },
+"move_leftover":
+{ Args: { "p_amount": number,"p_period_id": string,"p_to_id": string }; Returns: string
                            },
 "my_budgets":
 { Args: Record<PropertyKey, never>; Returns: {
