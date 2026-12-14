@@ -15,7 +15,7 @@ import { loadIdleMinutes } from './idle-settings';
 import { clearOnSignOut } from './local-notifications';
 import { phoneNotifier } from './notifier';
 import { faceStorage, holdTokenRefresh, idleStorage, supabaseFor } from './supabase';
-import { sessionNeedsCode } from './two-step';
+import { answerStillCurrent, resolveSessionKind } from './two-step';
 
 // DIP-S3.6 D-3: 'needs-code' is a sign-in whose person has two-step on and hasn't entered the code
 // yet. The database already refuses it everything; the app shows only the code screen.
@@ -26,9 +26,14 @@ export type SessionState =
   | { status: 'needs-code'; session: Session }
   | { status: 'signed-in'; session: Session };
 
-/** The state for a session that passed the idle check: signed in, or still owing its code. */
-export function stateFor(session: Session): SessionState {
-  return sessionNeedsCode(session) ? { status: 'needs-code', session } : { status: 'signed-in', session };
+/**
+ * The state for a session that passed the idle check: signed in, or still owing its code.
+ * DIP-S3.6-F1 D-1: the database answers when the session's own copy of the account can't.
+ */
+export async function stateFor(client: SupabaseClient | null, session: Session): Promise<SessionState> {
+  return (await resolveSessionKind(client, session)) === 'needs-code'
+    ? { status: 'needs-code', session }
+    : { status: 'signed-in', session };
 }
 
 interface AuthContextValue {
@@ -137,15 +142,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (result === 'active') {
+        const next = await stateFor(client, latest);
+        // DIP-S3.6-F1 D-3: drop the answer if someone else signed in meanwhile.
+        if (sessionRef.current?.user.id !== latest.user.id) return;
         verified.current = latest.user.id;
         holdTokenRefresh(false);
-        setState(stateFor(latest));
+        setState(next);
         schedule();
         const face = await readFace(faceStorage(), latest.user.id);
         setFaceOn(face !== null);
       }
     },
-    [idle, schedule, enterLock, setState, setFaceOn],
+    [client, idle, schedule, enterLock, setState, setFaceOn],
   );
 
   useEffect(() => {
@@ -175,7 +183,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (before.status === 'locked' && before.userId === session.user.id && event !== 'INITIAL_SESSION') return;
       // A refreshed token, or the code just passed (MFA_CHALLENGE_VERIFIED), for the same person.
       if (verified.current === session.user.id && event !== 'INITIAL_SESSION') {
-        setState(stateFor(session));
+        // DIP-S3.6-F1 D-1, D-3: asked after this callback returns; a stale answer is dropped.
+        setTimeout(() => {
+          void stateFor(client, session).then((next) => {
+            // sessionRef.current was set to this session at the top of this callback.
+            if (!answerStillCurrent(session, sessionRef.current, verified.current, stateRef.current.status)) return;
+            setState(next);
+          });
+        }, 0);
         return;
       }
       setState({ status: 'loading' });
@@ -247,10 +262,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     sessionRef.current = session;
     await idle.unlocked();
+    const next = await stateFor(client, session);
+    // DIP-S3.6-F1 D-3: a sign-out or another sign-in during the question wins.
+    if (sessionRef.current !== session || stateRef.current.status !== 'locked') return 'sign-out';
     verified.current = session.user.id;
     holdTokenRefresh(false);
     setGeneration((g) => g + 1);
-    setState(stateFor(session));
+    setState(next);
     setFaceOn(true);
     schedule();
     return 'unlocked';
