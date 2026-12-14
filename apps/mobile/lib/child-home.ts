@@ -38,6 +38,11 @@ export const CHILD_HOME_TEXT = {
   noEntries: 'Nothing yet. Tap I spent money when you buy something.',
   today: 'Today',
   addedBy: (name: string) => `added by ${name}`,
+  approvedBy: (name: string) => `approved by ${name}`,
+  answers: 'Answers',
+  saidYes: (who: string, item: string, amount: string) => `${who} said yes to ${item}, ${amount}.`,
+  saidNo: (who: string, item: string, amount: string) => `${who} said no to ${item}, ${amount}.`,
+  aParent: 'A parent',
   someoneWhoLeft: 'someone who left',
   partFailed: "Couldn't load this. Check your connection and try again.",
   loadFailed: "Couldn't load your home. Check your connection and try again.",
@@ -239,12 +244,51 @@ export function latelyRows(
     .slice(0, LATELY_LIMIT)
     .map((e) => {
       const day = e.occurredOn === today ? CHILD_HOME_TEXT.today : shortDate(e.occurredOn, locale);
+      const name = e.createdBy !== null ? (people.get(e.createdBy) ?? CHILD_HOME_TEXT.someoneWhoLeft) : '';
+      // A request expense says which parent approved it (DIP-S7.5 B-2).
       const by =
         e.createdBy !== null && e.createdBy !== myId
-          ? ` · ${CHILD_HOME_TEXT.addedBy(people.get(e.createdBy) ?? CHILD_HOME_TEXT.someoneWhoLeft)}`
+          ? ` · ${e.fromRequest ? CHILD_HOME_TEXT.approvedBy(name) : CHILD_HOME_TEXT.addedBy(name)}`
           : '';
       return { id: e.id, what: e.description, when: `${day}${by}`, amount: e.amount, moneyIn: e.direction === 'income' };
     });
+}
+
+/** How many answers, and for how long, Child home's "Answers" card shows (DIP-S7.5 B-1). */
+export const ANSWERS_LIMIT = 3;
+export const ANSWERS_DAYS = 7;
+
+export interface AnswerRow {
+  id: string;
+  text: string;
+  yes: boolean;
+}
+
+export interface AnsweredRequest {
+  id: string;
+  description: string;
+  amount: number;
+  approved: boolean;
+  decidedBy: string | null;
+}
+
+/** "Mom said yes to Comic book, $6.50." / "A parent said no to …" (DIP-S7.5 B-1). */
+export function answerRows(
+  answers: readonly AnsweredRequest[],
+  people: ReadonlyMap<string, string>,
+  currency: string,
+  locale?: string,
+): AnswerRow[] {
+  return answers.slice(0, ANSWERS_LIMIT).map((a) => {
+    const name = a.decidedBy !== null ? people.get(a.decidedBy)?.trim() : undefined;
+    const who = name ? name : CHILD_HOME_TEXT.aParent;
+    const amount = formatMoney(a.amount, currency, locale);
+    return {
+      id: a.id,
+      text: a.approved ? CHILD_HOME_TEXT.saidYes(who, a.description, amount) : CHILD_HOME_TEXT.saidNo(who, a.description, amount),
+      yes: a.approved,
+    };
+  });
 }
 
 /** "$3.00" in the budget's currency. */
@@ -299,6 +343,7 @@ export type ChildHomeState =
       allowance: Part<AllowanceRow[]>;
       goal: Part<GoalView | null>;
       lately: Part<LatelyRow[]>;
+      answers: Part<AnswerRow[]>;
     };
 
 const str = (v: unknown): v is string => typeof v === 'string' && v !== '';
@@ -308,7 +353,7 @@ const ok = <T>(value: T): Part<T> => ({ ok: true, value });
 
 const RECORD_COLUMNS = 'id, kind, name, currency, opening_balance, target_amount, is_main_spending, archived_at';
 const ENTRY_COLUMNS =
-  'id, budget_id, balance_record_id, category_id, direction, amount, description, occurred_on, created_at, created_by, updated_by, deleted_at, approval_status, transfer_id';
+  'id, budget_id, balance_record_id, category_id, direction, amount, description, occurred_on, created_at, created_by, updated_by, deleted_at, approval_status, transfer_id, source';
 
 function toRecord(value: unknown, totals: ReadonlyMap<string, number>): MoneyRecord | null {
   if (typeof value !== 'object' || value === null) return null;
@@ -391,6 +436,15 @@ function toMe(answer: Result): Me | null {
   return { personId: r.person_id, isMinor: r.is_minor };
 }
 
+function toAnswered(value: unknown): AnsweredRequest | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const r = value as Record<string, unknown>;
+  const amount = toAmount(r.amount);
+  if (!str(r.id) || typeof r.description !== 'string' || amount === null || !strOrNull(r.decided_by)) return null;
+  if (r.status !== 'approved' && r.status !== 'declined') return null;
+  return { id: r.id, description: r.description, amount, approved: r.status === 'approved', decidedBy: r.decided_by === '' ? null : r.decided_by };
+}
+
 function toSchedule(value: unknown): Schedule | null {
   if (typeof value !== 'object' || value === null) return null;
   const r = value as Record<string, unknown>;
@@ -422,7 +476,8 @@ export async function loadChildHome(client: ChildHomeClient, now: Date = new Dat
     if (!budget) return { status: 'no-budget' };
     const today = todayIn(timeZone, now);
 
-    const [records, peopleRows, meAnswer, recent, todays, schedules, entries] = await Promise.all([
+    const answeredSince = new Date(now.getTime() - ANSWERS_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    const [records, peopleRows, meAnswer, recent, todays, schedules, entries, answered] = await Promise.all([
       loadRecords(client, budget.id).catch(() => null),
       client.from('people').select('id, display_name'),
       Promise.resolve(client.rpc('my_person')).catch((): Result => ({ data: null, error: { message: 'offline' } })),
@@ -453,6 +508,15 @@ export async function loadChildHome(client: ChildHomeClient, now: Date = new Dat
         .lte('due_date', today)
         .order('due_date', { ascending: false })
         .limit(200),
+      // Answers from the last 7 days (DIP-S7.5 B-1): only the child's own requests are in their budget.
+      client
+        .from('purchase_requests')
+        .select('id, description, amount, status, decided_by')
+        .eq('budget_id', budget.id)
+        .in('status', ['approved', 'declined'])
+        .gte('decided_at', answeredSince)
+        .order('decided_at', { ascending: false })
+        .limit(ANSWERS_LIMIT),
     ]);
 
     const people = readRows(peopleRows, toPerson);
@@ -473,6 +537,7 @@ export async function loadChildHome(client: ChildHomeClient, now: Date = new Dat
     const scheduleList = readRows(schedules, toSchedule);
     const entryList = readRows(entries, toAllowanceEntry);
     const recentList = readRows(recent, toListEntry);
+    const answeredList = answered ? readRows(answered, toAnswered) : null;
 
     return {
       status: 'ok',
@@ -483,6 +548,7 @@ export async function loadChildHome(client: ChildHomeClient, now: Date = new Dat
       allowance: scheduleList && entryList ? ok(allowanceRows(scheduleList, entryList, today)) : failed,
       goal: records ? ok(pickGoal(records)) : failed,
       lately: recentList && people && me ? ok(latelyRows(recentList, names, me.personId, today)) : failed,
+      answers: answeredList && people ? ok(answerRows(answeredList, names, budget.currency)) : failed,
     };
   } catch {
     return { status: 'error' };

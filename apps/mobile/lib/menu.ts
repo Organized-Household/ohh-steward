@@ -5,6 +5,7 @@
 // When that story lands it gives its row an href here.
 import { ACCOUNTS_PATH } from './accounts';
 import { ADD_SPENDING_PATH } from './add-spending';
+import { APPROVALS_PATH } from './approvals';
 import { ASK_TO_BUY_PATH } from './ask-to-buy';
 import { TRANSACTIONS_PATH } from './entries';
 import { GOALS_PATH } from './goals';
@@ -34,7 +35,7 @@ export const MENU_GROUPS: readonly MenuGroupDef[] = [
       { label: 'My budget', href: '/home', roles: EVERYONE }, // S6.2, S7.1
       { label: 'Accounts', href: ACCOUNTS_PATH, roles: EVERYONE }, // S6.7 (DIP-S6.7 B-1)
       { label: 'Household totals', href: HOUSEHOLD_PATH, roles: PARENTS }, // S6.6 (DIP-S6.6 D-3)
-      { label: 'Requests to approve', href: null, roles: PARENTS }, // S7.5
+      { label: 'Requests to approve', href: APPROVALS_PATH, roles: PARENTS }, // S7.5 (DIP-S7.5 D-4)
       { label: 'Add spending', href: ADD_SPENDING_PATH, roles: EVERYONE }, // S6.3
       { label: 'Transactions', href: TRANSACTIONS_PATH, roles: EVERYONE }, // S6.4 (DIP-S6.4 D-5)
       { label: 'Ask to buy', href: ASK_TO_BUY_PATH, roles: CHILDREN }, // S7.4 (DIP-S7.4 D-3)

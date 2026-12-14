@@ -32,6 +32,7 @@ export const LIST_TEXT = {
   notApproved: 'Not approved',
   move: 'Savings goal move',
   addedBy: (name: string) => `Added by ${name}`,
+  approvedBy: (name: string) => `Approved by ${name}`,
   changedBy: (name: string) => `Changed by ${name}`,
   deletedBy: (name: string) => `Deleted by ${name}`,
   someoneWhoLeft: 'someone who left',
@@ -55,6 +56,8 @@ export interface ListEntry {
   updatedBy: string | null;
   deletedAt: string | null;
   notApproved: boolean;
+  /** An expense a parent made by approving a child's request (S7.5): its creator is that parent. */
+  fromRequest: boolean;
   /** One half of money moved between an account and a savings goal (S6.8): shown, never opened. */
   isMove: boolean;
 }
@@ -184,10 +187,14 @@ export function nameOf(people: People, id: string | null): string {
   return (id ? people.get(id) : undefined) ?? LIST_TEXT.someoneWhoLeft;
 }
 
-/** The tags under an entry (D-2): who added it, who changed it if someone else, or who deleted it. */
+/**
+ * The tags under an entry (D-2): who added it, who changed it if someone else, or who deleted it.
+ * A request expense says who approved it instead of who added it (DIP-S7.5 B-2).
+ */
 export function tagsFor(entry: ListEntry, people: People): string[] {
   if (entry.deletedAt !== null) return [LIST_TEXT.deletedBy(nameOf(people, entry.updatedBy))];
-  const tags = [LIST_TEXT.addedBy(nameOf(people, entry.createdBy))];
+  const who = nameOf(people, entry.createdBy);
+  const tags = [entry.fromRequest ? LIST_TEXT.approvedBy(who) : LIST_TEXT.addedBy(who)];
   if (entry.updatedBy !== null && entry.updatedBy !== entry.createdBy) {
     tags.push(LIST_TEXT.changedBy(nameOf(people, entry.updatedBy)));
   }
@@ -252,6 +259,7 @@ export function toListEntry(value: unknown): ListEntry | null {
     updatedBy: r.updated_by === '' ? null : r.updated_by,
     deletedAt: r.deleted_at === '' ? null : r.deleted_at,
     notApproved: r.approval_status === 'not_approved',
+    fromRequest: r.source === 'request',
     isMove: str(r.transfer_id),
   };
 }
@@ -306,7 +314,7 @@ export type ListState =
     };
 
 const ENTRY_COLUMNS =
-  'id, budget_id, balance_record_id, category_id, direction, amount, description, occurred_on, created_at, created_by, updated_by, deleted_at, approval_status, transfer_id';
+  'id, budget_id, balance_record_id, category_id, direction, amount, description, occurred_on, created_at, created_by, updated_by, deleted_at, approval_status, transfer_id, source';
 const ACCOUNT_COLUMNS = 'id, kind, name, is_main_spending, archived_at, deleted_at';
 
 /**

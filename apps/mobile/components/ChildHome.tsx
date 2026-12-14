@@ -3,7 +3,8 @@
 // KidHome mockup with the theme's tokens: the dark card with spending money and today's limit, the
 // allowance rows, one goal, the two buttons and "Lately". The one write is the allowance row's
 // "I got it" (S7.2 D-4), which marks the oldest expected entry received. Ask to buy opens the
-// Ask to buy page (S7.4 D-3).
+// Ask to buy page (S7.4 D-3). Above "Lately", "Answers" lists the child's requests a parent answered
+// in the last 7 days (DIP-S7.5 B-1); Lately says which parent approved a request expense (B-2).
 import { Banner, Button, Card, HeaderBlock, Text, useThemeColors } from '@ohh/shared/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -194,6 +195,27 @@ export function ChildHome({
           <Button label={CHILD_HOME_TEXT.askToBuy} variant="secondary" onPress={() => router.push(ASK_TO_BUY_PATH)} />
         </View>
       </View>
+
+      {!state.answers.ok || state.answers.value.length > 0 ? (
+        <View style={{ gap: 8 }}>
+          <Text variant="section" level={2}>
+            {CHILD_HOME_TEXT.answers}
+          </Text>
+          <PartOr part={state.answers} onRetry={retry}>
+            {(rows) => (
+              <Card>
+                <View style={{ gap: 8 }}>
+                  {rows.map((row) => (
+                    <Text key={row.id} tone={row.yes ? 'ink' : 'mid'}>
+                      {row.text}
+                    </Text>
+                  ))}
+                </View>
+              </Card>
+            )}
+          </PartOr>
+        </View>
+      ) : null}
 
       <Text variant="section" level={2}>
         {CHILD_HOME_TEXT.lately}

@@ -462,6 +462,9 @@ isOneToOne: false
             "accept_invite":
 { Args: { "p_auth_user_id": string,"p_token_hash": string }; Returns: string
                            },
+"approve_purchase_request":
+{ Args: { "p_balance_record_id": string,"p_category_id": string,"p_request_id": string }; Returns: Json
+                           },
 "cancel_invite":
 { Args: { "p_invite_id": string }; Returns: undefined
                            },
@@ -475,6 +478,9 @@ isOneToOne: false
 { Args: { "p_birth_date": string,"p_display_name": string,"p_email": string,"p_role": Database["public"]['Enums']["person_role"] }; Returns: {
               "expires_at": string,"invite_id": string,"token": string
             }[]
+                           },
+"decline_purchase_request":
+{ Args: { "p_request_id": string }; Returns: Json
                            },
 "delete_my_account":
 { Args: { "p_hand_off_to"?: string }; Returns: string

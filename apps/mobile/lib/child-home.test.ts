@@ -9,6 +9,8 @@ import {
   homeKindFor,
   LATELY_LIMIT,
   latelyRows,
+  answerRows,
+  ANSWERS_LIMIT,
   limitView,
   loadChildHome,
   markReceived,
@@ -20,6 +22,7 @@ import {
 } from './child-home';
 import type { ListEntry } from './entries';
 import type { Me } from './me';
+import { formatMoney } from './money';
 
 // DIP-S7.1. The database is the real gate (pgTAP s7_1_child_home, AC3); these cover every decision
 // the phone makes, and which Home each role lands on (reviewer note 3).
@@ -225,6 +228,7 @@ const entry = (over: Partial<ListEntry>): ListEntry => ({
   updatedBy: null,
   deletedAt: null,
   notApproved: false,
+  fromRequest: false,
   isMove: false,
   ...over,
 });
@@ -265,10 +269,39 @@ describe('"Lately" (D-8)', () => {
     expect(rows.map((r) => r.id)).toEqual(['e7', 'e6', 'e5', 'e4', 'e3']);
   });
 
+  it('says which parent approved a request expense (DIP-S7.5 B-2)', () => {
+    expect(latelyRows([entry({ createdBy: 'p-dad', fromRequest: true })], people, 'p-me', '2026-12-14')[0]?.when).toBe('Today · approved by Dad');
+  });
+
   it('names someone who left', () => {
     expect(latelyRows([entry({ createdBy: 'p-gone' })], people, 'p-me', '2026-12-14')[0]?.when).toBe(
       'Today · added by someone who left',
     );
+  });
+});
+
+describe('"Answers" (DIP-S7.5 B-1)', () => {
+  const people = new Map([['p-mom', 'Mom']]);
+  const cad = (n: number) => formatMoney(n, 'CAD');
+  it('says which parent said yes or no, and falls back to "A parent"', () => {
+    const rows = answerRows(
+      [
+        { id: 'r1', description: 'Comic book', amount: 6.5, approved: true, decidedBy: 'p-mom' },
+        { id: 'r2', description: 'Game coins', amount: 9, approved: false, decidedBy: 'p-gone' },
+        { id: 'r3', description: 'Stickers', amount: 3, approved: false, decidedBy: null },
+      ],
+      people,
+      'CAD',
+    );
+    expect(rows).toEqual([
+      { id: 'r1', text: `Mom said yes to Comic book, ${cad(6.5)}.`, yes: true },
+      { id: 'r2', text: `A parent said no to Game coins, ${cad(9)}.`, yes: false },
+      { id: 'r3', text: `A parent said no to Stickers, ${cad(3)}.`, yes: false },
+    ]);
+  });
+  it(`shows at most ${ANSWERS_LIMIT}`, () => {
+    const many = Array.from({ length: 5 }, (_, i) => ({ id: `r${i}`, description: 'x', amount: 1, approved: true, decidedBy: 'p-mom' }));
+    expect(answerRows(many, people, 'CAD')).toHaveLength(ANSWERS_LIMIT);
   });
 });
 
@@ -359,7 +392,12 @@ describe('loading Child home (D-2, D-9)', () => {
       allowance: { ok: true, value: [{ id: 's1', amount: 10, status: { kind: 'expected', date: '2026-12-14' }, entryId: 'e1' }] },
       goal: { ok: true, value: { id: 'g', percent: 57 } },
       lately: { ok: true, value: [] },
+      answers: { ok: true, value: [] },
     });
+    // Answers: approved or declined in the last 7 days, newest first, at most 3 (DIP-S7.5 B-1).
+    expect(calls).toContainEqual({ table: 'purchase_requests', op: 'in', args: ['status', ['approved', 'declined']] });
+    expect(calls).toContainEqual({ table: 'purchase_requests', op: 'gte', args: ['decided_at', '2026-12-07T17:00:00.000Z'] });
+    expect(calls).toContainEqual({ table: 'purchase_requests', op: 'limit', args: [3] });
     const budgetFilters = calls.filter((c) => c.op === 'eq' && c.args[0] === 'budget_id');
     expect(budgetFilters.length).toBeGreaterThanOrEqual(5);
     expect(budgetFilters.every((c) => c.args[1] === 'b-me')).toBe(true);
@@ -456,5 +494,25 @@ describe('"I got it" (S7.2 D-4)', () => {
     expect(await markReceived(client({ data: null, error: { message: 'not_due' } }).db, 'e1')).toBe(false);
     expect(await markReceived(client('throw').db, 'e1')).toBe(false);
     expect(await markReceived(client({ data: { status: 'odd' }, error: null }).db, 'e1')).toBe(false);
+  });
+});
+
+describe('loading Answers (DIP-S7.5 B-1)', () => {
+  it('reads the answers with the parent names', async () => {
+    const { db } = fakeDb({
+      ...full,
+      purchase_requests: {
+        data: [{ id: 'r1', description: 'Comic book', amount: '6.50', status: 'approved', decided_by: 'p-dad' }],
+        error: null,
+      },
+    });
+    const state = await loadChildHome(db, NOW);
+    expect(state).toMatchObject({ status: 'ok', answers: { ok: true, value: [{ id: 'r1', yes: true }] } });
+    if (state.status === 'ok' && state.answers.ok) expect(state.answers.value[0]?.text).toMatch(/^Dad said yes to Comic book, /);
+  });
+
+  it('fails only the Answers part when its read fails', async () => {
+    const { db } = fakeDb({ ...full, purchase_requests: { data: null, error: { message: 'offline' } } });
+    expect(await loadChildHome(db, NOW)).toMatchObject({ status: 'ok', answers: { ok: false }, spending: { ok: true } });
   });
 });
