@@ -160,7 +160,8 @@ const firstPassword = (code: string, username: string, temporaryPassword: string
 
 const NEW_PASSWORD = 'river-lantern-42!';
 const NEXT_PASSWORD = 'harbour-maple-77!';
-const AUNTIE_EMAIL = `${randomUUID()}@example.invalid`;
+// example.com (RFC 2606): the route refuses any .invalid address, which keeps the hidden domains out.
+const AUNTIE_EMAIL = `${randomUUID()}@example.com`;
 let a: Awaited<ReturnType<typeof household>>;
 let b: Awaited<ReturnType<typeof household>>;
 let blake: EmailAdult;
