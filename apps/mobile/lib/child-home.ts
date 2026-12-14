@@ -94,20 +94,6 @@ export function spendingMoney(records: readonly MoneyRecord[]): number | null {
   return main ? main.balance : null;
 }
 
-/** A YYYY-MM-DD date n years on; Feb 29 becomes Feb 28 in a year without one, as the database does. */
-export function addYears(date: string, years: number): string {
-  const year = Number(date.slice(0, 4)) + years;
-  const month = Number(date.slice(5, 7)) - 1;
-  const day = Number(date.slice(8, 10));
-  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(year, month, Math.min(day, last))).toISOString().slice(0, 10);
-}
-
-/** Under 18 today (D-5), the same test as the database's is_minor: no birth date is not under 18. */
-export function isUnder18(birthDate: string | null, today: string): boolean {
-  return birthDate !== null && addYears(birthDate, 18) > today;
-}
-
 /** Today's spending (D-5), summed in cents. */
 export function sumAmounts(amounts: readonly number[]): number {
   return fromCents(amounts.reduce((total, amount) => total + cents(amount), 0));
@@ -289,6 +275,7 @@ export interface Query extends PromiseLike<Result> {
 /** The reads this file makes; the Supabase client provides them. */
 export interface ChildHomeClient {
   rpc(fn: 'my_budgets'): PromiseLike<Result>;
+  rpc(fn: 'my_person'): PromiseLike<Result>;
   rpc(fn: 'mark_allowance_received', args: { p_entry_id: string }): PromiseLike<Result>;
   from(table: string): { select(columns: string): Query };
 }
@@ -381,15 +368,27 @@ async function loadRecords(client: ChildHomeClient, budgetId: string): Promise<M
 interface Person {
   id: string;
   name: string;
-  birthDate: string | null;
-  authUserId: string | null;
 }
 
+/** Names only: signed-in callers can read a person's id and display name, not birth dates or sign-ins. */
 function toPerson(value: unknown): Person | null {
   if (typeof value !== 'object' || value === null) return null;
   const r = value as Record<string, unknown>;
-  if (!str(r.id) || typeof r.display_name !== 'string' || !strOrNull(r.birth_date) || !strOrNull(r.auth_user_id)) return null;
-  return { id: r.id, name: r.display_name, birthDate: r.birth_date, authUserId: r.auth_user_id };
+  if (!str(r.id) || typeof r.display_name !== 'string') return null;
+  return { id: r.id, name: r.display_name };
+}
+
+interface Me {
+  personId: string;
+  isMinor: boolean;
+}
+
+/** The caller's own row from my_person(): their person id and whether the database counts them as under 18. */
+function toMe(answer: Result): Me | null {
+  if (answer.error || !Array.isArray(answer.data) || answer.data.length !== 1) return null;
+  const r = answer.data[0] as Record<string, unknown> | null;
+  if (!r || !str(r.person_id) || typeof r.is_minor !== 'boolean') return null;
+  return { personId: r.person_id, isMinor: r.is_minor };
 }
 
 function toSchedule(value: unknown): Schedule | null {
@@ -415,7 +414,7 @@ const amountOf = (row: unknown): number | null =>
  * Everything Child home shows, for the signed-in child's own budget only (D-2). The budget and
  * today's date must load; each other part may fail on its own (D-9).
  */
-export async function loadChildHome(client: ChildHomeClient, authUserId: string, now: Date = new Date()): Promise<ChildHomeState> {
+export async function loadChildHome(client: ChildHomeClient, now: Date = new Date()): Promise<ChildHomeState> {
   try {
     const [budgets, timeZone] = await Promise.all([loadBudgets(client), loadTimeZone(client as unknown as HomeClient)]);
     if (!budgets) return { status: 'error' };
@@ -423,9 +422,10 @@ export async function loadChildHome(client: ChildHomeClient, authUserId: string,
     if (!budget) return { status: 'no-budget' };
     const today = todayIn(timeZone, now);
 
-    const [records, peopleRows, recent, todays, schedules, entries] = await Promise.all([
+    const [records, peopleRows, meAnswer, recent, todays, schedules, entries] = await Promise.all([
       loadRecords(client, budget.id).catch(() => null),
-      client.from('people').select('id, display_name, birth_date, auth_user_id'),
+      client.from('people').select('id, display_name'),
+      Promise.resolve(client.rpc('my_person')).catch((): Result => ({ data: null, error: { message: 'offline' } })),
       client
         .from('transactions')
         .select(ENTRY_COLUMNS)
@@ -456,14 +456,14 @@ export async function loadChildHome(client: ChildHomeClient, authUserId: string,
     ]);
 
     const people = readRows(peopleRows, toPerson);
-    const me = people?.find((p) => p.authUserId === authUserId) ?? null;
+    const me = toMe(meAnswer);
     const names = new Map((people ?? []).map((p) => [p.id, p.name] as const));
 
     let limit: Part<LimitView | null> = failed;
     if (me) {
-      if (!isUnder18(me.birthDate, today)) limit = ok(null);
+      if (!me.isMinor) limit = ok(null);
       else {
-        const limitRows = await client.from('daily_limits').select('amount').eq('child_person_id', me.id);
+        const limitRows = await client.from('daily_limits').select('amount').eq('child_person_id', me.personId);
         const amounts = readRows(limitRows, amountOf);
         const used = readRows(todays, amountOf);
         if (amounts && used) limit = ok(amounts[0] === undefined ? null : limitView(amounts[0], sumAmounts(used)));
@@ -482,7 +482,7 @@ export async function loadChildHome(client: ChildHomeClient, authUserId: string,
       limit,
       allowance: scheduleList && entryList ? ok(allowanceRows(scheduleList, entryList, today)) : failed,
       goal: records ? ok(pickGoal(records)) : failed,
-      lately: recentList && me ? ok(latelyRows(recentList, names, me.id, today)) : failed,
+      lately: recentList && people && me ? ok(latelyRows(recentList, names, me.personId, today)) : failed,
     };
   } catch {
     return { status: 'error' };

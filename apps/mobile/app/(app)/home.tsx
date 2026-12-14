@@ -134,7 +134,7 @@ export default function Home() {
         after={<AddSpendingButton budgetId={childBudget} bottom={insets.bottom} />}
       >
         <NoticeCards loaded={notices} onGotIt={gotIt} />
-        <ChildHome supabase={client} authUserId={state.session.user.id} onBudget={setChildBudget} />
+        <ChildHome supabase={client} onBudget={setChildBudget} />
       </ShellPage>
     );
   }

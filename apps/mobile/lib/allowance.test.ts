@@ -324,7 +324,8 @@ const childAnswers: Record<string, Answer> = {
     ],
     error: null,
   },
-  'people:select': { data: [{ id: 'p-leo', display_name: 'Leo', birth_date: '2014-03-01' }], error: null },
+  'people:select': { data: [{ id: 'p-leo', display_name: 'Leo' }], error: null },
+  household_people: { data: [{ id: 'p-leo', display_name: 'Leo', role: 'child', is_owner: false, is_minor: true }], error: null },
   'transactions:select': { data: [{ id: 't1', occurred_on: '2026-12-06' }], error: null },
 };
 const NOW = new Date('2026-12-14T17:00:00Z');
@@ -482,11 +483,15 @@ describe('the daily-limit section (S7.3 AC1, AC3)', () => {
     expect(state).toMatchObject({ status: 'ok', minor: true, limit: 5 });
     expect(calls).toContainEqual({ table: 'daily_limits', op: 'eq', args: ['child_person_id', 'p-leo'] });
     expect((await page())).toMatchObject({ minor: true, limit: null });
-    const grown = await page({ 'people:select': { data: [{ id: 'p-leo', display_name: 'Leo', birth_date: '2006-01-01' }], error: null } });
+    expect(calls).toContainEqual({ table: 'people', op: 'select', args: ['id, display_name'] });
+    const grown = await page({ household_people: { data: [{ id: 'p-leo', display_name: 'Leo', role: 'child', is_owner: false, is_minor: false }], error: null } });
     expect(grown.minor).toBe(false);
-    // No birth date is not under 18, the database's own test.
-    const unknown = await page({ 'people:select': { data: [{ id: 'p-leo', display_name: 'Leo', birth_date: null }], error: null } });
+    // The database leaves is_minor out for anyone but a parent: not under 18 then.
+    const unknown = await page({ household_people: { data: [{ id: 'p-leo', display_name: 'Leo', role: 'child', is_owner: false, is_minor: null }], error: null } });
     expect(unknown.minor).toBe(false);
+    expect(await loadAllowanceChild(fakeDb({ ...childAnswers, household_people: { data: null, error: {} } }).db, 'b-leo', NOW)).toEqual({
+      status: 'error',
+    });
     expect(await loadAllowanceChild(fakeDb({ ...childAnswers, 'daily_limits:select': { data: null, error: {} } }).db, 'b-leo', NOW)).toEqual({
       status: 'error',
     });
