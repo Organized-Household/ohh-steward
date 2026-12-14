@@ -24,7 +24,7 @@
     },
     "plugins": [
       "expo-router",
-      "expo-notifications",
+      ["expo-notifications", { "enableRemoteNotifications": false }],
       ["expo-local-authentication", { "faceIDPermission": "Steward uses Face ID to reopen the app after it locks." }]
     ],
     "extra": {
