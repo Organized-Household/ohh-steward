@@ -14,6 +14,7 @@ import type { HouseholdPlan } from './household';
 import { HOUSEHOLD_PATH } from './household-totals';
 import type { Me, PersonRole } from './me';
 import { PEOPLE_PATH } from './people';
+import { profileRole } from './profile-card';
 
 export interface MenuRowDef {
   label: string;
@@ -61,8 +62,6 @@ export const MENU_TEXT = {
   loadFailed: "Couldn't load the menu. Check your connection and try again.",
   tryAgain: 'Try again',
   comingSoon: 'Coming soon',
-  settings: 'Settings',
-  signOut: 'Sign out',
   close: 'Close menu',
 } as const;
 
@@ -92,14 +91,9 @@ export function menuFor(me: Me | null, plan: HouseholdPlan | null = null): MenuG
   })).filter((group) => group.rows.length > 0);
 }
 
-const ROLE_NAMES: Readonly<Record<PersonRole, string>> = {
-  parent: 'Parent',
-  other_adult: 'Other adult',
-  child: 'Child',
-};
-
+/** The Menu header's role line: the profile card's words, so both say the same (DIP-STEW-145 B-3). */
 export function roleLine(me: Me): string {
-  return me.role === 'parent' && me.isOwner ? 'Parent · account owner' : ROLE_NAMES[me.role];
+  return profileRole(me);
 }
 
 /** The first character of the name (a whole emoji counts as one), upper-cased; "?" for none. */

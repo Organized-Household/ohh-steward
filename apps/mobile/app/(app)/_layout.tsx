@@ -11,7 +11,8 @@ import { bannerContent } from '../../lib/banner';
 import { routeFor } from '../../lib/local-notifications';
 import { listenForTaps } from '../../lib/notifier';
 import { useAuth } from '../../lib/session';
-import { goBack, titleListeners, type ShellRouter } from '../../lib/shell';
+import { PREFERENCES_PATH } from '../../lib/profile-card';
+import { goBack, openFromMenu, titleListeners, type ShellRouter } from '../../lib/shell';
 
 // The app shell, drawn once for every signed-in page (DIP-UX8 D-1; owner, Dec 13: "I just want to see
 // the page move"). Top to bottom: the status-bar space, the family banner (row 1) and its hairline,
@@ -23,6 +24,8 @@ import { goBack, titleListeners, type ShellRouter } from '../../lib/shell';
 // DIP-S11.1 D-3: a tapped notification opens its screen once this person is signed in here; a
 // notification made for someone else, or tapped after sign-out and opened by another person, opens
 // nothing.
+// DIP-STEW-145 D-4, D-5: the banner's profile card opens Preferences the way a Menu row opens a page,
+// and signs out on this phone only.
 // DIP-S3.6 build note 5: while a sign-in still owes its two-step code, every page in this group,
 // however it was opened (a link included), goes to the code screen instead.
 export default function ShellLayout() {
@@ -40,7 +43,7 @@ export default function ShellLayout() {
 function ShellFrame() {
   const colors = useThemeColors();
   const router = useRouter();
-  const { state } = useAuth();
+  const { client, state } = useAuth();
   const userId = state.status === 'signed-in' ? state.session.user.id : null;
   useEffect(() => {
     if (userId === null) return;
@@ -63,6 +66,11 @@ function ShellFrame() {
         onMenu={() => router.push('/menu')}
         onBack={back === undefined ? undefined : () => goBack(router as unknown as ShellRouter, back)}
         count={badge}
+        onPreferences={() => openFromMenu(router as unknown as ShellRouter, PREFERENCES_PATH)}
+        onSignOut={async () => {
+          // DIP-STEW-145 D-5: the call the Menu used; the signed-out redirect then shows Sign in.
+          await client?.auth.signOut({ scope: 'local' });
+        }}
       >
         {(topInset) => (
           <ShellInsetContext.Provider value={topInset}>

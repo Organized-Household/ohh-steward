@@ -18,7 +18,8 @@ import { canEditNickname, nicknameWordsFor, saveNickname } from '../../lib/nickn
 import { useAuth } from '../../lib/session';
 import { canUseTwoStep } from '../../lib/two-step';
 
-// Settings (S3.3 AC3, AC4; DIP-S3.3 D-6). It holds the idle timeout; later stories add password and
+// Preferences, once called Settings (S3.3 AC3, AC4; DIP-S3.3 D-6; renamed by DIP-STEW-145 D-4, same
+// address and contents). It holds the idle timeout; later stories add password and
 // sign out to this menu. DIP-S3.4 D-4: everyone gets Delete account at the bottom, which opens its
 // own page in the shell. DIP-UX1: Back and the title on
 // top (D-5); the Design sample link at the bottom, on development and preview builds only (D-2).
@@ -62,7 +63,7 @@ export default function Settings() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading') return <ShellPage title="Settings" back="/home" state="loading" />;
+  if (state.status === 'loading') return <ShellPage title="Preferences" back="/home" state="loading" />;
 
   async function save() {
     if (busy || !client) return;
@@ -92,7 +93,7 @@ export default function Settings() {
   }
 
   return (
-    <ShellPage title="Settings" back="/home">
+    <ShellPage title="Preferences" back="/home">
       <Input
         id="idle-timeout"
         label={`Sign me out after this many minutes without use (${IDLE_TIMEOUT_MINUTES.min} to ${IDLE_TIMEOUT_MINUTES.max})`}

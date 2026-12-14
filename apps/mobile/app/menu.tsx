@@ -39,7 +39,6 @@ export default function Menu() {
   // DIP-STEW-143 D-1: the plan, read with the household row; null (not read or unknown) shows the Family menu.
   const [plan, setPlan] = useState<HouseholdPlan | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [signingOut, setSigningOut] = useState(false);
   const { width } = useWindowDimensions();
   const panelWidth = menuPanelWidth(width);
   const progress = useRef(new Animated.Value(0)).current;
@@ -82,11 +81,6 @@ export default function Menu() {
       router.canGoBack() ? router.back() : router.replace('/home'),
     );
   };
-  async function signOut() {
-    if (signingOut || !client) return;
-    setSigningOut(true);
-    await client.auth.signOut({ scope: 'local' });
-  }
 
   const body = (weight: 400 | 500 | 600, size: number, lineHeight: number, color: string) => ({
     fontFamily: fonts.body[weight],
@@ -224,29 +218,8 @@ export default function Menu() {
           ))}
         </View>
 
-        <View style={{ flexGrow: 1, minHeight: space.xl }} />
-
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.l }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ busy: signingOut }}
-            disabled={signingOut}
-            onPress={() => void signOut()}
-            style={{ minHeight: 44, justifyContent: 'center' }}
-          >
-            <Text style={body(400, 15, 22, colors.soft)}>{MENU_TEXT.signOut}</Text>
-          </Pressable>
-          <Text importantForAccessibility="no" accessibilityElementsHidden style={body(400, 15, 22, colors.soft)}>
-            ·
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => open('/settings')}
-            style={{ minHeight: 44, justifyContent: 'center' }}
-          >
-            <Text style={body(400, 15, 22, colors.soft)}>{MENU_TEXT.settings}</Text>
-          </Pressable>
-        </View>
+        {/* DIP-STEW-145 D-6 (owner, Dec 14: "please remove settings and login from the menu"): Sign out
+            and Preferences now live on the profile card behind the banner's initials circle. */}
         </ScrollView>
       </Animated.View>
     </View>

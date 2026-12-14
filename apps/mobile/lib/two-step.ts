@@ -57,7 +57,7 @@ export const TWO_STEP_TEXT = {
   // D-5: a parent turns it off for someone else.
   personAction: 'Turn off two-step sign-in',
   personConfirm: (name: string) =>
-    `Turn off two-step sign-in for ${name}? ${name} will be signed out everywhere and can sign in with their password alone. They can turn it on again in Settings.`,
+    `Turn off two-step sign-in for ${name}? ${name} will be signed out everywhere and can sign in with their password alone. They can turn it on again in Preferences.`,
   personYes: (name: string) => `Turn off for ${name}`,
   personDone: (name: string) => `Two-step sign-in is off for ${name}. They’re signed out everywhere.`,
   personNotAllowed: 'You can’t do this for this person.',

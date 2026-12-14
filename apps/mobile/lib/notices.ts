@@ -46,7 +46,7 @@ export const NOTICE_TEXT = {
   someone: 'A parent',
   twoStepRemovedTitle: 'Two-step sign-in turned off',
   twoStepRemovedBody: (who: string, date: string) =>
-    `${who} turned off two-step sign-in for you on ${date}. Your password alone signs you in now. You can turn it on again in Settings.`,
+    `${who} turned off two-step sign-in for you on ${date}. Your password alone signs you in now. You can turn it on again in Preferences.`,
   failed: 'Couldn’t save. Check your connection and try again.',
 } as const;
 
