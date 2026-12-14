@@ -308,7 +308,12 @@ describe('Home card and badge (D-4)', () => {
   it('summarizes one pending request', async () => {
     const { client } = fake(okAnswers());
     const summary = await loadRequestSummary(client);
-    expect(summary).toEqual({ count: 1, one: { name: 'Leo', item: 'Lego set', amount: cad(24) }, names: ['Leo'] });
+    expect(summary).toEqual({
+      count: 1,
+      one: { name: 'Leo', item: 'Lego set', amount: cad(24) },
+      names: ['Leo'],
+      items: [{ id: 'req-lego', createdAt: '2026-12-14T14:56:00Z' }],
+    });
     expect(homeCardWords(summary)).toEqual({ title: 'Leo is asking to buy', body: `Lego set, ${cad(24)}` });
   });
 
@@ -327,6 +332,8 @@ describe('Home card and badge (D-4)', () => {
     );
     const summary = await loadRequestSummary(client);
     expect(summary?.count).toBe(3);
+    // DIP-S11.1 D-1: each open request's id and time, for the phone's notifications.
+    expect(summary?.items.map((i) => i.id)).toEqual(['req-lego', 'r2', 'r3']);
     expect(homeCardWords(summary)).toEqual({ title: '3 requests to answer', body: 'From Leo and Ava' });
   });
 

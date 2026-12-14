@@ -6,7 +6,7 @@
 | DIP ID | DIP-S11.1 |
 | Author | Persona 5 (Forge v3), written at pick time per the owner's override ("DIPs in repo", Dec 11, 2026) |
 | Date | 2026-12-14 |
-| Readiness | B-2 (a), B-3 (a), B-4 (a), B-5 (a) approved by the reviewer (Dec 14; B-2 also keeps budget names, account names and counts off the lock screen). B-1 waits for the owner. |
+| Readiness | Approved in full by the reviewer (Dec 14): B-1 (a), checks only while the app is open, like FlockPulse, with no background task; B-2 (a) to B-5 (a), and B-2 also keeps budget names, account names and counts off the lock screen. Built; see As built. |
 | Sources | OWNER_CHANGES.md OC-11 (the S11.1 change and its draft ACs; Joseph's words, Dec 14 04:27 UTC: "For notifications I want the local notification, not push. I like the notifications that fires locally based on data gathered from the backend. it's what i have with flockpulse."); BACKLOG.md S11.1 (story, AC3, dependencies S5.6 and S7.5); DVP TC-11.1-1 to TC-11.1-3; PIB A12, §settings ("notifications (extra)"); PSDD §1.3 item 1; ATD tech list ("expo-notifications ... only when their extras are picked"); DIP-S5.6 (notices and the badge), DIP-S7.5 (purchase requests and Approvals) |
 
 ## What is already there
@@ -98,11 +98,23 @@ The B-3 row on the Account page, through ShellPage like the rest of that page; p
 
 ## Phone taps for Joseph (invented data)
 These need the new phone builds from the end of batch 3 (D-5). Use two phones: a parent's and a child's.
-1. On the parent's phone, menu → **Account** → turn on **Notifications**. Allow when the phone asks.
+1. On the parent's phone, menu → **Settings** → **Turn on notifications**. Allow when the phone asks. The line says notifications are on.
 2. Close the app on the parent's phone (swipe it away).
 3. On the child's phone, sign in as the child and ask to buy "Lego set", $25.00.
-4. With B-1 (b), and the parent's phone unlocked within the idle time: wait. On Android a notification "Steward: a purchase request is waiting" comes within about 15 to 30 minutes. On iPhone it may take longer, so if nothing comes, go on to step 5. With B-1 (a): nothing comes while the app is closed, which is expected.
-5. Open Steward on the parent's phone. If no notification came yet, one shows now. The app icon shows 1.
-6. Tap the notification: Approvals opens with the Lego request. Approve it; the icon number goes to 0 at the next check.
-7. Menu → **Account** → turn **Notifications** off. Have the child ask again: no notification, and the in-app badge on Home still shows 1.
-8. Sign in as the child: Account has no Notifications row.
+4. Nothing comes on the parent's phone while Steward is closed. That's expected: like FlockPulse, Steward checks when it's opened.
+5. Open Steward on the parent's phone. A notification "A purchase request is waiting" shows, with no name or amount. The app icon shows 1.
+6. Tap the notification: Approvals opens with the Lego request. Approve it, then go back to Home: the icon number goes to 0.
+7. Menu → **Settings** → **Turn off notifications**. Have the child ask again, then open Steward on the parent's phone: no notification, and the in-app badge on Home shows 1.
+8. Sign in as the child: Settings has no Notifications section.
+
+## As built
+- **Package:** `expo-notifications` 58.1.11 (the SDK 58 version), with its config plugin in `app.json`. It brings `expo-application` 58.1.2 and three small JavaScript packages; the lockfile passes the supply-chain policy. No `expo-background-task` (B-1 (a)). Both fingerprints change: Android `fbf8926f7ae99daad49bbc69ce367a030f0febe7`, iOS `f404ba26801fcbb6e9f680f0dc9013a043f747b4` (from `522c6149…` and `cbb8d83b…`). These land with S11.10, and Joseph triggers the new phone builds once batch 3 is in dev.
+- **Where the switch is:** the **Settings** page (`app/(app)/settings.tsx`), under Two-step sign-in, not the Account page. `app/(app)/account.tsx` is a money account's page; the person's own settings are on Settings. Parents only. It's a button ("Turn on notifications" / "Turn off notifications") with a line saying whether they're on, rendered inside the Settings page's ShellPage.
+- **Which notices:** only `visibility_changed` notices make a notification, as the ACs say ("a visibility notice"). Other notices still show on Home as before.
+- **When the record starts (B-5):** turning on stores the phone's time then as the last check, so what was already waiting isn't shown (the badge counts it), but a request made before the parent's next visit to Home is. After each check the last-check time is the newest item's time from the server. The phone's clock only matters for an item made within its error of the moment notifications were turned on. A record with `started` false (none are written now) only takes note at its next check.
+- **What a notification holds:** the title "Steward" and one of three fixed lines; its data is only the kind, the item's id and the person's user id. A tap opens a screen only if that user id is the person signed in on the phone, and only for the kinds the app writes.
+- **Icon number:** set to Home's in-app badge at each check; set to 0 when notifications are turned off and at sign-out (the person's choice stays for their next sign-in).
+- **Phone storage:** the record is in secure storage under `ohh.notify.<user id>`, with the same `WHEN_UNLOCKED_THIS_DEVICE_ONLY` setting as the session.
+- **Checks in turn:** checks run one at a time, so two reads finishing together can't show the same item twice.
+- **Files:** `lib/local-notifications.ts` (logic, no server reads), `lib/notifier.ts` (the only file that calls `expo-notifications`; Android channel "Requests and notices", banner with no sound), `components/NotificationsSection.tsx`, plus small changes in `home.tsx`, `settings.tsx`, `_layout.tsx` (tap routing), `session.tsx` (icon number at sign-out), `supabase.ts` (`notifyStorage`) and `approvals.ts` (the summary keeps each pending request's id and time; the columns read are unchanged).
+- **Tests:** `lib/local-notifications.test.ts` covers TC-11.1-1 to 3, routing, turning on and off, sign-out, people kept apart on one phone, the words and data holding no names, amounts or counts, and no push token or server read in this code.
