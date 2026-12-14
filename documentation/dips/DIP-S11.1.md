@@ -6,7 +6,7 @@
 | DIP ID | DIP-S11.1 |
 | Author | Persona 5 (Forge v3), written at pick time per the owner's override ("DIPs in repo", Dec 11, 2026) |
 | Date | 2026-12-14 |
-| Readiness | Waiting for the reviewer: B-1 to B-5. B-1 also needs the owner's word, because it decides what "local notifications like FlockPulse" can and can't do while the app is closed. |
+| Readiness | B-2 (a), B-3 (a), B-4 (a), B-5 (a) approved by the reviewer (Dec 14; B-2 also keeps budget names, account names and counts off the lock screen). B-1 waits for the owner. |
 | Sources | OWNER_CHANGES.md OC-11 (the S11.1 change and its draft ACs; Joseph's words, Dec 14 04:27 UTC: "For notifications I want the local notification, not push. I like the notifications that fires locally based on data gathered from the backend. it's what i have with flockpulse."); BACKLOG.md S11.1 (story, AC3, dependencies S5.6 and S7.5); DVP TC-11.1-1 to TC-11.1-3; PIB A12, §settings ("notifications (extra)"); PSDD §1.3 item 1; ATD tech list ("expo-notifications ... only when their extras are picked"); DIP-S5.6 (notices and the badge), DIP-S7.5 (purchase requests and Approvals) |
 
 ## What is already there
@@ -25,13 +25,18 @@
 
 ### B-1. What happens while the app is closed (owner)
 A local notification can only be made by the app's own code running on the phone. No server sends anything. So when a child asks to buy, the parent's phone learns of it only when the parent's app next runs.
-- (a) **Exactly like FlockPulse.** The app checks when it opens or comes back to the front. It shows a notification for each new request or notice, and sets the number on the app icon. While the app is closed, nothing new arrives. The icon number keeps the count from the last check, so a request made while the parent's app is closed shows up only when they open it. That moment is also when the in-app badge would show it. No other native module.
-- (b) **(a) plus background checks. Recommended.** It adds `expo-background-task`, Expo's own module: a second native change in the same phone builds. The phone's system runs the same check now and then while the app is closed, and shows the notification then. On Android the system allows a run about every 15 minutes or more, when the phone isn't saving battery. On iPhone the system decides when, from how often the app is used: often a few times a day for an app opened daily, and possibly not at all for one opened rarely. It is still not instant, and Apple gives no promise of a time. This is the only way a local notification can tell a parent about a request before they open the app, which is what the story is for ("so that I can answer in time").
+- (a) **Exactly like FlockPulse. Recommended, given the limits below.** The app checks when it opens or comes back to the front. It shows a notification for each new request or notice, and sets the number on the app icon. While the app is closed, nothing new arrives. The icon number keeps the count from the last check, so a request made while the parent's app is closed shows up only when they open it. That moment is also when the in-app badge would show it. No other native module.
+- (b) **(a) plus background checks.** It adds `expo-background-task`, Expo's own module: a second native change in the same phone builds. The phone's system runs the same check now and then while the app is closed, and shows the notification then. On Android the system allows a run about every 15 minutes or more, when the phone isn't saving battery. On iPhone the system decides when, from how often the app is used: often a few times a day for an app opened daily, and possibly not at all for one opened rarely. It is still not instant, and Apple gives no promise of a time. This is the only way a local notification can tell a parent about a request before they open the app, which is what the story is for ("so that I can answer in time").
+  - **Two rules already in the app limit (b) a lot, and this DIP keeps both as they are:**
+    1. **The phone must be unlocked.** The session is kept in secure storage readable only while the phone is unlocked (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`, `lib/supabase.ts`). A background run while the phone is locked can't read it, and on iPhone most background runs happen while the phone is locked (overnight, charging, in a pocket). This setting is not loosened for this story.
+    2. **The idle timeout still ends the session.** It is 30 minutes unless the person changed it (5 to 240). Once it has passed, the app signs the person out at the next open (S3.3). A background run must not keep using a session the idle rule has ended, so it skips once the idle time has passed. (With S11.10, the app locks instead of signing out, but the idle time has still passed, so the run still skips.)
+  - In either case the run skips quietly. It shows no notification, no error, and doesn't sign anyone out or change the stored session or idle record. The next run, or the next time the app opens, tries again.
+  - **What's left:** (b) can only help while the phone is unlocked and within the idle time (30 minutes by default) of the parent last using Steward. On Android that is sometimes. On iPhone it is rare, because the system seldom runs a background task in that window. So (b) adds a second native module, a background task and more to test, for little gain over (a). That is why (a) is now the recommendation. If Joseph later wants notifications that reach a closed app reliably, only a push service (c) does that.
 - (c) Push from a server (the backlog's original S11.1). Joseph said no to this on Dec 14; listed only so the trade-off is complete.
 
 ### B-2. What the notification says (lock screen)
 A notification shows on the lock screen, where anyone holding the phone can read it.
-- **(a) Recommended:** general words only, with no names, amounts or budgets: "Steward: a purchase request is waiting" and "Steward: a budget's visibility changed". When there are 3 or more at once, one notification says "Steward: 3 things are waiting for you". Opening the app shows the detail behind the usual sign-in, idle lock and Face ID (S11.10).
+- **(a) Recommended:** general words only, with no names, amounts or budgets: "Steward: a purchase request is waiting" and "Steward: a budget's visibility changed". When there are 3 or more at once, one notification says "Steward: some things are waiting for you". No person's, budget's or account's name, no amount and no count is ever in a notification. Opening the app shows the detail behind the usual sign-in, idle lock and Face ID (S11.10).
 - (b) Names and amounts ("Mia asks to buy Lego, $25.00"). More useful at a glance, but it shows a child's name and money on the lock screen.
 
 ### B-3. Who gets them, and how they turn them on
@@ -63,7 +68,7 @@ It calls `expo-notifications` through one small interface, so tests pass a stand
 
 ### D-3. Where the check runs
 - Home's existing load and its "back to the front" reload call the check after the reads succeed, for a parent with notifications on.
-- With B-1 (b), the background task also runs it. It signs in with the stored session the same way the app does, makes the two reads, shows any notifications and stops. It sends nothing to the server and changes nothing there. If the session has run out or the person signed out, it does nothing.
+- With B-1 (b), the background task also runs it. It uses the stored session the same way the app does, makes the two reads, shows any notifications and stops. It sends nothing to the server and changes nothing there. It skips quietly, without a notice or a sign-out, when the phone is locked (the session can't be read), when the idle time has passed, when the session has run out, or when the person signed out.
 - A tap on a notification waits until the signed-in part of the app is ready, then opens the screen (the FlockPulse pattern). A tap after sign-out opens sign-in and nothing else.
 
 ### D-4. The Account row
@@ -96,7 +101,7 @@ These need the new phone builds from the end of batch 3 (D-5). Use two phones: a
 1. On the parent's phone, menu → **Account** → turn on **Notifications**. Allow when the phone asks.
 2. Close the app on the parent's phone (swipe it away).
 3. On the child's phone, sign in as the child and ask to buy "Lego set", $25.00.
-4. With B-1 (b): wait. On Android a notification "Steward: a purchase request is waiting" comes within about 15 to 30 minutes. On iPhone it may take longer, so if nothing comes, go on to step 5. With B-1 (a): nothing comes while the app is closed, which is expected.
+4. With B-1 (b), and the parent's phone unlocked within the idle time: wait. On Android a notification "Steward: a purchase request is waiting" comes within about 15 to 30 minutes. On iPhone it may take longer, so if nothing comes, go on to step 5. With B-1 (a): nothing comes while the app is closed, which is expected.
 5. Open Steward on the parent's phone. If no notification came yet, one shows now. The app icon shows 1.
 6. Tap the notification: Approvals opens with the Lego request. Approve it; the icon number goes to 0 at the next check.
 7. Menu → **Account** → turn **Notifications** off. Have the child ask again: no notification, and the in-app badge on Home still shows 1.
