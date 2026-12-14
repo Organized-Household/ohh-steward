@@ -161,17 +161,31 @@ describe('menuFor on an Individual plan (DIP-STEW-143 D-3; owner, Dec 14: "Yes, 
   });
 });
 
-describe('roleLine', () => {
-  it('names the role, and the owner', () => {
-    expect(roleLine(owner)).toBe('Parent · account owner');
+describe('roleLine (DIP-STEW-145 B-3: the profile card\'s words)', () => {
+  it('names the owner, other parents and everyone else', () => {
+    expect(roleLine(owner)).toBe('Account Owner');
     expect(roleLine(parent)).toBe('Parent');
-    expect(roleLine(otherAdult)).toBe('Other adult');
-    expect(roleLine(child)).toBe('Child');
+    expect(roleLine(otherAdult)).toBe('Member of the family');
+    expect(roleLine(child)).toBe('Member of the family');
   });
 
   it('never calls a non-parent the owner', () => {
-    expect(roleLine({ ...child, isOwner: true })).toBe('Child');
-    expect(roleLine({ ...otherAdult, isOwner: true })).toBe('Other adult');
+    expect(roleLine({ ...child, isOwner: true })).toBe('Member of the family');
+    expect(roleLine({ ...otherAdult, isOwner: true })).toBe('Member of the family');
+  });
+});
+
+describe('Menu without Sign out or Settings (DIP-STEW-145 D-6)', () => {
+  const app = (file: string) => readFileSync(join(__dirname, '..', 'app', ...file.split('/')), 'utf8');
+  it('has no Settings or Sign out text', () => {
+    expect(MENU_TEXT).not.toHaveProperty('settings');
+    expect(MENU_TEXT).not.toHaveProperty('signOut');
+  });
+
+  it('no longer signs out or opens Settings from the Menu screen', () => {
+    const menu = app('menu.tsx');
+    expect(menu).not.toContain('signOut(');
+    expect(menu).not.toContain("'/settings'");
   });
 });
 
