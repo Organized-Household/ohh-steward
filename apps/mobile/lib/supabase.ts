@@ -59,3 +59,9 @@ export function colourStorage() {
 export function fontStorage() {
   return createSecureStorage(SecureStore, SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY);
 }
+
+// Where the phone keeps each person's notifications choice and the newest item it has seen
+// (DIP-S11.1 B-5): the same Keychain / Keystore rules as the session.
+export function notifyStorage() {
+  return createSecureStorage(SecureStore, SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY);
+}

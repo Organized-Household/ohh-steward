@@ -357,6 +357,8 @@ export interface RequestSummary {
   /** The one request's child, item and amount; null with two or more. */
   one: { name: string; item: string; amount: string } | null;
   names: string[];
+  /** Each open request's id and when it was made, for the phone's notifications (DIP-S11.1 D-1). */
+  items: { id: string; createdAt: string }[];
 }
 
 const HOME_COLUMNS = 'id, budget_id, child_person_id, amount, description, created_at';
@@ -373,7 +375,14 @@ export async function loadRequestSummary(client: ApprovalsClient, locale?: strin
       const r = row(v);
       const amount = toAmount(r?.amount);
       if (!r || !str(r.id) || !str(r.budget_id) || !str(r.child_person_id) || amount === null || typeof r.description !== 'string') return null;
-      return { budgetId: r.budget_id, childId: r.child_person_id, amount, description: r.description };
+      return {
+        id: r.id,
+        createdAt: typeof r.created_at === 'string' ? r.created_at : '',
+        budgetId: r.budget_id,
+        childId: r.child_person_id,
+        amount,
+        description: r.description,
+      };
     });
     const people = readRows(peopleAnswer, toName);
     if (!budgets || !pending || !people) return null;
@@ -389,6 +398,7 @@ export async function loadRequestSummary(client: ApprovalsClient, locale?: strin
           ? { name: nameOr(names, first.childId), item: first.description, amount: formatMoney(first.amount, editable.get(first.budgetId) ?? 'CAD', locale) }
           : null,
       names: childNames,
+      items: open.map((r) => ({ id: r.id, createdAt: r.createdAt })),
     };
   } catch {
     return null;

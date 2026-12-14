@@ -4,6 +4,7 @@ import { Link, Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ColourSection } from '../../components/ColourSection';
 import { FontSection } from '../../components/FontSection';
+import { NotificationsSection } from '../../components/NotificationsSection';
 import { TwoStepSection } from '../../components/TwoStepSection';
 import { ShellPage } from '../../components/ShellPage';
 import { canChangePair } from '../../lib/colour-pair';
@@ -11,6 +12,7 @@ import { DELETE_ACCOUNT_PATH, DELETE_ACCOUNT_TEXT } from '../../lib/delete-accou
 import { settingsDeveloperLinks } from '../../lib/design-sample';
 import { loadHouseholdNames, NICKNAME_MAX, type HouseholdNames } from '../../lib/household';
 import { loadIdleMinutes, saveIdleMinutes } from '../../lib/idle-settings';
+import { canGetNotifications } from '../../lib/local-notifications';
 import { loadMe, type MeResult } from '../../lib/me';
 import { canEditNickname, saveNickname } from '../../lib/nickname';
 import { useAuth } from '../../lib/session';
@@ -27,6 +29,7 @@ import { canUseTwoStep } from '../../lib/two-step';
 // while the role loads).
 // DIP-S1.7 D-6: everyone sees Font under Colours and picks their own font.
 // DIP-S3.6 D-4: adults see Two-step sign-in under Font; children don't (B-1 (a)).
+// DIP-S11.1 D-4: parents see Notifications under Two-step sign-in (B-3 (a)).
 export default function Settings() {
   const { config, client, state, idle } = useAuth();
   const [minutes, setMinutes] = useState('');
@@ -133,6 +136,7 @@ export default function Settings() {
       <ColourSection canChange={canChangePair(me)} />
       <FontSection />
       {canUseTwoStep(me) ? <TwoStepSection /> : null}
+      {canGetNotifications(me) && state.status === 'signed-in' ? <NotificationsSection userId={state.session.user.id} /> : null}
       <Button label={DELETE_ACCOUNT_TEXT.settingsButton} variant="secondary" onPress={() => router.push(DELETE_ACCOUNT_PATH)} />
       {settingsDeveloperLinks(process.env.EXPO_PUBLIC_APP_ENV).map((link) => (
         <Link key={link.href} href={link.href} style={{ paddingVertical: 12 }}>
