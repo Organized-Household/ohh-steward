@@ -2,7 +2,16 @@ import { readFileSync, existsSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { COLOR_PAIR_NAMES, type ColorPairName } from '@ohh/shared';
-import { BRAND_BACKGROUND, OHH_LOGO_ASPECT, SIGN_IN_LOGO_LABEL, SIGN_IN_LOGO_WIDTH, brandImageFile, signInLogoSize } from './brand';
+import {
+  BRAND_BACKGROUND,
+  OHH_LOGO_ASPECT,
+  SIGN_IN_LOGO_LABEL,
+  SIGN_IN_LOGO_WIDTH,
+  SIGN_IN_SQUARE_MAX,
+  WORDMARK_ASPECT,
+  brandImageFile,
+  signInSquare,
+} from './brand';
 
 // DIP-STEW-150: the Evergreen app icon, splash and Sign in logo.
 const root = new URL('../', import.meta.url);
@@ -73,13 +82,16 @@ describe('app icon and splash (D-1, D-2)', () => {
     expect(existsSync(new URL('assets/adaptive-foreground.png', root))).toBe(true);
   });
 
-  it('shows the light OHh logo on Evergreen while the app opens', () => {
+  // DIP-STEW-150-wordmark W-4: the splash shows the Evergreen Steward wordmark (was the OHh logo).
+  it('shows the Evergreen Steward wordmark on Evergreen while the app opens', () => {
     const splash = appJson.expo.plugins.find((p) => Array.isArray(p) && p[0] === 'expo-splash-screen');
     expect(splash).toEqual([
       'expo-splash-screen',
       { backgroundColor: BRAND_BACKGROUND, image: './assets/splash-logo.png', imageWidth: 200, resizeMode: 'contain' },
     ]);
     expect(pngSize('assets/splash-logo.png').width).toBeGreaterThanOrEqual(600);
+    const splashBytes = readFileSync(new URL('assets/splash-logo.png', root));
+    expect(splashBytes.equals(readFileSync(new URL(`assets/${brandImageFile('evergreen', 'wordmark')}`, root)))).toBe(true);
   });
 
   it('adds only the splash as a new native module', () => {
@@ -88,29 +100,43 @@ describe('app icon and splash (D-1, D-2)', () => {
   });
 });
 
-describe('Sign in logo (D-3)', () => {
-  it('sits centred up to 280 wide, like FlockPulse, in the logo shape', () => {
-    expect(signInLogoSize(390)).toEqual({ width: SIGN_IN_LOGO_WIDTH, height: Math.round(280 / OHH_LOGO_ASPECT) });
-    expect(signInLogoSize(300).width).toBe(252);
+// DIP-STEW-150-wordmark W-2: the Sign in block shows the Steward wordmark on a square in the pair's
+// dark colour (was the wide OHh logo up to 280 wide, D-3).
+describe('Sign in wordmark square (D-3, wordmark W-2)', () => {
+  it('is a square up to 220 wide that fits the whole wordmark inside its padding', () => {
+    const big = signInSquare(390);
+    expect(big.side).toBe(SIGN_IN_SQUARE_MAX);
+    expect(big.image.height).toBe(big.side - 2 * big.padding);
+    expect(big.image.width).toBeLessThan(big.image.height);
+    expect(Math.abs(big.image.width / big.image.height - WORDMARK_ASPECT)).toBeLessThan(0.01);
+    expect(signInSquare(240).side).toBe(192);
   });
 
-  it('replaces the wordmark with the logo image, named for screen readers', () => {
+  it('shows the pair’s wordmark on the theme’s dark colour, named for screen readers', () => {
     const block = read('components/PoweredByBlock.tsx');
-    expect(block).toContain('source={BRAND_IMAGES[pair].logo}');
+    expect(block).toContain('source={BRAND_IMAGES[pair].wordmark}');
+    expect(block).toContain('backgroundColor: colors.dark');
+    expect(block).toContain('width: square.side');
+    expect(block).toContain('height: square.side');
     expect(block).toContain('accessibilityLabel={SIGN_IN_LOGO_LABEL}');
     expect(block).toContain('Powered by:');
     expect(block).not.toContain('APP_NAME');
+    expect(block).not.toMatch(/#[0-9A-Fa-f]{6}/);
     expect(SIGN_IN_LOGO_LABEL).toBe('OHh Steward');
   });
 });
 
 describe('logos in each colour pair (D-6)', () => {
-  it('has a logo and an emblem for each of the five pairs', () => {
+  it('has a logo, an emblem and a wordmark for each of the five pairs', () => {
     for (const pair of COLOR_PAIR_NAMES) {
       const logo = pngSize(`assets/${brandImageFile(pair, 'logo')}`);
       expect(logo.width).toBeGreaterThanOrEqual(SIGN_IN_LOGO_WIDTH * 3);
       expect(Math.abs(logo.width / logo.height - OHH_LOGO_ASPECT)).toBeLessThan(0.01);
       expect(pngSize(`assets/${brandImageFile(pair, 'emblem')}`)).toEqual({ width: 192, height: 192 });
+      // DIP-STEW-150-wordmark W-1: sharp at three times the square's size, in the wordmark's shape.
+      const wordmark = pngSize(`assets/${brandImageFile(pair, 'wordmark')}`);
+      expect(wordmark.height).toBeGreaterThanOrEqual(SIGN_IN_SQUARE_MAX * 3);
+      expect(Math.abs(wordmark.width / wordmark.height - WORDMARK_ASPECT)).toBeLessThan(0.01);
     }
   });
 
@@ -123,10 +149,11 @@ describe('logos in each colour pair (D-6)', () => {
   it('bundles exactly those files for each pair', () => {
     const map = read('components/brand-images.ts');
     for (const pair of COLOR_PAIR_NAMES) {
-      for (const image of ['logo', 'emblem'] as const) {
+      for (const image of ['logo', 'emblem', 'wordmark'] as const) {
         expect(map).toContain(`from '../assets/${brandImageFile(pair, image)}'`);
       }
-      expect(map).toMatch(new RegExp(`\\b${pair}: \\{ logo: ${pair.toUpperCase()}_LOGO, emblem: ${pair.toUpperCase()}_EMBLEM \\}`));
+      const name = pair.toUpperCase();
+      expect(map).toMatch(new RegExp(`\\b${pair}: \\{ logo: ${name}_LOGO, emblem: ${name}_EMBLEM, wordmark: ${name}_WORDMARK \\}`));
     }
   });
 
@@ -134,7 +161,7 @@ describe('logos in each colour pair (D-6)', () => {
     for (const file of ['components/PoweredByBlock.tsx', 'components/FamilyBanner.tsx']) {
       const text = read(file);
       expect(text).toMatch(/const \{ pair \} = useColourPair\(\);/);
-      expect(text).toMatch(/BRAND_IMAGES\[pair\]\.(logo|emblem)/);
+      expect(text).toMatch(/BRAND_IMAGES\[pair\]\.(logo|emblem|wordmark)/);
     }
     // The provider opens in the kept pair (Evergreen when none) and follows my_person() once signed in.
     const provider = read('components/ColourPairProvider.tsx');
@@ -164,6 +191,13 @@ describe('Home emblem is the whole square icon (fix: emblem cut off, Dec 14)', (
     const box = visibleBox(`assets/${brandImageFile(pair, 'logo')}`);
     expect(box.boxWidth / box.width).toBeGreaterThan(0.8);
     expect(box.boxHeight / box.height).toBeGreaterThan(0.8);
+  });
+
+  // DIP-STEW-150-wordmark W-1: the cropped wordmark keeps all of its artwork, edge to edge.
+  it.each(COLOR_PAIR_NAMES)('%s wordmark shows its whole artwork', (pair) => {
+    const box = visibleBox(`assets/${brandImageFile(pair, 'wordmark')}`);
+    expect(box.boxWidth).toBe(box.width);
+    expect(box.boxHeight).toBe(box.height);
   });
 
   it('the banner draws the emblem in a square box that fits the whole image', () => {
