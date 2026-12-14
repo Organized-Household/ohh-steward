@@ -31,6 +31,7 @@ import {
   type Spending,
 } from '../lib/home';
 import { formatMoney } from '../lib/money';
+import { PACE_COLOR, PACE_TEXT, paceA11yLabel, paceOf, periodShare } from '../lib/pace';
 import {
   asPeriodsClient,
   linesFrom,
@@ -330,6 +331,8 @@ export function BudgetHome({
       ? HOME_TEXT.ofMonth(money(planned), monthName)
       : `${HOME_TEXT.ofThisMonth(money(planned))} · ${days === 0 ? HOME_TEXT.lastDay : HOME_TEXT.daysToGo(days)}`;
   const spending = categoryRows(home.categories, shown.lines, shown.spent, shown.received);
+  // DIP-STEW-119 D-1: the share of the shown period gone by, from figures already on the page.
+  const share = period ? periodShare(period, todayIn(home.timeZone)) : 1;
 
   async function choose(id: string | null) {
     if (!id || busy) return;
@@ -424,6 +427,11 @@ export function BudgetHome({
               // A Money in row fills toward its plan and is never "over" (DIP-STEW-149 D-3).
               const income = row.kind === 'income';
               const over = !income && row.spent > row.planned;
+              // Pace colour and its label, Money out rows only (DIP-STEW-119 D-1 to D-3).
+              const pace = income ? null : paceOf(row.planned, row.spent, share);
+              const amounts = income
+                ? HOME_TEXT.receivedOf(money(row.spent), money(row.planned))
+                : HOME_TEXT.spentOf(money(row.spent), money(row.planned));
               return (
                 <View key={row.key} style={{ gap: 6 }}>
                   {income && spending[index - 1]?.kind !== 'income' ? (
@@ -433,13 +441,19 @@ export function BudgetHome({
                   ) : null}
                   <View style={{ ...ROW, justifyContent: 'space-between' }}>
                     <Text>{row.name}</Text>
-                    <Text tone={over ? 'warn' : 'ink'}>
-                      {income
-                        ? HOME_TEXT.receivedOf(money(row.spent), money(row.planned))
-                        : HOME_TEXT.spentOf(money(row.spent), money(row.planned))}
-                    </Text>
+                    <Text tone={over ? 'warn' : 'ink'}>{amounts}</Text>
                   </View>
-                  <Bar share={usedShare(row.planned, row.spent)} track="track" fill={over ? 'warn' : 'accent'} />
+                  <Bar
+                    share={usedShare(row.planned, row.spent)}
+                    track="track"
+                    fill={pace ? PACE_COLOR[pace] : over ? 'warn' : 'accent'}
+                    label={paceA11yLabel(row.name, amounts, pace)}
+                  />
+                  {pace ? (
+                    <Text variant="small" tone={PACE_COLOR[pace]}>
+                      {PACE_TEXT[pace]}
+                    </Text>
+                  ) : null}
                 </View>
               );
             })
@@ -538,10 +552,14 @@ function Chip({
 }
 
 /** A thin one-colour bar: share is from 0 to 1. */
-function Bar({ share, track, fill }: { share: number; track: ColorToken; fill: ColorToken }) {
+function Bar({ share, track, fill, label }: { share: number; track: ColorToken; fill: ColorToken; label?: string }) {
   const colors = useThemeColors();
   return (
-    <View style={{ height: 6, borderRadius: 3, backgroundColor: colors[track], overflow: 'hidden' }}>
+    <View
+      accessible={label !== undefined}
+      accessibilityLabel={label}
+      style={{ height: 6, borderRadius: 3, backgroundColor: colors[track], overflow: 'hidden' }}
+    >
       <View style={{ width: `${Math.round(share * 100)}%`, height: 6, borderRadius: 3, backgroundColor: colors[fill] }} />
     </View>
   );
