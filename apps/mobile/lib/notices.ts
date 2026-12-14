@@ -6,6 +6,7 @@
 /** The notice kinds the phone knows how to word; any other kind is still counted and can be cleared. */
 export type NoticeView =
   | { id: string; kind: 'visibility_changed'; createdAt: string; changedBy: string | null; turnedOn: boolean }
+  | { id: string; kind: 'child_deleted_account'; createdAt: string; name: string }
   | { id: string; kind: 'other'; createdAt: string };
 
 export const NOTICE_TEXT = {
@@ -20,6 +21,9 @@ export const NOTICE_TEXT = {
     on
       ? `${who} turned on parent visibility on ${date}. Parents can see each other’s personal budgets again.`
       : `${who} turned off parent visibility on ${date}. Parents no longer see each other’s personal budgets.`,
+  // DIP-S3.4 D-4: "Kit deleted their account" (the payload holds only the name).
+  childDeletedTitle: (name: string) => `${name} deleted their account`,
+  childDeletedBody: (name: string, date: string) => `${name} deleted their account and their budget on ${date}.`,
   failed: 'Couldn’t save. Check your connection and try again.',
 } as const;
 
@@ -34,6 +38,9 @@ function toNotice(value: unknown): NoticeView | null {
   if (row.kind === 'visibility_changed' && typeof payload.new === 'boolean') {
     const actor = typeof payload.changed_by === 'string' && UUID.test(payload.changed_by) ? payload.changed_by : null;
     return { id: row.id, kind: 'visibility_changed', createdAt: row.created_at, changedBy: actor, turnedOn: payload.new };
+  }
+  if (row.kind === 'child_deleted_account' && typeof payload.name === 'string' && payload.name.trim() !== '') {
+    return { id: row.id, kind: 'child_deleted_account', createdAt: row.created_at, name: payload.name.trim() };
   }
   return { id: row.id, kind: 'other', createdAt: row.created_at };
 }
@@ -73,6 +80,12 @@ export function noticeWords(
   timeZone: string | null,
 ): { title: string; body: string } {
   if (notice.kind === 'other') return { title: NOTICE_TEXT.otherTitle, body: NOTICE_TEXT.otherBody };
+  if (notice.kind === 'child_deleted_account') {
+    return {
+      title: NOTICE_TEXT.childDeletedTitle(notice.name),
+      body: NOTICE_TEXT.childDeletedBody(notice.name, noticeDate(notice.createdAt, timeZone)),
+    };
+  }
   const name = notice.changedBy ? names.get(notice.changedBy)?.trim() : undefined;
   const who = name ? name : NOTICE_TEXT.owner;
   return {
