@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { ShellPage } from '../../components/ShellPage';
 import { InviteActions } from '../../components/InviteActions';
+import { VisibilityCard } from '../../components/VisibilityCard';
 import { loadHouseholdAlias, type HouseholdTableClient } from '../../lib/household';
 import type { RpcClient } from '../../lib/idle-settings';
 import { cancelInvite, INVITE_ADULT_SCREEN_PATH, INVITE_TEXT, invitedLine, loadInvites, placesUsed, type OpenInvite } from '../../lib/invites';
@@ -24,11 +25,13 @@ import {
   type PersonRow,
 } from '../../lib/people';
 import { useAuth } from '../../lib/session';
+import { otherParentsName, visibilityCardMode, type VisibilityClient } from '../../lib/visibility';
 
 // People (S5.2; DIP-S5.2 B-3, B-6, R-3; S5.1 DIP-S5.1 B-1, B-8). Everyone active in the household
 // with their role, open invites (each holds a place), the plan's places, "Add a child" and "Invite an
 // adult" while a place is free, and Reset PIN on a child who signs in with a username and PIN.
-// Actions show for parents only; the database and the web routes check again.
+// Actions show for parents only; the database and the web routes check again. S5.3 (DIP-S5.3) adds the
+// "Privacy between parents" card: the owner changes it, any other parent sees it read-only.
 type Message = { ok: boolean; text: string } | null;
 
 export default function People() {
@@ -36,6 +39,7 @@ export default function People() {
   const client = useMemo(() => (supabase ? (supabase as unknown as PeopleClient) : null), [supabase]);
   const router = useRouter();
   const [viewerRole, setViewerRole] = useState<PersonRole | null | 'loading'>('loading');
+  const [viewerIsOwner, setViewerIsOwner] = useState(false);
   const [list, setList] = useState<PeopleState | null>(null);
   const [resetting, setResetting] = useState<string | null>(null);
   const [pin, setPin] = useState('');
@@ -59,6 +63,7 @@ export default function People() {
     void Promise.all([loadMe(supabase), loadHouseholdAlias(supabase as unknown as HouseholdTableClient)]).then(([result, alias]) => {
       if (!active) return;
       setViewerRole(result.status === 'ok' ? result.me.role : null);
+      setViewerIsOwner(result.status === 'ok' && result.me.isOwner);
       setNames({ inviter: result.status === 'ok' ? result.me.displayName : '', household: alias.status === 'ok' ? alias.alias : '' });
     });
     return () => {
@@ -163,6 +168,14 @@ export default function People() {
           </View>
         ))}
       </Card>
+      <VisibilityCard
+        mode={visibilityCardMode(viewerRole === null ? null : { role: viewerRole, isOwner: viewerIsOwner })}
+        client={client as unknown as VisibilityClient}
+        householdId={ok.household.id}
+        parentVisibility={ok.household.parentVisibility}
+        otherParent={otherParentsName(ok.people)}
+        onSaved={(parentVisibility) => setList({ ...ok, household: { ...ok.household, parentVisibility } })}
+      />
       {viewerRole === 'parent' && invites.length > 0 ? (
         <>
           <Text variant="section" level={2}>

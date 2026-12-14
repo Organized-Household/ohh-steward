@@ -5,6 +5,7 @@ import {
   canResetPin,
   checkChildForm,
   fullMessage,
+  HOUSEHOLD_COLUMNS,
   loadPeople,
   maxPlacesFor,
   placesLine,
@@ -18,6 +19,8 @@ import {
 const AVA = '11111111-1111-4111-8111-111111111111';
 const LEO = '22222222-2222-4222-8222-222222222222';
 const NEW = '33333333-3333-4333-8333-333333333333';
+const HOME = '44444444-4444-4444-8444-444444444444';
+const H = { id: HOME, parent_visibility: true };
 
 function client(people: unknown, household: unknown, errors: { people?: unknown; household?: unknown } = {}): PeopleClient {
   return {
@@ -86,11 +89,12 @@ describe('canResetPin (R-3)', () => {
 
 describe('loadPeople', () => {
   it('reads the list, the places and the household code', async () => {
-    const result = await loadPeople(client(ROWS, [{ plan: 'family', login_code: 'ABC234' }]));
+    const result = await loadPeople(client(ROWS, [{ ...H, plan: 'family', login_code: 'ABC234' }]));
     expect(result).toEqual({
       status: 'ok',
       maxPlaces: 5,
       householdCode: 'ABC234',
+      household: { id: HOME, parentVisibility: true },
       people: [
         { id: AVA, displayName: 'Ava', role: 'parent', isOwner: true, signInType: 'email', username: null },
         { id: LEO, displayName: 'Leo', role: 'child', isOwner: false, signInType: 'username_pin', username: 'leo' },
@@ -100,21 +104,33 @@ describe('loadPeople', () => {
 
   it('keeps sign-in details empty when the database leaves them out', async () => {
     const rows = ROWS.map((row) => ({ ...row, sign_in_type: null, username: null }));
-    const result = await loadPeople(client(rows, [{ plan: 'individual', login_code: 'ABC234' }]));
+    const result = await loadPeople(client(rows, [{ ...H, plan: 'individual', login_code: 'ABC234' }]));
     expect(result.status === 'ok' && result.people.every((p) => p.signInType === null && p.username === null)).toBe(true);
     expect(result.status === 'ok' && result.maxPlaces).toBe(1);
   });
 
   it('treats any unexpected answer as an error', async () => {
-    expect(await loadPeople(client(null, [{ plan: 'family', login_code: 'ABC234' }]))).toEqual({ status: 'error' });
+    expect(await loadPeople(client(null, [{ ...H, plan: 'family', login_code: 'ABC234' }]))).toEqual({ status: 'error' });
     expect(await loadPeople(client(ROWS, [], {}))).toEqual({ status: 'error' });
-    expect(await loadPeople(client(ROWS, [{ plan: 'gold', login_code: 'ABC234' }]))).toEqual({ status: 'error' });
-    expect(await loadPeople(client([{ ...ROWS[0], role: 'admin' }], [{ plan: 'family', login_code: 'ABC234' }]))).toEqual({ status: 'error' });
+    expect(await loadPeople(client(ROWS, [{ ...H, plan: 'gold', login_code: 'ABC234' }]))).toEqual({ status: 'error' });
+    expect(await loadPeople(client([{ ...ROWS[0], role: 'admin' }], [{ ...H, plan: 'family', login_code: 'ABC234' }]))).toEqual({ status: 'error' });
     expect(await loadPeople(client(ROWS, [{ plan: 'family' }], { people: { message: 'x' } }))).toEqual({ status: 'error' });
   });
 
+  it('reads the household id and parent visibility, and needs both (DIP-S5.3 D-5)', async () => {
+    const select = vi.fn(async () => ({ data: [{ id: HOME, parent_visibility: false, plan: 'family', login_code: 'ABC234' }], error: null }));
+    const reader: PeopleClient = { rpc: vi.fn(async () => ({ data: ROWS, error: null })), from: vi.fn(() => ({ select })) };
+    const result = await loadPeople(reader);
+    expect(select).toHaveBeenCalledWith(HOUSEHOLD_COLUMNS);
+    expect(HOUSEHOLD_COLUMNS).toContain('parent_visibility');
+    expect(result.status === 'ok' && result.household).toEqual({ id: HOME, parentVisibility: false });
+    expect(await loadPeople(client(ROWS, [{ plan: 'family', login_code: 'ABC234', id: HOME }]))).toEqual({ status: 'error' });
+    expect(await loadPeople(client(ROWS, [{ plan: 'family', login_code: 'ABC234', id: HOME, parent_visibility: 'yes' }]))).toEqual({ status: 'error' });
+    expect(await loadPeople(client(ROWS, [{ plan: 'family', login_code: 'ABC234', id: 'x', parent_visibility: true }]))).toEqual({ status: 'error' });
+  });
+
   it('shows no household code when it is not a real one', async () => {
-    const result = await loadPeople(client(ROWS, [{ plan: 'family', login_code: 'abc' }]));
+    const result = await loadPeople(client(ROWS, [{ ...H, plan: 'family', login_code: 'abc' }]));
     expect(result.status === 'ok' && result.householdCode).toBeNull();
   });
 });
