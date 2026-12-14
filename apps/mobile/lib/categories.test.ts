@@ -5,11 +5,13 @@ import {
   categoryNameError,
   deleteCategory,
   loadCategories,
+  loadDeletedCategories,
   loadHouseholdId,
   messageFor,
   namesToAdd,
   normalizeName,
   renameCategory,
+  restoreCategory,
   showSuggestion,
   sortCategories,
   STARTER_CATEGORIES,
@@ -32,6 +34,10 @@ function fakeDb(answer: Answer) {
       select: (columns) => ({
         is: (column, value) => {
           calls.push({ op: 'select', args: [table, columns, column, value] });
+          return reply();
+        },
+        not: (column, operator, value) => {
+          calls.push({ op: 'selectDeleted', args: [table, columns, column, operator, value] });
           return reply();
         },
       }),
@@ -261,5 +267,45 @@ describe('renaming and deleting', () => {
       ok: false,
       message: 'You already have a category called “Books”.',
     });
+  });
+});
+
+// DIP-S5.5 B-1 (a): parents restore a deleted category.
+describe('deleted categories (S5.5)', () => {
+  it('loads the deleted ones, sorted, asking for rows whose deleted_at is set', async () => {
+    const { db, calls } = fakeDb({ data: [fun, books], error: null });
+    expect(await loadDeletedCategories(db)).toEqual([books, fun]);
+    expect(calls).toEqual([{ op: 'selectDeleted', args: ['categories', 'id, name', 'deleted_at', 'is', null] }]);
+  });
+
+  it('gives null when the answer is unreadable or fails', async () => {
+    expect(await loadDeletedCategories(fakeDb({ data: null, error: { code: 'x' } }).db)).toBeNull();
+    expect(await loadDeletedCategories(fakeDb('throw').db)).toBeNull();
+    expect(await loadDeletedCategories(fakeDb({ data: [{ id: 1 }], error: null }).db)).toBeNull();
+  });
+
+  it('restores by clearing deleted_at on that one row', async () => {
+    const { db, calls } = fakeDb({ data: [{ id: fun.id }], error: null });
+    expect(await restoreCategory(db, fun, [books])).toEqual({ ok: true, message: CATEGORY_MESSAGES.restored });
+    expect(calls).toEqual([{ op: 'update', args: ['categories', { deleted_at: null }, 'id', fun.id, 'id'] }]);
+  });
+
+  it('refuses without a call when a live category has the same name (case and spaces ignored)', async () => {
+    const { db, calls } = fakeDb({ data: [], error: null });
+    const live: Category = { id: 'c-2', name: ' fun ' };
+    expect(await restoreCategory(db, fun, [live])).toEqual({ ok: false, message: CATEGORY_MESSAGES.restoreDuplicate(' fun ') });
+    expect(calls).toEqual([]);
+  });
+
+  it('maps the database refusals', async () => {
+    expect(await restoreCategory(fakeDb({ data: null, error: { code: '23505' } }).db, fun, [])).toEqual({
+      ok: false,
+      message: CATEGORY_MESSAGES.restoreDuplicate('Fun'),
+    });
+    expect(await restoreCategory(fakeDb({ data: [], error: null }).db, fun, [])).toEqual({
+      ok: false,
+      message: CATEGORY_MESSAGES.notAllowed,
+    });
+    expect(await restoreCategory(fakeDb('throw').db, fun, [])).toEqual({ ok: false, message: CATEGORY_MESSAGES.failed });
   });
 });

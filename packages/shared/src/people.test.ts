@@ -3,6 +3,9 @@ import {
   ADD_CHILD_MESSAGES,
   addChildMessage,
   addChildUrl,
+  parsePeopleManageBody,
+  peopleManageUrl,
+  PEOPLE_MANAGE_PATH,
   birthDateFromParts,
   checkAddChild,
   isRealIsoDate,
@@ -83,5 +86,32 @@ describe('urls', () => {
   it('point at the web app of the same environment', () => {
     expect(addChildUrl('preview')).toMatch(/^https:\/\/.+\/api\/people\/add-child$/);
     expect(resetPinUrl('preview')).toMatch(/^https:\/\/.+\/api\/auth\/reset-pin$/);
+  });
+});
+
+describe('people manage body (DIP-S5.5 D-2)', () => {
+  const id = '0f8a2c4e-1111-4222-8333-444455556666';
+  it('reads the action and a lower-cased person id only', () => {
+    expect(parsePeopleManageBody({ action: 'remove', personId: id.toUpperCase(), householdId: 'x' })).toEqual({ action: 'remove', personId: id });
+    expect(parsePeopleManageBody({ action: 'restore', personId: id })).toEqual({ action: 'restore', personId: id });
+    expect(parsePeopleManageBody({ action: 'delete', personId: id })).toEqual({ action: 'delete', personId: id });
+  });
+  it('refuses any other action, a bad id or a wrong shape', () => {
+    for (const bad of [
+      { action: 'hand_off', personId: id },
+      { action: 'REMOVE', personId: id },
+      { action: 'remove', personId: 'not-a-uuid' },
+      { action: 'remove' },
+      { personId: id },
+      [id],
+      null,
+      'remove',
+    ]) {
+      expect(parsePeopleManageBody(bad)).toBeNull();
+    }
+  });
+  it('builds the route address', () => {
+    expect(peopleManageUrl('preview')).toMatch(/^https:\/\/.+\/api\/people\/manage$/);
+    expect(PEOPLE_MANAGE_PATH).toBe('/api/people/manage');
   });
 });

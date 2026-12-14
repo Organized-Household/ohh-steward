@@ -473,10 +473,16 @@ isOneToOne: false
               "expires_at": string,"invite_id": string,"token": string
             }[]
                            },
+"delete_removed_person":
+{ Args: { "p_person_id": string }; Returns: string
+                           },
 "ensure_period":
 { Args: { "p_budget_id": string }; Returns: {
               "end_date": string,"id": string,"start_date": string
             }[]
+                           },
+"hand_off_owner":
+{ Args: { "p_person_id": string }; Returns: undefined
                            },
 "household_invites":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -531,10 +537,21 @@ isOneToOne: false
 "register_household":
 { Args: { "p_auth_user_id": string,"p_billing_period": Database["public"]['Enums']["billing_period"],"p_first_name": string,"p_last_name": string,"p_plan": Database["public"]['Enums']["plan_kind"],"p_time_zone": string }; Returns: string
                            },
+"remove_person":
+{ Args: { "p_person_id": string }; Returns: string
+                           },
+"removed_people":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "can_delete": boolean,"can_restore": boolean,"display_name": string,"id": string,"role": Database["public"]['Enums']["person_role"]
+            }[]
+                           },
 "renew_invite_token":
 { Args: { "p_invite_id": string }; Returns: {
               "expires_at": string,"token": string
             }[]
+                           },
+"restore_person":
+{ Args: { "p_person_id": string }; Returns: string
                            },
 "save_plan":
 { Args: { "p_lines": Json,"p_period_id": string }; Returns: undefined
