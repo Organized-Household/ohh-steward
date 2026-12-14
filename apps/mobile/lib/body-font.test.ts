@@ -77,7 +77,7 @@ describe('the six fonts', () => {
 
   it('shows the Font section in Settings, inside the shell, for everyone', () => {
     const settings = read('app/(app)/settings.tsx');
-    expect(settings).toContain('<ShellPage title="Settings"');
+    expect(settings).toContain('<ShellPage title="Preferences"');
     expect(settings).toMatch(/\n {6}<FontSection \/>\n/);
   });
 

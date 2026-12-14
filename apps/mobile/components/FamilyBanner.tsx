@@ -17,6 +17,8 @@
 // pages' navigator as its child, so it never slides or measures again on a page change. When the page
 // changes, row 2's title and Back fade out and the new ones fade in (150 ms in all, B-1 a); the menu
 // button stays.
+// DIP-STEW-145 D-1, D-2 (owner, Dec 14): tapping the initials circle opens the profile card, with
+// Preferences and Sign out (both left the Menu, D-6).
 import { sizes } from '@ohh/shared';
 import { MENU_COMPACT_HIT_SLOP, MenuButton, TITLE_ROW_FILL_OPACITY, TITLE_ROW_MIN_HEIGHT, useFontFamilies, useThemeColors } from '@ohh/shared/ui';
 import { ChevronLeft } from 'lucide-react-native';
@@ -26,9 +28,11 @@ import { Animated, Image, Pressable, Text as RNText, View, type HostInstance } f
 import STEWARD_LOGO from '../assets/steward-logo.png';
 import type { BannerContent } from '../lib/banner';
 import type { Me } from '../lib/me';
+import { profileKey } from '../lib/profile-card';
 import { useMenuBounds } from '../lib/menu-bounds';
 import { TITLE_FADE_MS, titleChange } from '../lib/shell';
 import { InitialsAvatar } from './InitialsAvatar';
+import { ProfileCard } from './ProfileCard';
 
 export function FamilyBanner({
   content,
@@ -37,6 +41,8 @@ export function FamilyBanner({
   onMenu,
   onBack,
   count,
+  onPreferences,
+  onSignOut,
   children,
 }: {
   content: BannerContent;
@@ -47,6 +53,10 @@ export function FamilyBanner({
   onBack?: () => void;
   /** The badge count on the menu button (DIP-S5.6 D-3). */
   count?: number;
+  /** Opens Preferences from the profile card (DIP-STEW-145 D-4). */
+  onPreferences: () => void;
+  /** Signs out from the profile card (DIP-STEW-145 D-5). */
+  onSignOut: () => Promise<void>;
   /** The page, given row 2's height as the space to leave above its content. */
   children: (topInset: number) => ReactNode;
 }) {
@@ -65,6 +75,13 @@ export function FamilyBanner({
   useEffect(() => () => setLineY(null), [setLineY]);
   const [rowHeight, setRowHeight] = useState<number>(TITLE_ROW_MIN_HEIGHT);
   const row = useTitleFade(title, onBack);
+  const [profileOpen, setProfileOpen] = useState(false);
+  // The card never carries over to another person: it closes whenever who is signed in changes, so a
+  // sign-out then a sign-in (or a switch of accounts) can't open the next person's card by itself.
+  const who = profileKey(me);
+  useEffect(() => {
+    setProfileOpen(false);
+  }, [who]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -103,8 +120,24 @@ export function FamilyBanner({
             </RNText>
           ) : null}
         </View>
-        <InitialsAvatar me={me} />
+        <InitialsAvatar me={me} onPress={me ? () => setProfileOpen(true) : undefined} />
       </View>
+      {me ? (
+        <ProfileCard
+          me={me}
+          visible={profileOpen}
+          onClose={() => setProfileOpen(false)}
+          onPreferences={() => {
+            setProfileOpen(false);
+            onPreferences();
+          }}
+          onSignOut={async () => {
+            // Closed before signing out, so it is never left open for whoever signs in next.
+            setProfileOpen(false);
+            await onSignOut();
+          }}
+        />
+      ) : null}
       <View style={{ flex: 1 }}>
         {children(rowHeight)}
         <View

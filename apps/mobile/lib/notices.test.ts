@@ -373,7 +373,7 @@ describe('a parent turned off my two-step sign-in (S3.6; DIP-S3.6 B-2 (a), build
     const [notice] = noticesFrom([stepRow({ removed_by: OWNER, removed_by_name: 'Ana' })]);
     expect(noticeWords(notice!, new Map(), 'America/Toronto')).toEqual({
       title: 'Two-step sign-in turned off',
-      body: 'Ana turned off two-step sign-in for you on Dec 14. Your password alone signs you in now. You can turn it on again in Settings.',
+      body: 'Ana turned off two-step sign-in for you on Dec 14. Your password alone signs you in now. You can turn it on again in Preferences.',
     });
     expect(noticeWords(notice!, new Map([[OWNER, 'Ana R']]), 'America/Toronto').body).toMatch(/^Ana R turned off/);
   });
