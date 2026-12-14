@@ -6,7 +6,7 @@
 | DIP ID | DIP-S3.6-F1 |
 | Author | Persona 5 (Forge v3) |
 | Date | 2026-12-14 |
-| Readiness | For the reviewer. |
+| Readiness | Approved by the reviewer Dec 14, with four build notes: a 5-second limit on the database question; a test that a refreshed session for the same person reaches the screens; the code screen takes the authenticator from the server (`auth.mfa.listFactors()` reads `/user`), with a test for a session that lists none; a stale check after the question in unlock. |
 | Sources | Coordinator's read-only check of dev, Dec 14 14:19 UTC; dev edge and auth logs Dec 14 13:00–14:30 UTC (read-only); `apps/mobile/lib/session.tsx`, `apps/mobile/lib/two-step.ts`, `supabase/migrations/20261215040000_two_step_sign_in.sql` |
 
 ## What happened
@@ -20,13 +20,14 @@
   1. the existing local rule (`sessionNeedsCode`): a verified factor in the session and no aal2 means the code screen, with no network call;
   2. a token at aal2 means signed in, with no network call;
   3. otherwise the app calls `my_two_step_ok()` (already shipped in S3.6, D-6, granted to `authenticated`, looks only at the caller's own sign-in). `false` means the code screen.
-- **D-2. When the question can't be answered** (no connection, an error, an answer that isn't true or false), the app goes on as signed in, as before this fix. The database still refuses a session that owes its code, so nothing is shown that shouldn't be; the friendly "lost connection, Try again" screen is STEW-139.
-- **D-3. Stale answers are dropped.** An answer is used only if the same person is still signed in, has passed the idle check, and the app isn't locked.
+- **D-2. When the question can't be answered** (no connection, an error, an answer that isn't true or false, or no answer within 5 seconds), the app goes on as signed in, as before this fix. The database still refuses a session that owes its code, so nothing is shown that shouldn't be; the friendly "lost connection, Try again" screen is STEW-139.
+- **D-3. Stale answers are dropped.** After a token refresh, an answer is used only if its session is still the current one (the auth callback stores the new session first), has passed the idle check, and the app isn't locked (`answerStillCurrent`). After an unlock, it is used only if the same session is current and the app is still on the lock screen.
+- **D-6. The code screen asks the server for the authenticator.** `verifyTwoStepCode` takes the factors from `auth.mfa.listFactors()`, which supabase-js 2.120.0 answers from `getUser()` (the server's `/user`), never from the session's own copy. No change needed; a test now covers a session that lists none.
 - **D-4. Two-step stays optional** (owner, Dec 14: "i want an optional MFA/2FA"). Nothing here turns it on for anyone; a person with no verified authenticator gets `true` and is never asked for a code.
 - **D-5. Out of scope:** other kinds of refused session (a temporary password, a forced sign-out) and the plain "can't open your account" message on every screen belong to STEW-139 AC3.
 
 ## Tests
-- `two-step.test.ts`: `serverTwoStep` maps true, false, an error, a wrong shape and a thrown call; `resolveSessionKind` uses the local rule first, skips the network at aal2, asks the database otherwise, and goes on as signed in when it can't tell. Invented people only.
+- `two-step.test.ts`: `serverTwoStep` maps true, false, an error, a wrong shape, a thrown call and a call that never settles; `resolveSessionKind` uses the local rule first, skips the network at aal2, asks the database otherwise, and goes on as signed in when it can't tell. `answerStillCurrent` keeps a refreshed session for the same person and drops older, other, signed-out and locked ones; the auth callback stores the session before the check; the code screen challenges the factor from `listFactors` when the session lists none and never reads the session's factors. Invented people only.
 - No database change; pgTAP for `my_two_step_ok` already exists (S3.6).
 
 ## Phone taps

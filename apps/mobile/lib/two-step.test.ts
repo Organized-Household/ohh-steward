@@ -14,8 +14,10 @@ import {
   nextAuthenticatorName,
   qrSvgFrom,
   removeAuthenticator,
+  answerStillCurrent,
   resolveSessionKind,
   serverTwoStep,
+  verifyTwoStepCode,
   sessionNeedsCode,
   startSetup,
   tokenLevel,
@@ -104,10 +106,64 @@ describe('asking the database whether a sign-in owes its code (DIP-S3.6-F1)', ()
     expect(passed.calls).toEqual([]);
   });
 
+  it('gives up on a call that never settles and goes on as signed in (D-2)', async () => {
+    const hanging = { rpc: () => new Promise<never>(() => undefined) };
+    expect(await serverTwoStep(hanging, 20)).toBe('unknown');
+    expect(await resolveSessionKind({ rpc: () => new Promise<never>(() => undefined) }, { access_token: token({ aal: 'aal1' }), user: {} })).toBe('signed-in');
+  }, 10000);
+
   it('goes on as signed in when the database cannot be asked (D-2)', async () => {
     expect(await resolveSessionKind(answering('throw').client, { access_token: token({ aal: 'aal1' }), user: {} })).toBe('signed-in');
     expect(await resolveSessionKind(answering({ data: null, error: { code: 'PGRST' } }).client, { access_token: token({ aal: 'aal1' }), user: {} })).toBe('signed-in');
     expect(await resolveSessionKind(null, { access_token: token({ aal: 'aal1' }), user: {} })).toBe('signed-in');
+  });
+});
+
+describe('an answer for a refreshed or unlocked session reaches the screens only while it is current (DIP-S3.6-F1 D-3)', () => {
+  const first = { user: { id: P1 } };
+  const refreshed = { user: { id: P1 } };
+  it('a refreshed session for the same person reaches state', () => {
+    expect(answerStillCurrent(refreshed, refreshed, P1, 'signed-in')).toBe(true);
+    expect(answerStillCurrent(refreshed, refreshed, P1, 'needs-code')).toBe(true);
+  });
+  it('an older session, another person, a sign-out or a lock drops the answer', () => {
+    expect(answerStillCurrent(first, refreshed, P1, 'signed-in')).toBe(false);
+    expect(answerStillCurrent(refreshed, refreshed, P2, 'signed-in')).toBe(false);
+    expect(answerStillCurrent(refreshed, null, P1, 'signed-out')).toBe(false);
+    expect(answerStillCurrent(refreshed, refreshed, null, 'loading')).toBe(false);
+    expect(answerStillCurrent(refreshed, refreshed, P1, 'locked')).toBe(false);
+  });
+  it('the auth callback stores the new session before the refresh branch checks it', () => {
+    const source = readFileSync(join(__dirname, 'session.tsx'), 'utf8');
+    const callback = source.slice(source.indexOf('client.auth.onAuthStateChange('));
+    const stored = callback.indexOf('sessionRef.current = session;');
+    expect(stored).toBeGreaterThan(-1);
+    expect(stored).toBeLessThan(callback.indexOf('answerStillCurrent(session, sessionRef.current'));
+    const unlock = source.slice(source.indexOf('const unlock = useCallback'));
+    expect(unlock.indexOf('await stateFor(client, session)')).toBeLessThan(unlock.indexOf('if (sessionRef.current !== session'));
+  });
+});
+
+describe('the code screen finds the authenticator from the server, not the session (DIP-S3.6-F1)', () => {
+  it('challenges the factor that listFactors returns, when the session listed none', async () => {
+    const challenged: string[] = [];
+    const mfa = {
+      listFactors: async () => ({ data: { all: [{ id: 'f-old', status: 'verified', factor_type: 'totp' }], totp: [{ id: 'f-old', status: 'verified' }] }, error: null }),
+      challengeAndVerify: async ({ factorId }: { factorId: string; code: string }) => {
+        challenged.push(factorId);
+        return { data: { access_token: token({ aal: 'aal2' }) }, error: null };
+      },
+    };
+    const session = { access_token: token({ aal: 'aal1' }), user: { factors: [] } };
+    expect(sessionNeedsCode(session)).toBe(false);
+    const result = await verifyTwoStepCode(mfa as never, '123456');
+    expect(result.ok).toBe(true);
+    expect(challenged).toEqual(['f-old']);
+  });
+  it('the code screen never reads the session\'s own list of authenticators', () => {
+    const screen = readFileSync(join(__dirname, '..', 'app', 'two-step.tsx'), 'utf8');
+    expect(screen).not.toMatch(/\.factors\b/);
+    expect(screen).toMatch(/verifyTwoStepCode\(auth\.mfa, code\)/);
   });
 });
 

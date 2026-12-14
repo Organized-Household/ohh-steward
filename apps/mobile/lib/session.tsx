@@ -15,7 +15,7 @@ import { loadIdleMinutes } from './idle-settings';
 import { clearOnSignOut } from './local-notifications';
 import { phoneNotifier } from './notifier';
 import { faceStorage, holdTokenRefresh, idleStorage, supabaseFor } from './supabase';
-import { resolveSessionKind } from './two-step';
+import { answerStillCurrent, resolveSessionKind } from './two-step';
 
 // DIP-S3.6 D-3: 'needs-code' is a sign-in whose person has two-step on and hasn't entered the code
 // yet. The database already refuses it everything; the app shows only the code screen.
@@ -186,8 +186,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // DIP-S3.6-F1 D-1, D-3: asked after this callback returns; a stale answer is dropped.
         setTimeout(() => {
           void stateFor(client, session).then((next) => {
-            const now = stateRef.current;
-            if (sessionRef.current !== session || verified.current !== session.user.id || now.status === 'locked') return;
+            // sessionRef.current was set to this session at the top of this callback.
+            if (!answerStillCurrent(session, sessionRef.current, verified.current, stateRef.current.status)) return;
             setState(next);
           });
         }, 0);
@@ -263,6 +263,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionRef.current = session;
     await idle.unlocked();
     const next = await stateFor(client, session);
+    // DIP-S3.6-F1 D-3: a sign-out or another sign-in during the question wins.
+    if (sessionRef.current !== session || stateRef.current.status !== 'locked') return 'sign-out';
     verified.current = session.user.id;
     holdTokenRefresh(false);
     setGeneration((g) => g + 1);

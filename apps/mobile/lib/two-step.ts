@@ -129,14 +129,41 @@ export function sessionNeedsCode(session: SessionLike): boolean {
 /** The database's own answer (my_two_step_ok, DIP-S3.6 D-1, D-6), or 'unknown' when it can't be read. */
 export type ServerTwoStep = 'ok' | 'needs-code' | 'unknown';
 
-export async function serverTwoStep(client: RpcClient): Promise<ServerTwoStep> {
+/** How long the app waits for the database's answer before going on (DIP-S3.6-F1 D-2). */
+export const SERVER_TWO_STEP_TIMEOUT_MS = 5000;
+
+export async function serverTwoStep(client: RpcClient, timeoutMs: number = SERVER_TWO_STEP_TIMEOUT_MS): Promise<ServerTwoStep> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const late = new Promise<ServerTwoStep>((resolve) => {
+    timer = setTimeout(() => resolve('unknown'), timeoutMs);
+  });
+  const asked = (async (): Promise<ServerTwoStep> => {
+    try {
+      const { data, error } = await client.rpc('my_two_step_ok');
+      if (error || typeof data !== 'boolean') return 'unknown';
+      return data ? 'ok' : 'needs-code';
+    } catch {
+      return 'unknown';
+    }
+  })();
   try {
-    const { data, error } = await client.rpc('my_two_step_ok');
-    if (error || typeof data !== 'boolean') return 'unknown';
-    return data ? 'ok' : 'needs-code';
-  } catch {
-    return 'unknown';
+    return await Promise.race([asked, late]);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
+}
+
+/**
+ * DIP-S3.6-F1 D-3: an answer worked out for `answered` is used only while that same session is
+ * still the current one, has passed the idle check, and the app isn't locked.
+ */
+export function answerStillCurrent<S extends { user: { id: string } }>(
+  answered: S,
+  current: S | null,
+  verifiedUserId: string | null,
+  status: string,
+): boolean {
+  return current === answered && verifiedUserId === answered.user.id && status !== 'locked';
 }
 
 /**
