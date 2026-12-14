@@ -12,7 +12,7 @@ begin
   end if;
 end $$;
 
-select plan(47);
+select plan(51);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -81,11 +81,15 @@ $$;
 select is(pg_temp.new_user('rowan')::text is not null, true, 'setup: Rowan has an Auth user');
 select is(pg_temp.new_user('ivy')::text is not null, true, 'setup: Ivy has an Auth user');
 select is(pg_temp.new_user('quinn')::text is not null, true, 'setup: Quinn has an Auth user');
+select is(pg_temp.new_user('sage')::text is not null, true, 'setup: Sage has an Auth user');
 
 -- 1. The wording on record (B-1) -----------------------------------------------------------
 select is((select wording from private.age_attestation_wordings where version = 'age-18-v1'),
           'I''m 18 or older, and I''m the adult setting up this household.',
           'age-18-v1 keeps the exact words shown on the sign-up page');
+select is((select wording from private.age_attestation_wordings where version = 'age-18-individual-v1'),
+          'I''m 18 or older, and I''m setting up this account.',
+          'age-18-individual-v1 keeps the exact words shown on the Individual sign-up page (DIP-STEW-142 D-3)');
 
 -- 2. Only the server may run the function, and only the new form exists -------------------
 select is(has_function_privilege('anon',
@@ -148,6 +152,14 @@ select is(pg_temp.try_as('postgres', format(
             'update private.age_attestations set wording_version = %L where household_id = %L',
             'made-up', pg_temp.id('larch'))),
           'error:23503', 'a statement must name a known wording');
+
+-- 4b. DIP-STEW-142 D-3: the Individual wording is accepted and saved as its own version -------
+select is(pg_temp.register('sage', 'Sage', 'Holt', 'age-18-individual-v1') ~ '^[0-9a-f-]{36}$', true,
+          'with age-18-individual-v1 the account is made');
+select is((select a.wording_version from private.age_attestations a
+             join public.people p on p.household_id = a.household_id
+           where p.auth_user_id = pg_temp.id('sage')),
+          'age-18-individual-v1', 'the statement names the Individual wording version');
 
 -- 5. AC4: no birth date anywhere on the owner path --------------------------------------------
 select is((select count(*)::int from information_schema.columns

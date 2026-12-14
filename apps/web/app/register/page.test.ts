@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { AGE_ATTESTATION } from '@ohh/shared';
+import { AGE_ATTESTATION, AGE_ATTESTATIONS } from '@ohh/shared';
 import { REGISTER_MESSAGES, sendRegistration, type RegisterInput } from '../../lib/register-form';
-import RegisterPage, { metadata } from './page';
-import { initialPlan } from './plan';
+import RegisterPage, { generateMetadata } from './page';
+import { REGISTER_METADATA, initialPlan } from './plan';
 import { REGISTER_TEXT, RegisterContent, RegisterDone, canSubmit } from './register-content';
 
 // DIP-S4.2 D-1, D-2, D-7, B-5, R-1. Invented names only.
@@ -24,14 +24,16 @@ const pressed = (html: string) =>
 
 describe('the sign-up page (D-1, D-2)', () => {
   it('has its title, one heading and the owner line', async () => {
-    expect(metadata.title).toBe('Sign up your household · Steward');
-    const html = renderToStaticMarkup(await RegisterPage({ searchParams: Promise.resolve({ plan: 'individual' }) }));
+    expect((await generateMetadata({ searchParams: Promise.resolve({}) })).title).toBe(
+      'Sign up your household · Steward',
+    );
+    const html = renderToStaticMarkup(await RegisterPage({ searchParams: Promise.resolve({ plan: 'family' }) }));
     expect(html.match(/<h1/g)).toHaveLength(1);
     const text = textOf(html);
-    expect(text).toContain(REGISTER_TEXT.title);
-    expect(text).toContain(REGISTER_TEXT.lead);
+    expect(text).toContain(REGISTER_TEXT.family.title);
+    expect(text).toContain(REGISTER_TEXT.family.lead);
     expect(text).toContain(REGISTER_TEXT.alreadySignedUp);
-    expect(pressed(html)).toEqual(['Family:false', 'Individual:true', 'Monthly:false', 'Yearly:true']);
+    expect(pressed(html)).toEqual(['Family:true', 'Individual:false', 'Monthly:false', 'Yearly:true']);
   });
 
   it('starts on the plan from the home page link, and on Family otherwise', () => {
@@ -99,6 +101,68 @@ describe('the sign-up page (D-1, D-2)', () => {
     const phone = css.split('@media (max-width: 760px)')[1] ?? '';
     expect(phone).toMatch(/\.layout,\s*\.choices,\s*\.fields\s*\{\s*grid-template-columns: minmax\(0, 1fr\);/);
     expect(css).toMatch(/\.choice\[aria-pressed='true'\]/);
+  });
+});
+
+describe('the Individual sign-up says "account", not "household" (DIP-STEW-142)', () => {
+  it('has the Individual title, heading, lead, name note and button (D-1, D-2)', async () => {
+    expect((await generateMetadata({ searchParams: Promise.resolve({ plan: 'individual' }) })).title).toBe(
+      'Sign up · Steward',
+    );
+    expect(REGISTER_METADATA.individual.description).not.toMatch(/household/i);
+    const html = renderToStaticMarkup(await RegisterPage({ searchParams: Promise.resolve({ plan: 'individual' }) }));
+    expect(html.match(/<h1/g)).toHaveLength(1);
+    const text = textOf(html);
+    expect(text).toContain('Sign up');
+    expect(text).toContain("You'll be the account owner.");
+    expect(text).toContain('Your account is named after your last name.');
+    expect(text).toContain('Create my account');
+    expect(text).toContain(AGE_ATTESTATIONS.individual.wording);
+  });
+
+  it('shows no "household" on the Individual page, apart from the Family option card (D-1)', async () => {
+    const html = renderToStaticMarkup(await RegisterPage({ searchParams: Promise.resolve({ plan: 'individual' }) }));
+    const familyCard = 'Up to 5 people, a budget for each, and a shared household budget';
+    const text = textOf(html);
+    expect(text).toContain(familyCard);
+    expect(text.replace(familyCard, '')).not.toMatch(/household/i);
+  });
+
+  it('keeps the Family page as it was (D-4)', () => {
+    const text = textOf(render('family'));
+    expect(text).toContain(REGISTER_TEXT.family.title);
+    expect(text).toContain('Create my household');
+    expect(text).toContain(AGE_ATTESTATIONS.family.wording);
+    expect(text).not.toContain(AGE_ATTESTATIONS.individual.wording);
+    expect(REGISTER_METADATA.family.title).toBe('Sign up your household · Steward');
+  });
+
+  it('follows the plan picked on the page (D-2)', () => {
+    const individual = textOf(render('individual'));
+    expect(individual).toContain('Create my account');
+    expect(individual).not.toContain('Create my household');
+  });
+
+  it('says "account" when an Individual sign-up fails', async () => {
+    const offline = async () => {
+      throw new Error('offline');
+    };
+    const base: RegisterInput = {
+      firstName: 'Sage',
+      lastName: 'Holt',
+      email: 'sage@example.com',
+      password: 'maple-Syrup-42',
+      plan: 'individual',
+      period: 'monthly',
+      timeZone: 'America/Toronto',
+      ageConfirmed: true,
+    };
+    expect(await sendRegistration(base, offline)).toEqual({ kind: 'message', message: REGISTER_MESSAGES.failedIndividual });
+    expect(REGISTER_MESSAGES.failedIndividual).not.toMatch(/household/i);
+    expect(await sendRegistration({ ...base, plan: 'family' }, offline)).toEqual({
+      kind: 'message',
+      message: REGISTER_MESSAGES.failed,
+    });
   });
 });
 

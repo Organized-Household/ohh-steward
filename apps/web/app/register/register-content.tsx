@@ -17,8 +17,8 @@ import { Input } from '@ohh/shared/ui';
 import { StoreButton } from '../home-content';
 import homeStyles from '../home.module.css';
 import {
-  AGE_STATEMENT,
   REGISTER_MESSAGES,
+  ageStatementFor,
   browserTimeZone,
   checkRegisterForm,
   sendRegistration,
@@ -32,23 +32,34 @@ import styles from './register.module.css';
 
 export const REGISTER_TEXT = {
   alreadySignedUp: 'Already signed up? Use the app on your phone.',
-  title: 'Sign up your household',
-  lead: "You'll be the account owner. You can add the rest of the family in the app.",
   planStep: '1. Choose a plan',
   periodLabel: 'How often to pay',
   aboutStep: '2. About you',
-  nameNote: 'Your household is named after your last name. You can give it a family nickname in the app.',
   summaryTitle: 'Your plan',
   tax: 'Tax',
   taxValue: 'Added when you pay',
   beforeTax: 'Before tax',
   noChargeNow: "You won't be charged now. We'll ask you to pay later, before anything is charged.",
-  submit: 'Create my household',
-  submitting: 'Creating your household…',
   doneTitle: 'Check your email',
   doneLead: 'Open the link we sent to confirm your address. Then get the app on your phone and sign in with that email.',
   doneExisting: 'Already have an account? Sign in on the app with this email.',
   backHome: 'Back to the home page',
+  // The lines that name what is being made follow the plan picked on the page: a Family household,
+  // or an Individual account, which is one person and not a household (DIP-STEW-142 D-1, D-2).
+  family: {
+    title: 'Sign up your household',
+    lead: "You'll be the account owner. You can add the rest of the family in the app.",
+    nameNote: 'Your household is named after your last name. You can give it a family nickname in the app.',
+    submit: 'Create my household',
+    submitting: 'Creating your household…',
+  },
+  individual: {
+    title: 'Sign up',
+    lead: "You'll be the account owner.",
+    nameNote: 'Your account is named after your last name.',
+    submit: 'Create my account',
+    submitting: 'Creating your account…',
+  },
 } as const;
 
 export const PLAN_POINTS: Readonly<Record<PlanId, string>> = {
@@ -139,6 +150,7 @@ export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; 
   }
 
   const price = periodPrice(plan, period);
+  const planText = REGISTER_TEXT[plan];
 
   return (
     <div className={styles.page} style={fontVariables}>
@@ -160,8 +172,8 @@ export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; 
         ) : (
           <form className={styles.layout} onSubmit={onSubmit} noValidate>
             <div>
-              <h1 className={`${styles.display} ${styles.title}`}>{REGISTER_TEXT.title}</h1>
-              <p className={styles.lead}>{REGISTER_TEXT.lead}</p>
+              <h1 className={`${styles.display} ${styles.title}`}>{planText.title}</h1>
+              <p className={styles.lead}>{planText.lead}</p>
 
               <section className={styles.card} aria-labelledby="plan-step">
                 <h2 id="plan-step" className={`${styles.display} ${styles.cardTitle}`}>
@@ -230,7 +242,7 @@ export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; 
                     error={errors.password}
                   />
                 </div>
-                <p className={styles.note}>{REGISTER_TEXT.nameNote}</p>
+                <p className={styles.note}>{planText.nameNote}</p>
               </section>
             </div>
 
@@ -279,7 +291,7 @@ export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; 
                   }}
                   aria-invalid={errors.ageConfirmed ? true : undefined}
                 />
-                <span>{AGE_STATEMENT}</span>
+                <span>{ageStatementFor(plan)}</span>
               </label>
               {errors.ageConfirmed ? (
                 <p role="alert" className={styles.error}>
@@ -292,7 +304,7 @@ export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; 
                 disabled={!canSubmit(busy, ageConfirmed)}
                 aria-describedby={ageConfirmed ? undefined : 'age-hint'}
               >
-                {busy ? REGISTER_TEXT.submitting : REGISTER_TEXT.submit}
+                {busy ? planText.submitting : planText.submit}
               </button>
               {ageConfirmed ? null : (
                 <p id="age-hint" className={styles.small}>
