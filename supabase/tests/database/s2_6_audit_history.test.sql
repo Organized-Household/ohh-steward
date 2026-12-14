@@ -39,8 +39,8 @@ language plpgsql as $$
 declare
   v_id uuid := gen_random_uuid();
 begin
-  insert into public.people (id, household_id, display_name, role, sign_in_type, birth_date)
-    values (v_id, p_household, p_name, p_role, 'none', p_birth);
+  insert into public.people (id, household_id, display_name, role, sign_in_type, birth_month)
+    values (v_id, p_household, p_name, p_role, 'none', date_trunc('month', p_birth)::date);
   return v_id;
 end $$;
 
@@ -213,8 +213,8 @@ select is((select array_agg(column_name::text order by ordinal_position) from in
   array['id', 'household_id', 'budget_id', 'actor_person_id', 'kind', 'table_name', 'row_id', 'before', 'after', 'created_at'],
   'audit_events has who, what, when, old and new value, and household');
 select enum_has_labels('public', 'audit_kind',
-  array['visibility_changed', 'owner_changed', 'role_changed', 'person_status_changed', 'child_budget_edit', 'request_decided', 'pin_reset'],
-  'audit_kind lists the seven kinds (S3.2 added pin_reset)');
+  array['visibility_changed', 'owner_changed', 'role_changed', 'person_status_changed', 'child_budget_edit', 'request_decided', 'pin_reset', 'password_set', 'password_reset', 'two_step_removed'],
+  'audit_kind lists the ten kinds (S3.2 added pin_reset, S3.7 password_set and password_reset, S3.6 two_step_removed)');
 
 -- Visibility.
 select is(pg_temp.try_as('owner', format('update public.households set parent_visibility = false where id = %L', pg_temp.id('h1'))),

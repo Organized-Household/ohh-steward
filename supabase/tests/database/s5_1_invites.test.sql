@@ -55,8 +55,8 @@ language plpgsql as $$
 declare
   v_id uuid := gen_random_uuid();
 begin
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_date)
-    values (v_id, pg_temp.id(p_household), pg_temp.new_user(p_email), p_name, p_role, 'email', p_birth);
+  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+    values (v_id, pg_temp.id(p_household), pg_temp.new_user(p_email), p_name, p_role, 'email', date_trunc('month', p_birth)::date);
   insert into t_ids values (p_name, v_id);
   return v_id;
 end $$;
@@ -111,8 +111,8 @@ create function pg_temp.invite(p_person text, p_name text, p_role text, p_birth 
 language plpgsql as $$
 declare
   v_result text := pg_temp.call_as(p_person, format(
-    'select i.invite_id::text || '' '' || i.token from public.create_invite(%L, %L::public.person_role, %L::date, %L) i',
-    p_name, p_role, p_birth, p_email));
+    'select i.invite_id::text || '' '' || i.token from public.create_invite(%L, %L::public.person_role, %L::integer, %L::integer, %L) i',
+    p_name, p_role, extract(year from p_birth)::int, extract(month from p_birth)::int, p_email));
 begin
   if v_result ~ '^error:' then
     return v_result;
@@ -175,9 +175,9 @@ select is(pg_temp.make_household('Solo', 'Sol', 'individual')::text is not null,
 select is(has_table_privilege('authenticated', 'private.invites', 'select'), false,
           'invites: no select for signed-in callers');
 select is(has_table_privilege('anon', 'private.invites', 'select'), false, 'invites: no select for anon');
-select is(has_function_privilege('anon', 'public.create_invite(text, public.person_role, date, text)', 'execute'), false,
+select is(has_function_privilege('anon', 'public.create_invite(text, public.person_role, integer, integer, text)', 'execute'), false,
           'create_invite: not for anon');
-select is(has_function_privilege('authenticated', 'public.create_invite(text, public.person_role, date, text)', 'execute'), true,
+select is(has_function_privilege('authenticated', 'public.create_invite(text, public.person_role, integer, integer, text)', 'execute'), true,
           'create_invite: for signed-in callers (checked inside)');
 select is(has_function_privilege('authenticated', 'public.invite_lookup(text)', 'execute'), false,
           'invite_lookup: server only');
@@ -211,11 +211,11 @@ select is(pg_temp.listed('Hal'), '', 'another household sees no invites');
 select is(pg_temp.invite('Ava', 'X', 'parent', null, 'not-an-email'), 'error:22023:email_invalid', 'a wrong email is refused');
 select is(pg_temp.invite('Ava', '   ', 'parent', null, 'x@example.invalid'), 'error:22023:name_out_of_range', 'a blank name is refused');
 select is(pg_temp.invite('Ava', 'Zed', 'child', null, 'zed@example.invalid'), 'error:22023:details_missing',
-          'a child needs a birth date');
-select is(pg_temp.invite('Ava', 'Zed', 'child', pg_temp.today() + 1, 'zed@example.invalid'), 'error:22023:birth_date_out_of_range',
-          'a child''s birth date follows the S5.2 rule');
+          'a child needs a birth month and year');
+select is(pg_temp.invite('Ava', 'Zed', 'child', (pg_temp.today() + interval '1 month')::date, 'zed@example.invalid'), 'error:22023:birth_date_out_of_range',
+          'a child''s birth month follows the S5.2 rule (DIP-S5.7)');
 select is(pg_temp.invite('Ava', 'Zed', 'other_adult', date '1990-01-01', 'zed@example.invalid'), 'error:22023:birth_date_not_allowed',
-          'an adult has no birth date');
+          'an adult has no birth month');
 select is(pg_temp.invite('Ava', 'Oli again', 'other_adult', null, 'OLI@example.invalid'), 'error:P0001:already_member',
           'someone already in the household is refused');
 
@@ -223,7 +223,7 @@ select is(pg_temp.invite('Ava', 'Oli again', 'other_adult', null, 'OLI@example.i
 select is(pg_temp.places('Elm'), 5, 'Elm: 4 active people and Bea''s invite use 5 places');
 select is(pg_temp.invite('Ava', 'Cal', 'other_adult', null, 'cal@example.invalid'), 'error:P0001:limit_reached:All 5 places are used',
           'AC3: the invite that would be a sixth place is refused');
-select is(pg_temp.call_as('Ava', format('select public.prepare_add_child(%L, %L::date, ''none'', null)::text', 'Lu', date '2016-01-01')),
+select is(pg_temp.call_as('Ava', format('select public.prepare_add_child(%L, 2016, 1, ''none'', null)::text', 'Lu')),
           'error:P0001:limit_reached:All 5 places are used', 'AC3: an open invite also holds the place against a new child');
 select is(pg_temp.state_of(format('insert into public.people (household_id, auth_user_id, display_name, role, sign_in_type) values (%L, %L, ''Fay'', ''other_adult'', ''email'')',
                                   pg_temp.id('Elm'), pg_temp.new_user())),
@@ -296,9 +296,9 @@ update public.people set status = 'removed' where id = pg_temp.id('Kit');
 -- An email child (B-6).
 select is(pg_temp.invite('Pat', 'Eve', 'child', date '2012-09-09', 'eve@example.invalid', 'eve'), 'ok', 'B-6: a parent invites a child by email');
 select is(pg_temp.accept('eve', pg_temp.new_user('eve@example.invalid')) ~ '^[0-9a-f-]{36}$', true, 'B-6: Eve accepts');
-select is((select p.role || ':' || p.birth_date::text || ':' || p.sign_in_type from public.people p
+select is((select p.role || ':' || p.birth_month::text || ':' || p.sign_in_type from public.people p
            where p.display_name = 'Eve' and p.household_id = pg_temp.id('Elm')),
-          'child:2012-09-09:email', 'B-6: Eve is a child with her birth date who signs in by email');
+          'child:2012-09-01:email', 'B-6: Eve is a child with their birth month who signs in by email');
 
 -- One household per sign-in (R-3): Dee already belongs to Hearth.
 select is(pg_temp.invite('Hal', 'Dee', 'parent', null, 'dee@example.invalid', 'dee'), 'error:P0001:already_member',

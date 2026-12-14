@@ -3,8 +3,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// AC5 (TC-3.2-5): the PIN field on the sign-in screen is secure, number-only, six digits, and has
-// no show control. Read from the screen's source, since the phone screens have no render tests yet.
+// AC5 (TC-3.2-5), changed by S3.7 (DIP-S3.7 B-4, owner rule Dec 12: every password field has the
+// eye): the Username mode has one secure "PIN or password" field. Read from the screen's source,
+// since the phone screens have no render tests yet.
 const screen = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../app/sign-in.tsx'), 'utf8');
 
 function inputBlock(id: string): string {
@@ -16,15 +17,31 @@ function inputBlock(id: string): string {
 }
 
 describe('sign-in fields (D-9, AC5)', () => {
-  it('makes the PIN field secure, number-only and six digits long', () => {
-    const pin = inputBlock('sign-in-pin');
-    expect(pin).toContain('type="password"');
-    expect(pin).toContain('keyboard="number-pad"');
-    expect(pin).toContain('maxLength={6}');
+  it('makes the PIN or password field secure, with the eye that every password field has', () => {
+    const secret = inputBlock('sign-in-secret');
+    expect(secret).toContain('type="password"');
+    expect(secret).toContain('label="PIN or password"');
+    expect(secret).not.toContain('keyboard="number-pad"');
+    expect(screen).not.toContain('id="sign-in-pin"');
   });
 
-  it('has no control that shows the PIN', () => {
-    expect(screen).not.toMatch(/show\s*pin|secureTextEntry=\{false\}|type="text"[^>]*sign-in-pin/i);
+  it('never turns secure entry off by hand', () => {
+    expect(screen).not.toMatch(/secureTextEntry=\{false\}/);
+  });
+
+  it('asks for the new password and the optional email twice, the passwords with the eye', () => {
+    for (const id of ['first-password-new', 'first-password-repeat']) {
+      expect(inputBlock(id)).toContain('type="password"');
+      expect(inputBlock(id)).toContain('autoComplete="new-password"');
+    }
+    for (const id of ['first-password-email', 'first-password-email-repeat']) expect(inputBlock(id)).toContain('type="email"');
+  });
+
+  it('calls the username route, not the old child route, and keeps the temporary password out of navigation', () => {
+    expect(screen).toContain('usernameSignInUrl(appEnv)');
+    expect(screen).toContain('firstPasswordUrl(appEnv)');
+    expect(screen).not.toContain('kidSignInUrl');
+    expect(screen).not.toMatch(/router\.(push|replace)|params/);
   });
 
   it('keeps the household code to six capital characters and the username free of corrections', () => {

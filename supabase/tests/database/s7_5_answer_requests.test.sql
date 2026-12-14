@@ -31,8 +31,8 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_date)
-    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', p_birth);
+  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', date_trunc('month', p_birth)::date);
   insert into t_ids values (p_name, v_id);
   return v_id;
 end $$;
@@ -212,7 +212,7 @@ begin
   perform pg_temp.ask('lee', 'h1', pg_temp.budget_of('lee'), 'lee', '7.00', 'Invented lee ask');
 end $$;
 -- Lee turns 19 and signs in: parents can now only view Lee's budget (S2.4, S7.6).
-update public.people set birth_date = (current_date - interval '19 years')::date, first_signed_in_at = now()
+update public.people set birth_month = date_trunc('month', current_date - interval '19 years')::date, first_signed_in_at = now()
   where id = pg_temp.id('lee');
 
 select is((select count(*) from public.purchase_requests where status = 'pending')::int, 5, 'fixtures: five pending requests');

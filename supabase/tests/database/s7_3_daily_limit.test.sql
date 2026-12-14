@@ -31,8 +31,8 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_date)
-    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', p_birth);
+  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', date_trunc('month', p_birth)::date);
   insert into t_ids values (p_name, v_id);
   return v_id;
 end $$;
@@ -217,7 +217,7 @@ select throws_ok(format('insert into public.notices (household_id, recipient_per
 select is(pg_temp.try_as('dad', format('insert into public.daily_limits (household_id, child_person_id, amount) values (%L, %L, 10)',
                                        pg_temp.id('h1'), pg_temp.id('sam'))),
           'ok:1', 'a limit set while the child is 17');
-update public.people set birth_date = (current_date - interval '19 years')::date where id = pg_temp.id('sam');
+update public.people set birth_month = date_trunc('month', current_date - interval '19 years')::date where id = pg_temp.id('sam');
 insert into t_ids values ('sam50', pg_temp.spend('sam', 50, pg_temp.today()));
 select is(pg_temp.status(pg_temp.id('sam50')), 'not_needed', 'once 18 or over, spending over the old limit is not marked');
 select is(pg_temp.notices_for(pg_temp.id('sam50')), 0::bigint, 'and leaves no notice');

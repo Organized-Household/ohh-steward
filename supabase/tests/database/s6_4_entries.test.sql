@@ -50,8 +50,8 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_date)
-    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', p_birth);
+  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', date_trunc('month', p_birth)::date);
   insert into t_ids values (p_name, v_id);
   return v_id;
 end $$;
@@ -366,7 +366,7 @@ select is(pg_temp.try_as('Eve', pg_temp.del_sql(pg_temp.id('PatT'))), 'ok:0', 'A
 select is(pg_temp.try_as('Kit', pg_temp.del_sql(pg_temp.id('KitT2'))), 'ok:1', 'AC2: a child deletes their own entry');
 select is(pg_temp.try_as('Sam', pg_temp.restore_sql(pg_temp.id('KitT2'))), 'ok:1', 'AC2: the other parent restores it');
 select is(pg_temp.try_as('Kit', pg_temp.del_sql(pg_temp.id('KitT2'))), 'ok:1', 'AC2: the child deletes it again');
-update public.people set birth_date = (current_date - interval '20 years')::date, first_signed_in_at = now()
+update public.people set birth_month = date_trunc('month', current_date - interval '20 years')::date, first_signed_in_at = now()
   where id = pg_temp.id('Kit');
 select is(pg_temp.try_as('Pat', pg_temp.restore_sql(pg_temp.id('KitT2'))), 'ok:0',
   'AC2: at 18+ after first sign-in, a parent restores nothing in the child''s budget');

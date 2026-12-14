@@ -43,8 +43,8 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_date)
-    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', p_birth);
+  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', date_trunc('month', p_birth)::date);
   insert into t_ids values (p_name, v_id);
   insert into t_users values (p_name, v_user);
   return v_id;
@@ -105,8 +105,8 @@ select pg_temp.add_stranger('Quinn');
 select ok(
   (select pg_get_function_result(p.oid) from pg_proc p
      where p.oid = 'public.my_person()'::regprocedure)
-  = 'TABLE(display_name text, role person_role, is_owner boolean, person_id uuid, is_minor boolean)',
-  'my_person() returns display_name, role, is_owner, person_id and is_minor only (batch 2 people-columns fix)');
+  = 'TABLE(display_name text, role person_role, is_owner boolean, person_id uuid, is_minor boolean, body_font text)',
+  'my_person() returns display_name, role, is_owner, person_id, is_minor and the caller''s own body_font only (batch 2 people-columns fix; S1.7)');
 select ok((select prosecdef from pg_proc where oid = 'public.my_person()'::regprocedure),
   'my_person() is security definer');
 select ok((select proconfig @> array['search_path=""'] from pg_proc

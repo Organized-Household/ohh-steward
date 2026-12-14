@@ -1,14 +1,10 @@
-import { addChildUrl, birthDateFromParts, MAX_PERSON_NAME, type ChildSignInType } from '@ohh/shared';
+import { addChildUrl, MAX_PERSON_NAME, type ChildSignInType } from '@ohh/shared';
 import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Chip } from '../../components/Chip';
-import { InviteActions } from '../../components/InviteActions';
 import { ShellPage } from '../../components/ShellPage';
-import { loadHouseholdAlias, type HouseholdTableClient } from '../../lib/household';
-import type { RpcClient } from '../../lib/idle-settings';
-import { checkChildInviteForm, createInvite, INVITE_TEXT, type MadeLink } from '../../lib/invites';
 import { loadMe } from '../../lib/me';
 import {
   ADD_CHILD_TEXT,
@@ -22,14 +18,13 @@ import {
 } from '../../lib/people';
 import { useAuth } from '../../lib/session';
 
-// Add a child (S5.2 AC1 to AC5; DIP-S5.2 B-1, B-5, D-2, D-3). Name, birth date as three number
-// fields (no date-picker module, so the runtime fingerprint stays the same), and how they sign in:
+// Add a child (S5.2 AC1 to AC5; DIP-S5.2 B-1, B-5, D-2, D-3). Name, birth month and year as two
+// number fields (DIP-S5.7 D-3: no day is asked or kept; no date-picker module, so the runtime
+// fingerprint stays the same), and how they sign in:
 // Username and PIN, or No app access. After saving, a Username and PIN child's household code and
-// username are shown to pass on; the PIN is never shown back. S5.1 (DIP-S5.1 B-6) adds Email: the
-// child gets an invite link and signs in with their own email; it holds a place until it is used.
+// username are shown to pass on; the PIN is never shown back. S3.7 (DIP-S3.7 B-1) takes away the
+// Email choice S5.1 added: every login is made by a parent, and children keep username and PIN.
 type Done = { name: string; username: string | null; householdCode: string | null } | null;
-type Invited = (MadeLink & { name: string; email: string }) | null;
-type Mode = ChildSignInType | 'email';
 
 export default function AddChild() {
   const { config, client, state } = useAuth();
@@ -38,12 +33,7 @@ export default function AddChild() {
   const [displayName, setDisplayName] = useState('');
   const [year, setYear] = useState('');
   const [month, setMonth] = useState('');
-  const [day, setDay] = useState('');
-  const [signInType, setSignInType] = useState<Mode>('username_pin');
-  const [email, setEmail] = useState('');
-  const [emailError, setEmailError] = useState<string | undefined>(undefined);
-  const [invited, setInvited] = useState<Invited>(null);
-  const [names, setNames] = useState({ inviter: '', household: '' });
+  const [signInType, setSignInType] = useState<ChildSignInType>('username_pin');
   const [username, setUsername] = useState('');
   const [pin, setPin] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -54,10 +44,8 @@ export default function AddChild() {
   useEffect(() => {
     if (!client || state.status !== 'signed-in') return;
     let active = true;
-    void Promise.all([loadMe(client), loadHouseholdAlias(client as unknown as HouseholdTableClient)]).then(([result, alias]) => {
-      if (!active) return;
-      setIsParent(result.status === 'ok' && result.me.role === 'parent');
-      setNames({ inviter: result.status === 'ok' ? result.me.displayName : '', household: alias.status === 'ok' ? alias.alias : '' });
+    void loadMe(client).then((result) => {
+      if (active) setIsParent(result.status === 'ok' && result.me.role === 'parent');
     });
     return () => {
       active = false;
@@ -66,7 +54,7 @@ export default function AddChild() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || isParent === null) return <ShellPage title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH} state="loading" />;
+  if (state.status === 'loading' || state.status === 'locked' || isParent === null) return <ShellPage title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH} state="loading" />;
 
   if (!isParent) {
     return (
@@ -82,38 +70,12 @@ export default function AddChild() {
 
   function clearErrors() {
     setErrors({});
-    setEmailError(undefined);
     setMessage(null);
-  }
-
-  async function invite() {
-    const checked = checkChildInviteForm({ displayName, email, birthDate: birthDateFromParts(year, month, day) });
-    if (!checked.ok) {
-      setErrors({ displayName: checked.errors.displayName, birthDate: checked.errors.birthDate });
-      setEmailError(checked.errors.email);
-      setMessage(null);
-      return;
-    }
-    setBusy(true);
-    clearErrors();
-    const result = await createInvite(supabase as unknown as RpcClient, checked.input);
-    setBusy(false);
-    if (!result.ok) {
-      setErrors({ displayName: result.errors.displayName, birthDate: result.errors.birthDate });
-      setEmailError(result.errors.email);
-      setMessage(result.message);
-      return;
-    }
-    setInvited({ ...result, name: checked.input.displayName, email: checked.input.email });
   }
 
   async function save() {
     if (busy) return;
-    if (signInType === 'email') {
-      await invite();
-      return;
-    }
-    const checked = checkChildForm({ displayName, year, month, day, signInType, username, pin });
+    const checked = checkChildForm({ displayName, year, month, signInType, username, pin });
     if (!checked.ok) {
       setErrors(checked.errors);
       setMessage(null);
@@ -138,28 +100,6 @@ export default function AddChild() {
       username: checked.input.username,
       householdCode: people?.status === 'ok' ? people.householdCode : null,
     });
-  }
-
-  if (invited) {
-    return (
-      <ShellPage title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH}>
-        <Text variant="section" level={2}>
-          {INVITE_TEXT.ready(invited.name)}
-        </Text>
-        <Text tone="mid">{invited.email}</Text>
-        <Text tone="mid">{INVITE_TEXT.readyNote}</Text>
-        <InviteActions
-          appEnv={appEnv}
-          accessToken={token}
-          client={supabase as unknown as RpcClient}
-          invite={{ id: invited.inviteId, email: invited.email }}
-          firstLink={invited}
-          inviterName={names.inviter}
-          householdName={names.household}
-        />
-        <Button label={INVITE_TEXT.done} variant="secondary" onPress={() => (router.canGoBack() ? router.back() : router.replace(PEOPLE_PATH))} />
-      </ShellPage>
-    );
   }
 
   if (done) {
@@ -205,21 +145,8 @@ export default function AddChild() {
           clearErrors();
         }}
       />
-      <Text variant="label">{ADD_CHILD_TEXT.birthDateLabel}</Text>
+      <Text variant="label">{ADD_CHILD_TEXT.birthMonthLabel}</Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <View style={{ flex: 2 }}>
-          <Input
-            id="add-child-year"
-            label={ADD_CHILD_TEXT.year}
-            keyboard="number-pad"
-            maxLength={4}
-            value={year}
-            onChangeText={(text) => {
-              setYear(text);
-              clearErrors();
-            }}
-          />
-        </View>
         <View style={{ flex: 1 }}>
           <Input
             id="add-child-month"
@@ -233,21 +160,21 @@ export default function AddChild() {
             }}
           />
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 2 }}>
           <Input
-            id="add-child-day"
-            label={ADD_CHILD_TEXT.day}
+            id="add-child-year"
+            label={ADD_CHILD_TEXT.year}
             keyboard="number-pad"
-            maxLength={2}
-            value={day}
+            maxLength={4}
+            value={year}
             onChangeText={(text) => {
-              setDay(text);
+              setYear(text);
               clearErrors();
             }}
           />
         </View>
       </View>
-      {errors.birthDate ? <Banner tone="error" title={errors.birthDate} /> : null}
+      {errors.birthMonth ? <Banner tone="error" title={errors.birthMonth} /> : null}
       <Text variant="label">{ADD_CHILD_TEXT.signInLabel}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Chip
@@ -255,14 +182,6 @@ export default function AddChild() {
           selected={signInType === 'username_pin'}
           onPress={() => {
             setSignInType('username_pin');
-            clearErrors();
-          }}
-        />
-        <Chip
-          label={INVITE_TEXT.childEmail}
-          selected={signInType === 'email'}
-          onPress={() => {
-            setSignInType('email');
             clearErrors();
           }}
         />
@@ -305,28 +224,11 @@ export default function AddChild() {
             }}
           />
         </>
-      ) : signInType === 'email' ? (
-        <>
-          <Input
-            id="add-child-email"
-            label={INVITE_TEXT.childEmailLabel}
-            type="email"
-            autoCapitalize="none"
-            autoCorrect={false}
-            value={email}
-            error={emailError}
-            onChangeText={(text) => {
-              setEmail(text);
-              clearErrors();
-            }}
-          />
-          <Text tone="mid">{INVITE_TEXT.childEmailHelp}</Text>
-        </>
       ) : (
         <Text tone="mid">{ADD_CHILD_TEXT.noneHelp}</Text>
       )}
-      {message && !Object.values(errors).includes(message) && message !== emailError ? <Banner tone="error" title={message} /> : null}
-      <Button label={busy ? ADD_CHILD_TEXT.saving : signInType === 'email' ? INVITE_TEXT.childInvite : ADD_CHILD_TEXT.save} onPress={() => void save()} disabled={busy} />
+      {message && !Object.values(errors).includes(message) ? <Banner tone="error" title={message} /> : null}
+      <Button label={busy ? ADD_CHILD_TEXT.saving : ADD_CHILD_TEXT.save} onPress={() => void save()} disabled={busy} />
     </ShellPage>
   );
 }

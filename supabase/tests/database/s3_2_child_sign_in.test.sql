@@ -45,8 +45,8 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, username, birth_date)
-    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, p_sign_in, p_username, p_birth);
+  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, username, birth_month)
+    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, p_sign_in, p_username, date_trunc('month', p_birth)::date);
   insert into t_ids values (p_name, v_id);
   return v_id;
 end $$;
@@ -122,7 +122,7 @@ language sql as $$ select * from private.sign_in_attempts where person_id = pg_t
 select pg_temp.make_household('a', 'Avery');
 select pg_temp.make_household('b', 'Morgan');
 select pg_temp.add_person('a', 'Blake', 'parent', 'email');
-select pg_temp.add_person('a', 'Casey', 'other_adult', 'username_pin', 'casey');
+select pg_temp.add_person('a', 'Casey', 'other_adult', 'username_password', 'casey');
 select pg_temp.add_person('a', 'Sam', 'child', 'username_pin', 'sam', (current_date - interval '11 years')::date);
 select pg_temp.add_person('b', 'SamB', 'child', 'username_pin', 'sam', (current_date - interval '9 years')::date);
 
@@ -131,7 +131,7 @@ select pg_temp.make_household('c', 'Quinn');
 select pg_temp.add_person('c', 'Lee', 'child', 'username_pin', 'lee', (current_date - interval '17 years')::date);
 select pg_temp.add_person('c', 'Robin', 'child', 'username_pin', 'robin', (current_date - interval '19 years')::date);
 select pg_temp.add_person('c', 'Jo', 'child', 'username_pin', 'jo_jo', (current_date - interval '19 years')::date);
-select pg_temp.add_person('c', 'Dana', 'child', 'email', 'dana', (current_date - interval '12 years')::date);
+select pg_temp.add_person('c', 'Dana', 'child', 'email', null, (current_date - interval '12 years')::date);  -- S3.7: an email sign-in has no username
 update public.people set first_signed_in_at = now() - interval '1 day' where id = pg_temp.id('Robin');
 
 select pg_temp.make_household('d', 'Parker');
@@ -199,12 +199,12 @@ select is((select count(*) from private.sign_in_attempts a join public.people p 
           'no count is kept for anyone not found');
 
 -- 3. Usernames per household (TC-3.2-3) ------------------------------------------------
-select throws_ok($$ insert into public.people (household_id, display_name, role, sign_in_type, username, birth_date)
-                    values (pg_temp.id('b'), 'Second Sam', 'child', 'username_pin', 'sam', (current_date - interval '8 years')::date) $$,
+select throws_ok($$ insert into public.people (household_id, display_name, role, sign_in_type, username, birth_month)
+                    values (pg_temp.id('b'), 'Second Sam', 'child', 'username_pin', 'sam', date_trunc('month', current_date - interval '8 years')::date) $$,
                  '23505', null, 'a second sam in the same household is refused');
-select throws_ok($$ update public.people set username = 'SAM' where id = pg_temp.id('Blake') $$,
+select throws_ok($$ update public.people set username = 'SAM' where id = pg_temp.id('Casey') $$,
                  '23514', null, 'a username in capitals is refused by the format check');
-select lives_ok($$ update public.people set username = 'lee' where id = pg_temp.id('Blake') $$,
+select lives_ok($$ update public.people set username = 'lee' where id = pg_temp.id('Casey') $$,
                 'lee in another household is allowed');
 update public.people set username = null where id = pg_temp.id('Blake');
 

@@ -28,10 +28,11 @@ language sql as $$ select id from t_ids where name = p_name $$;
 create function pg_temp.today(p_household text) returns date
 language sql as $$ select (now() at time zone time_zone)::date from public.households where id = pg_temp.id(p_household) $$;
 
--- Born so that the 18th birthday falls p_days after today in the household's time zone
--- (0: today). Subtract the years first, then add the days, so Feb 29 never shifts a case.
-create function pg_temp.born(p_household text, p_years int, p_days int default 0) returns date
-language sql as $$ select ((pg_temp.today(p_household) - make_interval(years => p_years))::date + p_days) $$;
+-- A birth month (always the 1st, DIP-S5.7): p_years and p_months before the household's today.
+create function pg_temp.born(p_household text, p_years int, p_months int default 0) returns date
+language sql as $$
+  select date_trunc('month', pg_temp.today(p_household) - make_interval(years => p_years, months => p_months))::date
+$$;
 
 create function pg_temp.make_household(p_key text, p_name text, p_owner_key text, p_owner_name text, p_time_zone text) returns void
 language plpgsql as $$
@@ -55,7 +56,7 @@ language plpgsql as $$
 declare
   v_id uuid := gen_random_uuid();
 begin
-  insert into public.people (id, household_id, display_name, role, sign_in_type, birth_date, username)
+  insert into public.people (id, household_id, display_name, role, sign_in_type, birth_month, username)
     values (v_id, pg_temp.id(p_household), p_name, p_role, p_sign_in, p_birth, p_username);
   insert into t_ids values (p_key, v_id);
 end $$;
@@ -208,14 +209,14 @@ set constraints all immediate;
 -- them differs from the UTC date, so a rule that ignored the household time zone fails.
 select pg_temp.make_household('k', 'Halvorsen Test Home', 'k_owner', 'Maren Halvorsen', 'Pacific/Kiritimati');
 select pg_temp.add_person('k_par', 'k', 'Tobias Halvorsen', 'parent', 'email');
-select pg_temp.add_person('k_17', 'k', 'Ilse Halvorsen', 'child', 'email', pg_temp.born('k', 18, 1));
-select pg_temp.add_person('k_18', 'k', 'Sander Halvorsen', 'child', 'none', pg_temp.born('k', 18, 0));
+select pg_temp.add_person('k_17', 'k', 'Ilse Halvorsen', 'child', 'email', pg_temp.born('k', 18, 0));
+select pg_temp.add_person('k_18', 'k', 'Sander Halvorsen', 'child', 'none', pg_temp.born('k', 18, 1));
 select pg_temp.add_person('k_oa', 'k', 'Greta Halvorsen', 'other_adult', 'email');
 
 select pg_temp.make_household('p', 'Tuilagi Test Home', 'p_owner', 'Sina Tuilagi', 'Pacific/Pago_Pago');
 select pg_temp.add_person('p_12', 'p', 'Lagi Tuilagi', 'child', 'none', pg_temp.born('p', 12));
-select pg_temp.add_person('p_17', 'p', 'Malia Tuilagi', 'child', 'username_pin', pg_temp.born('p', 18, 1), 'malia_t');
-select pg_temp.add_person('p_18', 'p', 'Ioane Tuilagi', 'child', 'username_pin', pg_temp.born('p', 18, 0), 'ioane_t');
+select pg_temp.add_person('p_17', 'p', 'Malia Tuilagi', 'child', 'username_pin', pg_temp.born('p', 18, 0), 'malia_t');
+select pg_temp.add_person('p_18', 'p', 'Ioane Tuilagi', 'child', 'username_pin', pg_temp.born('p', 18, 1), 'ioane_t');
 select pg_temp.add_person('p_19', 'p', 'Fetu Tuilagi', 'child', 'none', pg_temp.born('p', 19));
 
 select pg_temp.make_household('d', 'Ostrowski Test Home', 'd_owner', 'Kasia Ostrowski', 'America/Toronto');
@@ -277,10 +278,11 @@ select isnt(pg_temp.today('k'), pg_temp.today('p'), 'setup: the two households a
 select is((select count(*) from public.people where first_signed_in_at is not null), 0::bigint, 'setup: nobody has signed in yet');
 
 -- Ages and birthdays in the household time zone (DVP S2.5 item 2) -----------------------
-select ok(private.is_minor(pg_temp.id('k_17')), 'BD-1: in Kiritimati, a child whose 18th birthday is tomorrow there is under 18');
-select ok(not private.is_minor(pg_temp.id('k_18')), 'BD-2: in Kiritimati, a child whose 18th birthday is today there is 18');
-select ok(private.is_minor(pg_temp.id('p_17')), 'BD-3: in Pago Pago, a child whose 18th birthday is tomorrow there is under 18');
-select ok(not private.is_minor(pg_temp.id('p_18')), 'BD-4: in Pago Pago, a child whose 18th birthday is today there is 18');
+-- DIP-S5.7 B-2: a child counts as 18 from the 1st of the month after their 18th birthday month.
+select ok(private.is_minor(pg_temp.id('k_17')), 'BD-1: in Kiritimati, a child in their 18th birthday month there is under 18');
+select ok(not private.is_minor(pg_temp.id('k_18')), 'BD-2: in Kiritimati, a child past their 18th birthday month there is 18');
+select ok(private.is_minor(pg_temp.id('p_17')), 'BD-3: in Pago Pago, a child in their 18th birthday month there is under 18');
+select ok(not private.is_minor(pg_temp.id('p_18')), 'BD-4: in Pago Pago, a child past their 18th birthday month there is 18');
 
 -- Phase "on": household k with parent visibility on, before any child signs in ----------
 -- Columns: case, viewer, target budget, reads, writes. hh:k is k's household budget.
@@ -343,8 +345,8 @@ select pg_temp.grid('signed-in', $g$
 $g$);
 
 -- Phase "p-before": household p, nobody but the owner has signed in --------------------
--- p_12 has no app access (under 18); p_17 (username and PIN) turns 18 tomorrow there;
--- p_18 (username and PIN) turns 18 today there; p_19 has no app access and is 19.
+-- p_12 has no app access (under 18); p_17 (username and PIN) is in their 18th birthday month there;
+-- p_18 (username and PIN) is past their 18th birthday month there; p_19 has no app access and is 19.
 select pg_temp.grid('p-before', $g$
   NA-1  p_owner p_12    yes yes
   PC-1  p_owner p_17    yes yes

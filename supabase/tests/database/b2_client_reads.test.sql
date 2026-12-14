@@ -1,5 +1,5 @@
 -- Batch 2 fix before S7.4: the apps read only columns a signed-in caller may select.
--- Child home and the allowance page read people.birth_date and people.auth_user_id, which the
+-- Child home and the allowance page read people.birth_month and people.auth_user_id, which the
 -- column grant leaves out; under 18 now comes from my_person() and household_people().
 -- The list between the client-reads markers is every (table, column) the phone and the web app
 -- select; apps/mobile/lib/client-reads.test.ts keeps it equal to what the code reads.
@@ -46,8 +46,8 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_date)
-    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', p_birth);
+  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', date_trunc('month', p_birth)::date);
   insert into t_ids values (p_name, v_id);
   insert into t_users values (p_name, v_user);
   return v_id;
@@ -102,8 +102,8 @@ select pg_temp.make_household('b', 'Pat');
 
 -- Shape and privileges ---------------------------------------------------------------
 select is((select pg_get_function_result('public.my_person()'::regprocedure)),
-  'TABLE(display_name text, role person_role, is_owner boolean, person_id uuid, is_minor boolean)',
-  'my_person() returns display_name, role, is_owner, person_id and is_minor');
+  'TABLE(display_name text, role person_role, is_owner boolean, person_id uuid, is_minor boolean, body_font text)',
+  'my_person() returns display_name, role, is_owner, person_id, is_minor and body_font (S1.7)');
 select is((select pg_get_function_result('public.household_people()'::regprocedure)),
   'TABLE(id uuid, display_name text, role person_role, is_owner boolean, sign_in_type sign_in_type, username text, is_minor boolean)',
   'household_people() adds is_minor to its columns');
@@ -225,6 +225,10 @@ select is(
   ('purchase_requests', 'id'),
   ('purchase_requests', 'reason'),
   ('purchase_requests', 'status'),
+  ('transaction_splits', 'amount'),
+  ('transaction_splits', 'category_id'),
+  ('transaction_splits', 'position'),
+  ('transaction_splits', 'transaction_id'),
   ('transactions', 'amount'),
   ('transactions', 'approval_status'),
   ('transactions', 'balance_record_id'),
@@ -245,9 +249,9 @@ select is(
    where not has_column_privilege('authenticated', 'public.' || t, c, 'SELECT')),
   '{}'::text[],
   'signed-in callers can read every column the apps select');
-select ok(not has_column_privilege('authenticated', 'public.people', 'birth_date', 'SELECT')
+select ok(not has_column_privilege('authenticated', 'public.people', 'birth_month', 'SELECT')
           and not has_column_privilege('authenticated', 'public.people', 'auth_user_id', 'SELECT'),
-  'signed-in callers still cannot read people.birth_date or people.auth_user_id');
+  'signed-in callers still cannot read people.birth_month or people.auth_user_id');
 
 select * from finish();
 rollback;

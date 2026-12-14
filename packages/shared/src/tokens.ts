@@ -196,6 +196,42 @@ export const nativeFontFamilies: Readonly<Record<FontRole, Partial<Record<FontWe
   body: { 400: 'Inter_400Regular', 500: 'Inter_500Medium', 600: 'Inter_600SemiBold' },
 };
 
+// S1.7 (DIP-S1.7): each person picks their own body font. Headings stay in Fraunces (B-2 (a)).
+// The six names are exactly the check in supabase/migrations/20261215030000_person_body_font.sql;
+// a test reads that file and checks the two lists match.
+export const BODY_FONT_NAMES = ['inter', 'roboto', 'open_sans', 'lato', 'nunito', 'atkinson'] as const;
+export type BodyFontName = (typeof BODY_FONT_NAMES)[number];
+export const DEFAULT_BODY_FONT: BodyFontName = 'inter';
+
+export function isBodyFont(value: unknown): value is BodyFontName {
+  return typeof value === 'string' && (BODY_FONT_NAMES as readonly string[]).includes(value);
+}
+
+/**
+ * The Expo family name for each weight the app asks for, per body font. Lato has no 500 or
+ * 600, so it uses its nearest weights: 500 -> Regular, 600 -> Bold (B-3 (a)). "atkinson" is
+ * Atkinson Hyperlegible Next, which has all three weights (B-3 (a)).
+ */
+export const bodyFontFamilies: Readonly<Record<BodyFontName, Readonly<Record<FontWeight, string>>>> = {
+  inter: { 400: 'Inter_400Regular', 500: 'Inter_500Medium', 600: 'Inter_600SemiBold' },
+  roboto: { 400: 'Roboto_400Regular', 500: 'Roboto_500Medium', 600: 'Roboto_600SemiBold' },
+  open_sans: { 400: 'OpenSans_400Regular', 500: 'OpenSans_500Medium', 600: 'OpenSans_600SemiBold' },
+  lato: { 400: 'Lato_400Regular', 500: 'Lato_400Regular', 600: 'Lato_700Bold' },
+  nunito: { 400: 'Nunito_400Regular', 500: 'Nunito_500Medium', 600: 'Nunito_600SemiBold' },
+  atkinson: {
+    400: 'AtkinsonHyperlegibleNext_400Regular',
+    500: 'AtkinsonHyperlegibleNext_500Medium',
+    600: 'AtkinsonHyperlegibleNext_600SemiBold',
+  },
+};
+
+/** Family names for every role with the given body font; headings stay in Fraunces. */
+export function nativeFontFamiliesFor(
+  body: BodyFontName = DEFAULT_BODY_FONT,
+): Readonly<Record<FontRole, Partial<Record<FontWeight, string>>>> {
+  return { display: nativeFontFamilies.display, body: bodyFontFamilies[body] ?? bodyFontFamilies[DEFAULT_BODY_FONT] };
+}
+
 export interface TypeStyle {
   font: FontRole;
   size: number;

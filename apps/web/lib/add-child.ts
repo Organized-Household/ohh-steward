@@ -36,7 +36,7 @@ function refusalResponse(refusal: DatabaseRefusal): Response {
     case 'username_taken':
       return jsonResponse(409, { error: 'username_taken' });
     case 'birth_date_out_of_range':
-      return jsonResponse(400, { error: 'birth_date_out_of_range', fields: ['birthDate'] });
+      return jsonResponse(400, { error: 'birth_date_out_of_range', fields: ['birthMonth'] });
     case 'invalid_input':
       return jsonResponse(400, { error: 'invalid_input' });
     default:
@@ -127,10 +127,12 @@ export function asRefusal(error: { message?: string; hint?: string | null }): Da
   return code === undefined ? null : { ok: false, error: code, hint: error.hint ?? null };
 }
 
-function args(input: AddChildInput) {
+/** The RPC arguments both calls share: the birth month and year, never a day (DIP-S5.7 D-2). */
+export function addChildRpcArgs(input: AddChildInput) {
   return {
     p_display_name: input.displayName,
-    p_birth_date: input.birthDate,
+    p_birth_year: input.birthYear,
+    p_birth_month: input.birthMonth,
     p_sign_in_type: input.signInType,
     p_username: input.username as string,
   };
@@ -154,7 +156,7 @@ export function supabaseAddChildDeps(settings: ServerSupabaseSettings): AddChild
         ...NO_SESSION,
         global: { headers: { Authorization: `Bearer ${accessToken}` } },
       });
-      const { data, error } = await asCaller.rpc('prepare_add_child', args(input));
+      const { data, error } = await asCaller.rpc('prepare_add_child', addChildRpcArgs(input));
       if (error) {
         const refusal = asRefusal(error);
         if (refusal !== null) return refusal;
@@ -170,7 +172,7 @@ export function supabaseAddChildDeps(settings: ServerSupabaseSettings): AddChild
     },
     async create(actorPersonId, input, authUserId) {
       const { data, error } = await server.rpc('create_child', {
-        ...args(input),
+        ...addChildRpcArgs(input),
         p_actor: actorPersonId,
         p_auth_user_id: authUserId as string,
       });

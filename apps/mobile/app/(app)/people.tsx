@@ -1,17 +1,19 @@
-import { peopleManageUrl, resetPinUrl, type PeopleManageAction } from '@ohh/shared';
+import { peopleManageUrl, removeTwoStepUrl, resetMemberPasswordUrl, resetPinUrl, type MemberLogin, type PeopleManageAction } from '@ohh/shared';
 import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { ShellPage } from '../../components/ShellPage';
 import { InviteActions } from '../../components/InviteActions';
+import { LoginCard } from '../../components/LoginCard';
 import { PersonAdminActions } from '../../components/PersonAdminActions';
 import { RemovedPeopleCard } from '../../components/RemovedPeopleCard';
 import { VisibilityCard } from '../../components/VisibilityCard';
 import { loadHouseholdAlias, type HouseholdTableClient } from '../../lib/household';
 import type { RpcClient } from '../../lib/idle-settings';
-import { cancelInvite, INVITE_ADULT_SCREEN_PATH, INVITE_TEXT, invitedLine, loadInvites, placesUsed, type OpenInvite } from '../../lib/invites';
+import { cancelInvite, INVITE_TEXT, invitedLine, loadInvites, placesUsed, type OpenInvite } from '../../lib/invites';
 import { loadMe, type PersonRole } from '../../lib/me';
+import { ADD_ADULT_SCREEN_PATH, ADD_ADULT_TEXT, canResetPassword, RESET_PASSWORD_TEXT, resetMemberPassword } from '../../lib/member-logins';
 import { handOffOwner, loadRemoved, managePerson, PEOPLE_ADMIN_TEXT, type AdminResult, type RemovedPerson } from '../../lib/people-admin';
 import {
   ADD_CHILD_SCREEN_PATH,
@@ -28,6 +30,7 @@ import {
   type PersonRow,
 } from '../../lib/people';
 import { useAuth } from '../../lib/session';
+import { canTurnOffFor, loadPeopleWithTwoStep, turnOffTwoStepFor } from '../../lib/two-step';
 import { otherParentsName, visibilityCardMode, type VisibilityClient } from '../../lib/visibility';
 
 // People (S5.2; DIP-S5.2 B-3, B-6, R-3; S5.1 DIP-S5.1 B-1, B-8). Everyone active in the household
@@ -37,6 +40,8 @@ import { otherParentsName, visibilityCardMode, type VisibilityClient } from '../
 // "Privacy between parents" card: the owner changes it, any other parent sees it read-only. S5.5
 // (DIP-S5.5) adds Remove from household and Make account owner on each row, and the Removed list with
 // Restore and Delete for good; each asks first, and the database and the route decide who may.
+// S3.7 (DIP-S3.7 B-1, B-2, D-5): Add an adult replaces Invite an adult, and the owner gets Reset
+// password on another adult with a username login; the new temporary password shows once.
 type Message = { ok: boolean; text: string } | null;
 type Retry = { action: PeopleManageAction; person: { id: string; displayName: string } } | null;
 
@@ -57,15 +62,21 @@ export default function People() {
   const [removed, setRemoved] = useState<RemovedPerson[]>([]);
   const [adminBusy, setAdminBusy] = useState(false);
   const [retry, setRetry] = useState<Retry>(null);
+  const [confirmReset, setConfirmReset] = useState<string | null>(null);
+  const [newLogin, setNewLogin] = useState<{ personId: string; name: string; login: MemberLogin } | null>(null);
+  const [withTwoStep, setWithTwoStep] = useState<ReadonlySet<string>>(new Set());
 
   const load = useCallback(async () => {
     if (!client) return;
-    const [people, open, gone] = await Promise.all([
+    const [people, open, gone, twoStep] = await Promise.all([
       loadPeople(client),
       loadInvites(client as unknown as RpcClient),
       loadRemoved(client as unknown as RpcClient),
+      loadPeopleWithTwoStep(client as unknown as RpcClient),
     ]);
     setList(people);
+    // DIP-S3.6 D-5: only parents get anyone back; the database leaves out the viewer.
+    setWithTwoStep(twoStep);
     // Only parents get invites and removed people back; anyone else gets empty lists from the database.
     setInvites(open ?? []);
     setRemoved(gone ?? []);
@@ -95,7 +106,7 @@ export default function People() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || list === null || viewerRole === 'loading') return <ShellPage title={PEOPLE_TEXT.title} back="/home" state="loading" />;
+  if (state.status === 'loading' || state.status === 'locked' || list === null || viewerRole === 'loading') return <ShellPage title={PEOPLE_TEXT.title} back="/home" state="loading" />;
 
   if (list.status !== 'ok') {
     return (
@@ -133,6 +144,18 @@ export default function People() {
     }
   }
 
+  async function resetPassword(person: PersonRow) {
+    if (busy) return;
+    setBusy(true);
+    setMessage(null);
+    setNewLogin(null);
+    const result = await resetMemberPassword(fetch, resetMemberPasswordUrl(appEnv), token, person.id);
+    setBusy(false);
+    setConfirmReset(null);
+    if (result.ok) setNewLogin({ personId: person.id, name: person.displayName, login: result.login });
+    else setMessage({ ok: false, text: result.message });
+  }
+
   async function cancel(invite: OpenInvite) {
     if (cancelling) return;
     setCancelling(invite.id);
@@ -160,6 +183,18 @@ export default function People() {
     const result = await managePerson(fetch, peopleManageUrl(appEnv), token, action, person);
     setAdminBusy(false);
     show(result, { action, person });
+    await load();
+  }
+
+  // DIP-S3.6 D-5: a parent turns off someone else's two-step sign-in through the route.
+  async function turnOffFor(person: PersonRow) {
+    if (adminBusy) return;
+    setAdminBusy(true);
+    setMessage(null);
+    setRetry(null);
+    const result = await turnOffTwoStepFor(fetch, removeTwoStepUrl(appEnv), token, person);
+    setAdminBusy(false);
+    setMessage({ ok: result.ok, text: result.message });
     await load();
   }
 
@@ -212,12 +247,39 @@ export default function People() {
                 <Button label={PEOPLE_TEXT.resetPin} variant="secondary" onPress={() => startReset(person)} />
               )
             ) : null}
+            {canResetPassword(viewer, person) ? (
+              confirmReset === person.id ? (
+                <View style={{ gap: 8 }}>
+                  <Text>{RESET_PASSWORD_TEXT.confirm(person.displayName)}</Text>
+                  <Button label={busy ? RESET_PASSWORD_TEXT.working : RESET_PASSWORD_TEXT.yes} onPress={() => void resetPassword(person)} disabled={busy} />
+                  <Button label={RESET_PASSWORD_TEXT.cancel} variant="secondary" onPress={() => setConfirmReset(null)} disabled={busy} />
+                </View>
+              ) : (
+                <Button
+                  label={RESET_PASSWORD_TEXT.button}
+                  variant="secondary"
+                  onPress={() => {
+                    setConfirmReset(person.id);
+                    setNewLogin(null);
+                    setMessage(null);
+                  }}
+                />
+              )
+            ) : null}
+            {newLogin?.personId === person.id ? (
+              <>
+                <LoginCard name={newLogin.name} login={newLogin.login} />
+                <Button label={ADD_ADULT_TEXT.done} variant="secondary" onPress={() => setNewLogin(null)} />
+              </>
+            ) : null}
             <PersonAdminActions
               viewer={viewer}
               person={person}
               busy={adminBusy}
               onRemove={(target) => manage('remove', target)}
               onMakeOwner={makeOwner}
+              canTwoStep={canTurnOffFor(viewerRole, person.id, withTwoStep)}
+              onTurnOffTwoStep={turnOffFor}
             />
           </View>
         ))}
@@ -270,7 +332,7 @@ export default function People() {
       {placeFree ? (
         <>
           <Button label={PEOPLE_TEXT.addChild} onPress={() => router.push(ADD_CHILD_SCREEN_PATH)} />
-          <Button label={INVITE_TEXT.button} variant="secondary" onPress={() => router.push(INVITE_ADULT_SCREEN_PATH)} />
+          <Button label={ADD_ADULT_TEXT.button} variant="secondary" onPress={() => router.push(ADD_ADULT_SCREEN_PATH)} />
         </>
       ) : viewerRole === 'parent' ? (
         <Text tone="mid">{fullMessage(ok.maxPlaces)}</Text>

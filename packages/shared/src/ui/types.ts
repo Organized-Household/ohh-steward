@@ -43,8 +43,11 @@ export interface InputProps {
   autoCapitalize?: 'none' | 'characters';
   /** Overrides the type's default (on for text, off for email and password). */
   autoCorrect?: boolean;
-  /** Tells password managers what the field holds, for example a new password. */
-  autoComplete?: 'current-password' | 'new-password';
+  /**
+   * Tells password managers what the field holds, for example a new password, or a one-time code
+   * (DIP-S3.6 D-3: iPhones then offer a code from the Passwords app when it is the authenticator).
+   */
+  autoComplete?: 'current-password' | 'new-password' | 'one-time-code';
 }
 
 export interface MenuButtonProps {

@@ -4,7 +4,18 @@ import { Eye, EyeOff } from 'lucide-react-native';
 import { Menu } from 'lucide-react-native';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text as RNText, TextInput, View } from 'react-native';
-import { DEFAULT_COLOR_PAIR, sizes, themeColors, type ColorPairName, type ThemeColors } from '../tokens';
+import {
+  DEFAULT_BODY_FONT,
+  DEFAULT_COLOR_PAIR,
+  nativeFontFamiliesFor,
+  sizes,
+  themeColors,
+  type BodyFontName,
+  type ColorPairName,
+  type FontRole,
+  type FontWeight,
+  type ThemeColors,
+} from '../tokens';
 import {
   LOADING_TEXT,
   MENU_ICON_COLOR,
@@ -55,9 +66,33 @@ export function useThemeColors(): ThemeColors {
   return useContext(ThemeContext);
 }
 
+const BodyFontContext = createContext<BodyFontName>(DEFAULT_BODY_FONT);
+
+/** S1.7: the body font for everything inside. Without it, Inter is used. Headings stay in Fraunces. */
+export function BodyFontProvider({ font, children }: { font: BodyFontName; children: ReactNode }) {
+  return <BodyFontContext.Provider value={font}>{children}</BodyFontContext.Provider>;
+}
+
+export function useBodyFont(): BodyFontName {
+  return useContext(BodyFontContext);
+}
+
+/** Family names for every role in the current body font (headings stay in Fraunces). */
+export function useFontFamilies(): Readonly<Record<FontRole, Partial<Record<FontWeight, string>>>> {
+  return nativeFontFamiliesFor(useBodyFont());
+}
+
+/** The family name for a role and weight in the current body font; throws if a weight is missing. */
+export function useFontFamily(role: FontRole, weight: FontWeight): string {
+  const family = nativeFontFamiliesFor(useBodyFont())[role][weight];
+  if (!family) throw new Error('font_weight_not_bundled');
+  return family;
+}
+
 export function Text({ variant = 'body', tone, level, align = 'start', children }: TextProps) {
   const colors = useThemeColors();
-  const style = nativeText(textSpec(variant, tone), colors);
+  const body = useBodyFont();
+  const style = nativeText(textSpec(variant, tone), colors, body);
   return (
     <RNText
       accessibilityRole={level ? 'header' : undefined}
@@ -80,6 +115,7 @@ export function HeaderBlock({ children }: HeaderBlockProps) {
 
 export function Button({ label, variant = 'primary', onPress, disabled = false }: ButtonProps) {
   const colors = useThemeColors();
+  const body = useBodyFont();
   const spec = buttonSpecs[disabled ? 'disabled' : variant];
   return (
     <Pressable
@@ -89,7 +125,7 @@ export function Button({ label, variant = 'primary', onPress, disabled = false }
       onPress={onPress}
       style={{ ...nativeBox(spec.box, colors), alignItems: 'center', justifyContent: 'center' }}
     >
-      <RNText style={{ ...nativeText(spec.text, colors), textAlign: 'center' }}>{label}</RNText>
+      <RNText style={{ ...nativeText(spec.text, colors, body), textAlign: 'center' }}>{label}</RNText>
     </Pressable>
   );
 }
@@ -109,11 +145,12 @@ export function Input({
   autoComplete,
 }: InputProps) {
   const colors = useThemeColors();
+  const body = useBodyFont();
   const [shown, setShown] = useState(false);
   const isPassword = type === 'password';
   return (
     <View style={nativeBox(inputSpec.container, colors)}>
-      <RNText nativeID={`${id}-label`} style={nativeText(inputSpec.label, colors)}>
+      <RNText nativeID={`${id}-label`} style={nativeText(inputSpec.label, colors, body)}>
         {label}
       </RNText>
       <View style={{ justifyContent: 'center' }}>
@@ -129,9 +166,10 @@ export function Input({
           autoCapitalize={autoCapitalize ?? (type === 'text' ? 'sentences' : 'none')}
           autoCorrect={autoCorrect ?? type === 'text'}
           autoComplete={autoComplete}
+          textContentType={autoComplete === 'one-time-code' ? 'oneTimeCode' : undefined}
           style={{
             ...nativeBox(inputSpec.field, colors),
-            ...nativeText(inputSpec.text, colors),
+            ...nativeText(inputSpec.text, colors, body),
             ...(isPassword ? { paddingRight: sizes.minTouch + 4 } : null),
           }}
         />
@@ -160,7 +198,7 @@ export function Input({
         ) : null}
       </View>
       {error ? (
-        <RNText accessibilityLiveRegion="polite" style={nativeText(inputSpec.error, colors)}>
+        <RNText accessibilityLiveRegion="polite" style={nativeText(inputSpec.error, colors, body)}>
           {error}
         </RNText>
       ) : null}
@@ -170,6 +208,7 @@ export function Input({
 
 export function MenuButton({ label = MENU_LABEL, onPress, compact = false, count }: MenuButtonProps) {
   const colors = useThemeColors();
+  const body = useBodyFont();
   const countText = menuCountText(count);
   return (
     <Pressable
@@ -191,7 +230,7 @@ export function MenuButton({ label = MENU_LABEL, onPress, compact = false, count
           importantForAccessibility="no-hide-descendants"
           style={{ ...nativeBox(menuCountSpec.box, colors), position: 'absolute', top: -2, right: -2, alignItems: 'center' }}
         >
-          <RNText style={nativeText(menuCountSpec.text, colors)}>{countText}</RNText>
+          <RNText style={nativeText(menuCountSpec.text, colors, body)}>{countText}</RNText>
         </View>
       )}
     </Pressable>
@@ -200,34 +239,37 @@ export function MenuButton({ label = MENU_LABEL, onPress, compact = false, count
 
 export function Badge({ label, tone = 'neutral' }: BadgeProps) {
   const colors = useThemeColors();
+  const body = useBodyFont();
   const spec = badgeSpecs[tone];
   return (
     <View style={{ ...nativeBox(spec.box, colors), alignSelf: 'flex-start' }}>
-      <RNText style={nativeText(spec.text, colors)}>{label}</RNText>
+      <RNText style={nativeText(spec.text, colors, body)}>{label}</RNText>
     </View>
   );
 }
 
 export function Banner({ title, message, tone = 'notice' }: BannerProps) {
   const colors = useThemeColors();
+  const body = useBodyFont();
   const spec = bannerSpecs[tone];
   return (
     <View accessibilityLiveRegion={tone === 'error' ? 'assertive' : 'polite'} style={nativeBox(spec.box, colors)}>
-      <RNText style={nativeText(spec.title, colors)}>{title}</RNText>
-      {message ? <RNText style={nativeText(spec.body, colors)}>{message}</RNText> : null}
+      <RNText style={nativeText(spec.title, colors, body)}>{title}</RNText>
+      {message ? <RNText style={nativeText(spec.body, colors, body)}>{message}</RNText> : null}
     </View>
   );
 }
 
 export function Screen({ state = 'ready', message, contentTopInset = 0, children }: ScreenProps) {
   const colors = useThemeColors();
+  const body = useBodyFont();
   const base = nativeBox(screenSpec, colors);
   const top = base.paddingVertical ?? base.padding ?? 0;
   const box = contentTopInset > 0 ? { ...base, paddingTop: top + contentTopInset } : base;
   let content: ReactNode = children;
   if (state === 'loading') {
     content = (
-      <RNText accessibilityLiveRegion="polite" style={nativeText(screenStateText.loading, colors)}>
+      <RNText accessibilityLiveRegion="polite" style={nativeText(screenStateText.loading, colors, body)}>
         {LOADING_TEXT}
       </RNText>
     );
@@ -235,7 +277,7 @@ export function Screen({ state = 'ready', message, contentTopInset = 0, children
     content = (
       <RNText
         accessibilityLiveRegion={state === 'error' ? 'assertive' : 'polite'}
-        style={nativeText(screenStateText[state], colors)}
+        style={nativeText(screenStateText[state], colors, body)}
       >
         {message}
       </RNText>

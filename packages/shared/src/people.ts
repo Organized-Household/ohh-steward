@@ -27,19 +27,42 @@ export function isRealIsoDate(value: unknown): value is string {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
-/** The three birth date fields (B-5) as YYYY-MM-DD, or null when they don't make a real date. */
-export function birthDateFromParts(year: string, month: string, day: string): string | null {
+/** A child's birth month and year (DIP-S5.7 B-4): no day is ever kept. */
+export interface BirthMonth {
+  year: number;
+  month: number;
+}
+
+function isBirthYear(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1000 && value <= 9999;
+}
+
+function isBirthMonthNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 12;
+}
+
+/** The Month and Year boxes (DIP-S5.7 D-3) as numbers, or null when they don't make a real month. */
+export function birthMonthFromParts(year: string, month: string): BirthMonth | null {
   const y = year.trim();
   const m = month.trim();
-  const d = day.trim();
-  if (!/^\d{4}$/.test(y) || !/^\d{1,2}$/.test(m) || !/^\d{1,2}$/.test(d)) return null;
-  const iso = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
-  return isRealIsoDate(iso) ? iso : null;
+  if (!/^\d{4}$/.test(y) || !/^\d{1,2}$/.test(m)) return null;
+  const value = { year: Number(y), month: Number(m) };
+  return isBirthYear(value.year) && isBirthMonthNumber(value.month) ? value : null;
+}
+
+/** birthYear and birthMonth from a request body; null when either is wrong or a full birthDate was sent (B-4). */
+export function birthMonthFromBody(body: Record<string, unknown>): BirthMonth | null {
+  if ('birthDate' in body) return null;
+  return isBirthYear(body.birthYear) && isBirthMonthNumber(body.birthMonth)
+    ? { year: body.birthYear, month: body.birthMonth }
+    : null;
 }
 
 export interface AddChildInput {
   displayName: string;
-  birthDate: string;
+  birthYear: number;
+  /** 1 to 12. */
+  birthMonth: number;
   signInType: ChildSignInType;
   /** Lower-cased; only for username and PIN. */
   username: string | null;
@@ -47,7 +70,7 @@ export interface AddChildInput {
   pin: string | null;
 }
 
-export type AddChildField = 'displayName' | 'birthDate' | 'signInType' | 'username' | 'pin';
+export type AddChildField = 'displayName' | 'birthMonth' | 'signInType' | 'username' | 'pin';
 
 export type AddChildCheck = { ok: true; value: AddChildInput } | { ok: false; fields: AddChildField[] };
 
@@ -56,19 +79,19 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * The add-child request body, checked and normalized. Only the five fields below are read: any
+ * The add-child request body, checked and normalized. Only the six fields below are read: any
  * person or household id in the body is ignored, because the database takes both from the
- * parent's own sign-in (R-1).
+ * parent's own sign-in (R-1). A body that sends a full birthDate is refused (DIP-S5.7 B-4).
  */
 export function checkAddChild(raw: unknown): AddChildCheck {
-  if (!isPlainObject(raw)) return { ok: false, fields: ['displayName', 'birthDate', 'signInType'] };
+  if (!isPlainObject(raw)) return { ok: false, fields: ['displayName', 'birthMonth', 'signInType'] };
   const fields: AddChildField[] = [];
 
   const displayName = typeof raw.displayName === 'string' ? raw.displayName.trim() : '';
   if (displayName.length < 1 || displayName.length > MAX_PERSON_NAME) fields.push('displayName');
 
-  const birthDate = isRealIsoDate(raw.birthDate) ? raw.birthDate : null;
-  if (birthDate === null) fields.push('birthDate');
+  const birth = birthMonthFromBody(raw);
+  if (birth === null) fields.push('birthMonth');
 
   const signInType = isChildSignInType(raw.signInType) ? raw.signInType : null;
   if (signInType === null) fields.push('signInType');
@@ -82,8 +105,8 @@ export function checkAddChild(raw: unknown): AddChildCheck {
     else fields.push('pin');
   }
 
-  if (fields.length > 0 || birthDate === null || signInType === null) return { ok: false, fields };
-  return { ok: true, value: { displayName, birthDate, signInType, username, pin } };
+  if (fields.length > 0 || birth === null || signInType === null) return { ok: false, fields };
+  return { ok: true, value: { displayName, birthYear: birth.year, birthMonth: birth.month, signInType, username, pin } };
 }
 
 /** The route's error codes (D-1). */
@@ -100,8 +123,8 @@ export type AddChildError =
 
 export const ADD_CHILD_MESSAGES = {
   displayName: 'Enter their name, up to 60 characters.',
-  birthDate: 'Enter a real birth date: year, month and day.',
-  birthDateRange: "Enter a birth date that isn't in the future and is less than 25 years ago.",
+  birthMonth: 'Enter their birth month and year.',
+  birthMonthRange: "Enter a birth month that isn't in the future and is less than 25 years ago.",
   signInType: 'Choose how they sign in.',
   username: 'Choose a username: 3 to 20 letters, numbers or _.',
   pin: 'Choose a 6-digit PIN.',
@@ -121,7 +144,7 @@ export function addChildMessage(error: AddChildError, hint?: string | null): str
     case 'username_taken':
       return ADD_CHILD_MESSAGES.usernameTaken;
     case 'birth_date_out_of_range':
-      return ADD_CHILD_MESSAGES.birthDateRange;
+      return ADD_CHILD_MESSAGES.birthMonthRange;
     case 'not_allowed':
       return ADD_CHILD_MESSAGES.notAllowed;
     case 'weak_pin':

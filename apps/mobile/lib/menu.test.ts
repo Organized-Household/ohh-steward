@@ -23,6 +23,7 @@ const child: Me = { displayName: 'Sam', role: 'child', isOwner: false };
 const PARENT_ONLY = [
   'Household totals',
   'Requests to approve',
+  'Import',
   'People and privacy',
   'Categories',
   'Allowance and limits',
@@ -39,7 +40,7 @@ function labels(me: Me | null) {
 describe('menuFor', () => {
   it('gives a parent both groups in the mockup order', () => {
     const expected = [
-      { title: 'Money', rows: ['My budget', 'Accounts', 'Household totals', 'Requests to approve', 'Add spending', 'Transactions', 'Savings goals'] },
+      { title: 'Money', rows: ['My budget', 'Accounts', 'Household totals', 'Requests to approve', 'Add spending', 'Transactions', 'Import', 'Savings goals'] },
       { title: 'Household', rows: ['People and privacy', 'Categories', 'Allowance and limits', 'History'] },
     ];
     expect(shape(owner)).toEqual(expected);
@@ -108,7 +109,7 @@ describe('menuFor', () => {
       .map((f) => `/${f.replace(/\.tsx$/, '')}`);
     const all = MENU_GROUPS.flatMap((g) => g.rows);
     const ready = all.filter((r) => r.href !== null);
-    expect(ready.map((r) => r.label)).toEqual(['My budget', 'Accounts', 'Household totals', 'Requests to approve', 'Add spending', 'Transactions', 'Ask to buy', 'Savings goals', 'People and privacy', 'Categories', 'Allowance and limits']);
+    expect(ready.map((r) => r.label)).toEqual(['My budget', 'Accounts', 'Household totals', 'Requests to approve', 'Add spending', 'Transactions', 'Import', 'Ask to buy', 'Savings goals', 'People and privacy', 'Categories', 'Allowance and limits']);
     for (const row of ready) expect(routes).toContain(row.href);
     for (const row of all.filter((r) => r.href === null)) expect(row.href).toBeNull();
   });

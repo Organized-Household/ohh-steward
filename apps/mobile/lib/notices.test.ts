@@ -359,3 +359,27 @@ describe("Home's notice card for an over-limit notice (S7.3)", () => {
     expect(cards).toContain('router.push(transactionsHref(spendingBudget))');
   });
 });
+
+describe('a parent turned off my two-step sign-in (S3.6; DIP-S3.6 B-2 (a), build note 2)', () => {
+  const stepRow = (payload: unknown) => row(N3, '2026-12-14T15:00:00Z', payload, 'two_step_removed');
+
+  it('is read with who did it', () => {
+    expect(noticesFrom([stepRow({ removed_by: OWNER, removed_by_name: ' Ana ' })])).toEqual([
+      { id: N3, kind: 'two_step_removed', createdAt: '2026-12-14T15:00:00Z', removedBy: OWNER, removedByName: 'Ana' },
+    ]);
+  });
+
+  it('names who did it and the day, preferring the name the household shows now', () => {
+    const [notice] = noticesFrom([stepRow({ removed_by: OWNER, removed_by_name: 'Ana' })]);
+    expect(noticeWords(notice!, new Map(), 'America/Toronto')).toEqual({
+      title: 'Two-step sign-in turned off',
+      body: 'Ana turned off two-step sign-in for you on Dec 14. Your password alone signs you in now. You can turn it on again in Settings.',
+    });
+    expect(noticeWords(notice!, new Map([[OWNER, 'Ana R']]), 'America/Toronto').body).toMatch(/^Ana R turned off/);
+  });
+
+  it('still says a parent did it when the name can\'t be read', () => {
+    const [notice] = noticesFrom([stepRow({})]);
+    expect(noticeWords(notice!, new Map(), 'America/Toronto').body).toMatch(/^A parent turned off two-step sign-in for you on Dec 14\./);
+  });
+});

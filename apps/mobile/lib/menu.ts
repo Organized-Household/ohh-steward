@@ -7,6 +7,7 @@ import { ACCOUNTS_PATH } from './accounts';
 import { ADD_SPENDING_PATH } from './add-spending';
 import { APPROVALS_PATH } from './approvals';
 import { ASK_TO_BUY_PATH } from './ask-to-buy';
+import { IMPORT_PATH } from './csv-import';
 import { TRANSACTIONS_PATH } from './entries';
 import { GOALS_PATH } from './goals';
 import { HOUSEHOLD_PATH } from './household-totals';
@@ -38,6 +39,7 @@ export const MENU_GROUPS: readonly MenuGroupDef[] = [
       { label: 'Requests to approve', href: APPROVALS_PATH, roles: PARENTS }, // S7.5 (DIP-S7.5 D-4)
       { label: 'Add spending', href: ADD_SPENDING_PATH, roles: EVERYONE }, // S6.3
       { label: 'Transactions', href: TRANSACTIONS_PATH, roles: EVERYONE }, // S6.4 (DIP-S6.4 D-5)
+      { label: 'Import', href: IMPORT_PATH, roles: PARENTS }, // S11.7 (DIP-S11.7 B-5)
       { label: 'Ask to buy', href: ASK_TO_BUY_PATH, roles: CHILDREN }, // S7.4 (DIP-S7.4 D-3)
       { label: 'Savings goals', href: GOALS_PATH, roles: EVERYONE }, // S6.8 (DIP-S6.8 D-5)
     ],

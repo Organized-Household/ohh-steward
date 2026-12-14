@@ -1,4 +1,12 @@
-import { KID_MESSAGES, kidSignInMessage, kidSignInUrl } from '@ohh/shared';
+import {
+  checkFirstPasswordForm,
+  firstPasswordUrl,
+  KID_MESSAGES,
+  MEMBER_MESSAGES,
+  memberSignInMessage,
+  usernameSignInUrl,
+  type MemberSignInResult,
+} from '@ohh/shared';
 import { Button, Banner, Input, Screen, Text } from '@ohh/shared/ui';
 import { Link, Redirect } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -6,30 +14,34 @@ import { View } from 'react-native';
 import { PoweredByBlock } from '../components/PoweredByBlock';
 import { SafeTop } from '../components/SafeTop';
 import { signInWithEmail } from '../lib/auth-actions';
-import { readHouseholdCode, rememberHouseholdCode, signInWithUsername, type PhoneKidSignInResult } from '../lib/kid-sign-in';
+import { readHouseholdCode, rememberHouseholdCode } from '../lib/kid-sign-in';
+import { FIRST_PASSWORD_TEXT, setFirstPassword, signInWithUsernameSecret, type PhoneMemberSignInResult } from '../lib/member-logins';
 import { useAuth } from '../lib/session';
 import { householdCodeStorage } from '../lib/supabase';
 
-type Mode = 'email' | 'username';
+type Mode = 'email' | 'username' | 'set-password';
 
 // The pause time in the phone's own clock format (DIP-S3.2 D-9).
 const formatTime = (date: Date) => date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
-function phoneMessage(result: PhoneKidSignInResult): string | null {
+function phoneMessage(result: PhoneMemberSignInResult): string | null {
   switch (result.kind) {
     case 'invalid_code':
       return KID_MESSAGES.householdCodeInvalid;
     case 'invalid_username':
       return KID_MESSAGES.usernameInvalid;
-    case 'invalid_pin':
-      return KID_MESSAGES.pinInvalid;
+    case 'secret_missing':
+      return MEMBER_MESSAGES.secretMissing;
     default:
-      return kidSignInMessage(result, formatTime);
+      return memberSignInMessage(result, formatTime);
   }
 }
 
 // DIP-UX1 D-2: the FlockPulse layout. Environment label (non-production only), "Powered by:" and
 // the wordmark, the fields, Sign in, "Forgot password?", then the switch to the other sign-in.
+// S3.7 (DIP-S3.7 B-4, D-5): the Username mode takes a PIN or a password; the server works out which.
+// An adult still on a temporary password gets Set your own password here, before any session
+// exists. The temporary password stays in this screen's state only and is cleared on leaving.
 export default function SignIn() {
   const { config, client, state } = useAuth();
   const [mode, setMode] = useState<Mode>('email');
@@ -37,7 +49,11 @@ export default function SignIn() {
   const [password, setPassword] = useState('');
   const [householdCode, setHouseholdCode] = useState('');
   const [username, setUsername] = useState('');
-  const [pin, setPin] = useState('');
+  const [secret, setSecret] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [emailRepeat, setEmailRepeat] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -54,13 +70,19 @@ export default function SignIn() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-in') return <Redirect href="/home" />;
+  // DIP-S3.6 D-3: two-step on, so the code comes next.
+  if (state.status === 'needs-code') return <Redirect href="/two-step" />;
   const appEnv = config.config.appEnv;
 
   function switchMode(next: Mode) {
     setMode(next);
     setMessage(null);
     setPassword('');
-    setPin('');
+    setSecret('');
+    setNewPassword('');
+    setRepeat('');
+    setNewEmail('');
+    setEmailRepeat('');
   }
 
   async function onEmailSignIn() {
@@ -73,25 +95,64 @@ export default function SignIn() {
     else setPassword('');
   }
 
+  // A session from either username route: kept on the phone and the household code remembered.
+  async function keepSession(result: Extract<MemberSignInResult, { kind: 'signed_in' }>): Promise<boolean> {
+    if (!client) return false;
+    const { error } = await client.auth.setSession({ access_token: result.accessToken, refresh_token: result.refreshToken });
+    if (error) {
+      setMessage(memberSignInMessage({ kind: 'failed' }, formatTime));
+      return false;
+    }
+    await rememberHouseholdCode(householdCodeStorage(), householdCode);
+    return true;
+  }
+
   async function onUsernameSignIn() {
     if (!client || busy) return;
     setBusy(true);
     setMessage(null);
-    const result = await signInWithUsername(fetch, kidSignInUrl(appEnv), { householdCode, username, pin });
+    const result = await signInWithUsernameSecret(fetch, usernameSignInUrl(appEnv), { householdCode, username, secret });
     if (result.kind === 'signed_in') {
-      const { error } = await client.auth.setSession({
-        access_token: result.accessToken,
-        refresh_token: result.refreshToken,
-      });
-      setPin('');
+      setSecret('');
+      await keepSession(result);
       setBusy(false);
-      if (error) setMessage(kidSignInMessage({ kind: 'failed' }, formatTime));
-      else await rememberHouseholdCode(householdCodeStorage(), householdCode);
       return;
     }
     setBusy(false);
-    setPin('');
+    if (result.kind === 'password_change_required') {
+      // Keep the temporary password for the next step; it is sent once more with the new one.
+      setMode('set-password');
+      setMessage(null);
+      return;
+    }
+    setSecret('');
     setMessage(phoneMessage(result));
+  }
+
+  async function onSetPassword() {
+    if (!client || busy) return;
+    const problem = checkFirstPasswordForm({ newPassword, repeat, email: newEmail, emailRepeat, temporaryPassword: secret });
+    if (problem) {
+      setMessage(problem);
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    const result = await setFirstPassword(fetch, firstPasswordUrl(appEnv), {
+      householdCode,
+      username,
+      temporaryPassword: secret,
+      newPassword,
+      email: newEmail,
+    });
+    if (result.kind === 'signed_in') {
+      const kept = await keepSession(result);
+      setBusy(false);
+      if (kept) switchMode('username');
+      return;
+    }
+    setBusy(false);
+    setMessage(memberSignInMessage(result, formatTime));
   }
 
   return (
@@ -111,7 +172,7 @@ export default function SignIn() {
           </View>
           <Button label="Sign in with a username instead" variant="secondary" onPress={() => switchMode('username')} />
         </>
-      ) : (
+      ) : mode === 'username' ? (
         <>
           <Input
             id="sign-in-household-code"
@@ -130,18 +191,39 @@ export default function SignIn() {
             autoCapitalize="none"
             autoCorrect={false}
           />
-          <Input
-            id="sign-in-pin"
-            label="PIN"
-            type="password"
-            keyboard="number-pad"
-            maxLength={6}
-            value={pin}
-            onChangeText={setPin}
-          />
+          <Input id="sign-in-secret" label="PIN or password" type="password" autoComplete="current-password" value={secret} onChangeText={setSecret} />
           {message ? <Banner tone="error" title={message} /> : null}
           <Button label={busy ? 'Signing in…' : 'Sign in'} onPress={onUsernameSignIn} disabled={busy} />
           <Button label="Sign in with email instead" variant="secondary" onPress={() => switchMode('email')} />
+        </>
+      ) : (
+        <>
+          <Text variant="section" level={2}>
+            {FIRST_PASSWORD_TEXT.title}
+          </Text>
+          <Text tone="mid">{FIRST_PASSWORD_TEXT.intro}</Text>
+          <Input
+            id="first-password-new"
+            label={FIRST_PASSWORD_TEXT.newPassword}
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChangeText={setNewPassword}
+          />
+          <Input
+            id="first-password-repeat"
+            label={FIRST_PASSWORD_TEXT.repeat}
+            type="password"
+            autoComplete="new-password"
+            value={repeat}
+            onChangeText={setRepeat}
+          />
+          <Input id="first-password-email" label={FIRST_PASSWORD_TEXT.emailLabel} type="email" value={newEmail} onChangeText={setNewEmail} />
+          <Input id="first-password-email-repeat" label={FIRST_PASSWORD_TEXT.emailRepeat} type="email" value={emailRepeat} onChangeText={setEmailRepeat} />
+          <Text tone="mid">{FIRST_PASSWORD_TEXT.emailHelp}</Text>
+          {message ? <Banner tone="error" title={message} /> : null}
+          <Button label={busy ? FIRST_PASSWORD_TEXT.saving : FIRST_PASSWORD_TEXT.save} onPress={onSetPassword} disabled={busy} />
+          <Button label={FIRST_PASSWORD_TEXT.back} variant="secondary" onPress={() => switchMode('username')} disabled={busy} />
         </>
       )}
     </Screen>

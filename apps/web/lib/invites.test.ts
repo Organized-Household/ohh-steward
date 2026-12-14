@@ -45,6 +45,7 @@ function fakeDeps(over: Partial<InviteDeps> = {}) {
     lookup: [] as string[],
     getUser: [] as string[],
     createLogin: [] as [string, string][],
+    twoStepOk: [] as string[],
     accept: [] as [string, string][],
     deleteLogin: [] as string[],
     renew: [] as [string, string][],
@@ -65,6 +66,10 @@ function fakeDeps(over: Partial<InviteDeps> = {}) {
     createLogin: async (email, password) => {
       calls.createLogin.push([email, password]);
       return { ok: true, userId: LOGIN };
+    },
+    twoStepOk: async (token) => {
+      calls.twoStepOk.push(token);
+      return true;
     },
     accept: async (hash, userId) => {
       calls.accept.push([hash, userId]);
@@ -242,6 +247,19 @@ describe('accepting with an existing account (R-3)', () => {
     const result = await read(await handleInviteAccept(post('/x', { token: TOKEN }, 'bea-token'), taken.deps, { limiter: limiter() }));
     expect(result).toMatchObject({ status: 409, json: { error: 'already_in_household' } });
     expect(taken.calls.deleteLogin).toEqual([]);
+  });
+
+  it('refuses a password-only sign-in of an account with two-step on, and accepts once the code is passed (DIP-S3.6 D-6)', async () => {
+    const owed = fakeDeps({ twoStepOk: async () => false });
+    const result = await read(await handleInviteAccept(post('/x', { token: TOKEN }, 'bea-token'), owed.deps, { limiter: limiter() }));
+    expect(result).toMatchObject({ status: 403, json: { error: 'two_step_needed' } });
+    expect(owed.calls.accept).toEqual([]);
+    const { calls, deps } = fakeDeps();
+    expect((await handleInviteAccept(post('/x', { token: TOKEN }, 'bea-token'), deps, { limiter: limiter() })).status).toBe(200);
+    expect(calls.twoStepOk).toEqual(['bea-token']);
+    const down = fakeDeps({ twoStepOk: async () => Promise.reject(new Error('down')) });
+    expect((await handleInviteAccept(post('/x', { token: TOKEN }, 'bea-token'), down.deps, { limiter: limiter() })).status).toBe(503);
+    expect(down.calls.accept).toEqual([]);
   });
 
   it('refuses a token Auth does not accept, or a broken header', async () => {

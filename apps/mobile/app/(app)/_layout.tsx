@@ -1,6 +1,6 @@
 import { useThemeColors } from '@ohh/shared/ui';
-import { Stack, useRouter } from 'expo-router';
-import { useCallback } from 'react';
+import { Redirect, Stack, useRouter } from 'expo-router';
+import { useCallback, useEffect } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FamilyBanner } from '../../components/FamilyBanner';
@@ -8,6 +8,9 @@ import { ShellInsetContext } from '../../components/ShellPage';
 import { ShellProvider, useShell } from '../../components/ShellProvider';
 import { ShellTitleProvider, useShellTitle } from '../../components/ShellTitle';
 import { bannerContent } from '../../lib/banner';
+import { routeFor } from '../../lib/local-notifications';
+import { listenForTaps } from '../../lib/notifier';
+import { useAuth } from '../../lib/session';
 import { goBack, titleListeners, type ShellRouter } from '../../lib/shell';
 
 // The app shell, drawn once for every signed-in page (DIP-UX8 D-1; owner, Dec 13: "I just want to see
@@ -17,7 +20,14 @@ import { goBack, titleListeners, type ShellRouter } from '../../lib/shell';
 // still, and row 2's title and Back fade to the new page's (B-1 a). The environment footer is drawn
 // once below everything by the root layout. The folder's brackets keep it out of every address.
 // DIP-S5.6 D-3: the menu button shows the unread count that My budget last read, on every page.
+// DIP-S11.1 D-3: a tapped notification opens its screen once this person is signed in here; a
+// notification made for someone else, or tapped after sign-out and opened by another person, opens
+// nothing.
+// DIP-S3.6 build note 5: while a sign-in still owes its two-step code, every page in this group,
+// however it was opened (a link included), goes to the code screen instead.
 export default function ShellLayout() {
+  const { state } = useAuth();
+  if (state.status === 'needs-code') return <Redirect href="/two-step" />;
   return (
     <ShellProvider>
       <ShellTitleProvider>
@@ -30,6 +40,15 @@ export default function ShellLayout() {
 function ShellFrame() {
   const colors = useThemeColors();
   const router = useRouter();
+  const { state } = useAuth();
+  const userId = state.status === 'signed-in' ? state.session.user.id : null;
+  useEffect(() => {
+    if (userId === null) return;
+    return listenForTaps((data) => {
+      const route = routeFor(data, userId);
+      if (route) router.push(route);
+    });
+  }, [userId, router]);
   const insets = useSafeAreaInsets();
   const { data, badge } = useShell();
   const { shown, show } = useShellTitle();

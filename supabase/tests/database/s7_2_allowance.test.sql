@@ -52,8 +52,8 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_date)
-    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', p_birth);
+  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', date_trunc('month', p_birth)::date);
   insert into public.balance_records (id, household_id, budget_id, kind, name, currency, opening_balance, is_main_spending)
     select v_account, b.household_id, b.id, 'account', 'Invented spending', b.currency, 20, true
     from public.budgets b where b.owner_person_id = v_id and b.kind = 'personal';
