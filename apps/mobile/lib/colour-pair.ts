@@ -72,6 +72,15 @@ export async function keepLastPair(storage: Pick<AuthStorage, 'setItem'>, pair: 
   }
 }
 
+/** DIP-STEW-141 D-4: on sign-out the kept colour pair goes, so the next person never opens in this one's look. */
+export async function forgetLastPair(storage: Pick<AuthStorage, 'removeItem'>): Promise<void> {
+  try {
+    await storage.removeItem(COLOUR_STORAGE_KEY);
+  } catch {
+    // Nothing to do: the next person's own colour pair replaces it when it loads.
+  }
+}
+
 export type SavePairResult = { ok: true; pair: ColorPairName } | { ok: false; message: string };
 
 /** Saves the caller's own pair (DIP-STEW-144 D-2); any signed-in person may. */

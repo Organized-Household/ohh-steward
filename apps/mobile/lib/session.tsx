@@ -9,6 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AppState, View } from 'react-native';
 import { phoneBiometrics } from './biometrics';
 import { mobileConfig, type MobileConfigResult } from './environment';
+import { beginFreshSignIn, isFreshSignIn } from './fresh-sign-in';
 import { forgetFace, readFace, shouldLock, tryUnlock, type BiometricKind, type UnlockOutcome } from './face-unlock';
 import { createIdleGuard, type IdleCheck, type IdleGuard } from './idle';
 import { loadIdleMinutes } from './idle-settings';
@@ -193,8 +194,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }, 0);
         return;
       }
+      // DIP-STEW-141 D-2, D-3: a sign-in from the Sign in screen starts this person's own idle record
+      // and Face ID off before the check, so another person's leftover record can't sign them out.
+      // Never for a restored session or a Face ID unlock (those never arrive while signed out).
+      const fresh = isFreshSignIn(before.status, event);
       setState({ status: 'loading' });
-      setTimeout(() => void check(session), 0);
+      setTimeout(() => {
+        void (async () => {
+          if (fresh) await beginFreshSignIn({ idle, faceStorage: faceStorage() }, session.user.id);
+          await check(session);
+        })();
+      }, 0);
     });
     const appState = AppState.addEventListener('change', (next) => {
       const session = sessionRef.current;
