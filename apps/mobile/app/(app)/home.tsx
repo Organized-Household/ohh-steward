@@ -14,9 +14,12 @@ import type { Budget } from '../../lib/accounts';
 import { loadRequestSummary, type ApprovalsClient, type RequestSummary } from '../../lib/approvals';
 import { CHILD_HOME_TEXT, firstName, homeKindFor } from '../../lib/child-home';
 import { budgetLabel } from '../../lib/home';
+import { itemsFrom, oneAtATime, runCheck, type NotifyItem } from '../../lib/local-notifications';
 import { loadMe, type MeResult } from '../../lib/me';
+import { phoneNotifier } from '../../lib/notifier';
 import { badgeCount, loadNotices, markNoticeRead, withoutNotice, type LoadedNotices, type NoticesClient } from '../../lib/notices';
 import { useAuth } from '../../lib/session';
+import { notifyStorage } from '../../lib/supabase';
 
 // Placeholder Home (DIP-S3.1 D-7, DIP-S3.2 D-9, DIP-S3.3 D-6, DIP-S6.1 D-8): later stories fill it.
 // DIP-UX1 D-4: the family banner (menu button, emblem, the household's name, "Powered by Steward")
@@ -41,7 +44,13 @@ import { useAuth } from '../../lib/session';
 // DIP-S7.5 D-4: for a parent, the pending requests they can answer are read at the same moments as
 // the notices; the badge counts both, and the request card sits under the notice cards. A child's
 // or another adult's badge stays notices only.
+// DIP-S11.1 D-3: after both reads, a parent who turned notifications on in Settings gets a local
+// notification for each new request and visibility notice, and the app icon shows the badge's number.
 const HOME_TITLE = 'Home';
+
+const checkNotifications = oneAtATime((userId: string, items: NotifyItem[], badge: number) =>
+  runCheck({ storage: notifyStorage(), notifier: phoneNotifier, userId, items, badge }),
+);
 
 export default function Home() {
   const { config, client, state } = useAuth();
@@ -126,6 +135,12 @@ export default function Home() {
   useEffect(() => {
     if (notices !== null) setBadge(badgeCount({ notices: notices.notices.length, requests: summary?.count ?? 0 }));
   }, [notices, summary, setBadge]);
+
+  useEffect(() => {
+    if (!isParent || userId === null || notices === null || summary === null) return;
+    const badge = badgeCount({ notices: notices.notices.length, requests: summary.count });
+    void checkNotifications(userId, itemsFrom(summary.items, notices.notices), badge);
+  }, [isParent, userId, notices, summary]);
 
   const gotIt = useCallback(
     async (id: string): Promise<string | null> => {

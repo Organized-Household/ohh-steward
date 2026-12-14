@@ -6,6 +6,8 @@ import { AppState, View } from 'react-native';
 import { mobileConfig, type MobileConfigResult } from './environment';
 import { createIdleGuard, type IdleGuard } from './idle';
 import { loadIdleMinutes } from './idle-settings';
+import { clearOnSignOut } from './local-notifications';
+import { phoneNotifier } from './notifier';
 import { idleStorage, supabaseFor } from './supabase';
 import { sessionNeedsCode } from './two-step';
 
@@ -90,6 +92,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!session) {
         verified.current = null;
         setState({ status: 'signed-out' });
+        // DIP-S11.1 B-4: the app icon's number goes to zero when nobody is signed in.
+        void clearOnSignOut(phoneNotifier);
         setTimeout(() => void idle.signedOut().then(schedule), 0);
         return;
       }
