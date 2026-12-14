@@ -59,24 +59,35 @@ describe('the invite form (D-4)', () => {
   it('trims the name and lower-cases the email', () => {
     expect(checkInvite({ displayName: '  Bea ', email: ' Bea@Example.COM ', role: 'parent' })).toEqual({
       ok: true,
-      value: { displayName: 'Bea', email: 'bea@example.com', role: 'parent', birthDate: null },
+      value: { displayName: 'Bea', email: 'bea@example.com', role: 'parent', birthYear: null, birthMonth: null },
     });
   });
 
-  it('drops a birth date for an adult and needs one for a child', () => {
-    expect(checkInvite({ displayName: 'Oli', email: 'o@example.com', role: 'other_adult', birthDate: '1990-01-01' })).toEqual({
+  it('drops a month and year for an adult and needs them for a child (DIP-S5.7)', () => {
+    expect(checkInvite({ displayName: 'Oli', email: 'o@example.com', role: 'other_adult', birthYear: 1990, birthMonth: 1 })).toEqual({
       ok: true,
-      value: { displayName: 'Oli', email: 'o@example.com', role: 'other_adult', birthDate: null },
+      value: { displayName: 'Oli', email: 'o@example.com', role: 'other_adult', birthYear: null, birthMonth: null },
     });
-    expect(checkInvite({ displayName: 'Eve', email: 'e@example.com', role: 'child' })).toEqual({ ok: false, fields: ['birthDate'] });
-    expect(checkInvite({ displayName: 'Eve', email: 'e@example.com', role: 'child', birthDate: '2013-02-30' })).toEqual({
+    expect(checkInvite({ displayName: 'Eve', email: 'e@example.com', role: 'child' })).toEqual({ ok: false, fields: ['birthMonth'] });
+    expect(checkInvite({ displayName: 'Eve', email: 'e@example.com', role: 'child', birthYear: 2013, birthMonth: 13 })).toEqual({
       ok: false,
-      fields: ['birthDate'],
+      fields: ['birthMonth'],
     });
-    expect(checkInvite({ displayName: 'Eve', email: 'e@example.com', role: 'child', birthDate: '2013-02-28' })).toEqual({
+    expect(checkInvite({ displayName: 'Eve', email: 'e@example.com', role: 'child', birthYear: 13, birthMonth: 2 })).toEqual({
+      ok: false,
+      fields: ['birthMonth'],
+    });
+    expect(checkInvite({ displayName: 'Eve', email: 'e@example.com', role: 'child', birthYear: 2013, birthMonth: 2 })).toEqual({
       ok: true,
-      value: { displayName: 'Eve', email: 'e@example.com', role: 'child', birthDate: '2013-02-28' },
+      value: { displayName: 'Eve', email: 'e@example.com', role: 'child', birthYear: 2013, birthMonth: 2 },
     });
+  });
+
+  it('refuses a full birth date for anyone (DIP-S5.7 B-4)', () => {
+    expect(checkInvite({ displayName: 'Eve', email: 'e@example.com', role: 'child', birthYear: 2013, birthMonth: 2, birthDate: '2013-02-28' }))
+      .toEqual({ ok: false, fields: ['birthMonth'] });
+    expect(checkInvite({ displayName: 'Oli', email: 'o@example.com', role: 'other_adult', birthDate: '1990-01-01' }))
+      .toEqual({ ok: false, fields: ['birthMonth'] });
   });
 
   it('names every wrong field', () => {

@@ -39,8 +39,8 @@ language plpgsql as $$
 declare
   v_id uuid := gen_random_uuid();
 begin
-  insert into public.people (id, household_id, display_name, role, sign_in_type, birth_date)
-    values (v_id, p_household, p_name, p_role, 'none', p_birth);
+  insert into public.people (id, household_id, display_name, role, sign_in_type, birth_month)
+    values (v_id, p_household, p_name, p_role, 'none', date_trunc('month', p_birth)::date);
   return v_id;
 end $$;
 

@@ -1,6 +1,6 @@
 import type { AddChildInput } from '@ohh/shared';
 import { describe, expect, it } from 'vitest';
-import { asRefusal, handleAddChild, hiddenChildEmail, type AddChildDeps, type DatabaseRefusal } from './add-child';
+import { addChildRpcArgs, asRefusal, handleAddChild, hiddenChildEmail, type AddChildDeps, type DatabaseRefusal } from './add-child';
 
 const PARENT = '5e6f7a8b-0000-4000-8000-000000000002';
 const CHILD = '0f8a2c4e-1111-4222-8333-444455556666';
@@ -18,8 +18,8 @@ function post(body: unknown, token: string | null = 'parent-token'): Request {
   });
 }
 
-const pinChild = { displayName: 'Zoe', birthDate: '2016-03-01', signInType: 'username_pin', username: 'Zoe', pin: PIN };
-const noAppChild = { displayName: 'Leo', birthDate: '2018-01-01', signInType: 'none' };
+const pinChild = { displayName: 'Zoe', birthYear: 2016, birthMonth: 3, signInType: 'username_pin', username: 'Zoe', pin: PIN };
+const noAppChild = { displayName: 'Leo', birthYear: 2018, birthMonth: 1, signInType: 'none' };
 
 function fakeDeps(over: Partial<AddChildDeps> = {}) {
   const calls = {
@@ -73,7 +73,7 @@ describe('add-child route (DIP-S5.2 B-2)', () => {
     expect(result.json).toEqual({ personId: CHILD });
     expect(result.cache).toBe('no-store');
     expect(calls.getUser).toEqual(['parent-token']);
-    expect(calls.prepare).toEqual([['parent-token', { displayName: 'Zoe', birthDate: '2016-03-01', signInType: 'username_pin', username: 'zoe', pin: PIN }]]);
+    expect(calls.prepare).toEqual([['parent-token', { displayName: 'Zoe', birthYear: 2016, birthMonth: 3, signInType: 'username_pin', username: 'zoe', pin: PIN }]]);
     expect(calls.createLogin).toEqual([[`${RANDOM}@kids.ohh-steward.invalid`, PIN]]);
     expect(calls.create).toEqual([[PARENT, calls.prepare[0]![1], LOGIN]]);
     expect(calls.deleteLogin).toEqual([]);
@@ -91,7 +91,7 @@ describe('add-child route (DIP-S5.2 B-2)', () => {
     const result = await read(await handleAddChild(post(noAppChild), deps));
     expect(result.status).toBe(201);
     expect(calls.createLogin).toEqual([]);
-    expect(calls.create).toEqual([[PARENT, { displayName: 'Leo', birthDate: '2018-01-01', signInType: 'none', username: null, pin: null }, null]]);
+    expect(calls.create).toEqual([[PARENT, { displayName: 'Leo', birthYear: 2018, birthMonth: 1, signInType: 'none', username: null, pin: null }, null]]);
   });
 
   it('takes the actor only from prepare and ignores person or household ids in the body (R-1)', async () => {
@@ -106,9 +106,11 @@ describe('add-child route (DIP-S5.2 B-2)', () => {
 
   it('refuses bad input before any call, naming the fields', async () => {
     const { calls, deps } = fakeDeps();
-    const result = await read(await handleAddChild(post({ ...pinChild, pin: '12', birthDate: '2015-02-29' }), deps));
+    const result = await read(await handleAddChild(post({ ...pinChild, pin: '12', birthMonth: 13 }), deps));
     expect(result.status).toBe(400);
-    expect(result.json).toEqual({ error: 'invalid_input', fields: ['birthDate', 'pin'] });
+    expect(result.json).toEqual({ error: 'invalid_input', fields: ['birthMonth', 'pin'] });
+    const fullDate = await read(await handleAddChild(post({ ...noAppChild, birthDate: '2018-01-15' }), deps));
+    expect(fullDate.json).toEqual({ error: 'invalid_input', fields: ['birthMonth'] });
     expect(calls.getUser).toEqual([]);
     const notJson = await read(await handleAddChild(post('{'), deps));
     expect(notJson.status).toBe(400);
@@ -132,7 +134,7 @@ describe('add-child route (DIP-S5.2 B-2)', () => {
       [refuse('not_allowed'), 403, { error: 'not_allowed' }],
       [refuse('limit_reached', 'All 5 places are used'), 409, { error: 'limit_reached', hint: 'All 5 places are used' }],
       [refuse('username_taken'), 409, { error: 'username_taken' }],
-      [refuse('birth_date_out_of_range'), 400, { error: 'birth_date_out_of_range', fields: ['birthDate'] }],
+      [refuse('birth_date_out_of_range'), 400, { error: 'birth_date_out_of_range', fields: ['birthMonth'] }],
     ];
     for (const [refusal, status, json] of cases) {
       const { calls, deps } = fakeDeps({ prepare: async () => refusal });
@@ -202,5 +204,13 @@ describe('hiddenChildEmail', () => {
   it('is a random address on the hidden domain', () => {
     expect(hiddenChildEmail(() => RANDOM)).toBe(`${RANDOM}@kids.ohh-steward.invalid`);
     expect(hiddenChildEmail()).toMatch(/^[0-9a-f-]{36}@kids\.ohh-steward\.invalid$/);
+  });
+});
+
+describe('addChildRpcArgs (DIP-S5.7 D-2)', () => {
+  it('passes the birth year and month, and no date', () => {
+    const args = addChildRpcArgs({ displayName: 'Leo', birthYear: 2018, birthMonth: 1, signInType: 'none', username: null, pin: null });
+    expect(args).toEqual({ p_display_name: 'Leo', p_birth_year: 2018, p_birth_month: 1, p_sign_in_type: 'none', p_username: null });
+    expect(Object.keys(args)).not.toContain('p_birth_date');
   });
 });

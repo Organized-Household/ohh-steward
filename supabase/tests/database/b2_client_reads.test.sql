@@ -1,5 +1,5 @@
 -- Batch 2 fix before S7.4: the apps read only columns a signed-in caller may select.
--- Child home and the allowance page read people.birth_date and people.auth_user_id, which the
+-- Child home and the allowance page read people.birth_month and people.auth_user_id, which the
 -- column grant leaves out; under 18 now comes from my_person() and household_people().
 -- The list between the client-reads markers is every (table, column) the phone and the web app
 -- select; apps/mobile/lib/client-reads.test.ts keeps it equal to what the code reads.
@@ -46,8 +46,8 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_date)
-    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', p_birth);
+  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', date_trunc('month', p_birth)::date);
   insert into t_ids values (p_name, v_id);
   insert into t_users values (p_name, v_user);
   return v_id;
@@ -245,9 +245,9 @@ select is(
    where not has_column_privilege('authenticated', 'public.' || t, c, 'SELECT')),
   '{}'::text[],
   'signed-in callers can read every column the apps select');
-select ok(not has_column_privilege('authenticated', 'public.people', 'birth_date', 'SELECT')
+select ok(not has_column_privilege('authenticated', 'public.people', 'birth_month', 'SELECT')
           and not has_column_privilege('authenticated', 'public.people', 'auth_user_id', 'SELECT'),
-  'signed-in callers still cannot read people.birth_date or people.auth_user_id');
+  'signed-in callers still cannot read people.birth_month or people.auth_user_id');
 
 select * from finish();
 rollback;

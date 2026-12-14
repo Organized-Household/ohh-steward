@@ -39,8 +39,8 @@ language plpgsql as $$
 declare
   v_id uuid := gen_random_uuid();
 begin
-  insert into public.people (id, household_id, display_name, role, sign_in_type, status, birth_date)
-    values (v_id, p_household, p_name, p_role, 'none', p_status, p_birth);
+  insert into public.people (id, household_id, display_name, role, sign_in_type, status, birth_month)
+    values (v_id, p_household, p_name, p_role, 'none', p_status, date_trunc('month', p_birth)::date);
   return v_id;
 end $$;
 
@@ -113,9 +113,9 @@ insert into t_ids values
   ('kid', pg_temp.add_person(pg_temp.id('h1'), 'Abena Mensah', 'child',
                              (pg_temp.today(pg_temp.id('h1')) - interval '17 years')::date)),
   ('grad', pg_temp.add_person(pg_temp.id('h1'), 'Kwame Mensah', 'child',
-                              (pg_temp.today(pg_temp.id('h1')) - interval '18 years')::date)),
+                              (pg_temp.today(pg_temp.id('h1')) - interval '18 years 1 month')::date)),
   ('twin', pg_temp.add_person(pg_temp.id('h2'), 'Elsa Lindqvist', 'child',
-                              (pg_temp.today(pg_temp.id('h1')) - interval '18 years')::date)),
+                              (pg_temp.today(pg_temp.id('h2')) - interval '18 years')::date)),
   ('aunt', pg_temp.add_person(pg_temp.id('h2'), 'Greta Lindqvist', 'other_adult'));
 insert into t_ids values
   ('kid_main', pg_temp.add_account(pg_temp.personal_budget(pg_temp.id('kid')), 'Kid Spending', 20, true)),
@@ -246,9 +246,9 @@ select throws_ok($$ select pg_temp.set_limit('owner', '10.00') $$, 'P0001', 'min
 select throws_ok($$ select pg_temp.set_limit('aunt', '10.00') $$, 'P0001', 'minor_required',
                  'a daily limit for an other adult is refused');
 select throws_ok($$ select pg_temp.set_limit('grad', '10.00') $$, 'P0001', 'minor_required',
-                 'a daily limit for a child who turns 18 today is refused');
+                 'a daily limit for a child past their 18th birthday month is refused');
 select lives_ok($$ select pg_temp.set_limit('twin', '10.00') $$,
-                'the same birth date in a household whose today is earlier is still under 18');
+                'a child in their 18th birthday month is still under 18');
 select throws_ok(
   format($$ update public.daily_limits set amount = 0 where child_person_id = %L $$, pg_temp.id('kid')),
   '23514', null, 'a daily limit of zero is refused');
@@ -261,7 +261,7 @@ select throws_ok(
 select ok(not private.is_minor(gen_random_uuid()), 'an unknown person is not a minor');
 select ok(private.is_minor(pg_temp.id('twin')) and not private.is_minor(pg_temp.id('grad'))
           and not private.is_minor(pg_temp.id('aunt')),
-          'age uses each household''s own today');
+          'a child counts as 18 from the 1st of the month after their 18th birthday month');
 
 -- ---------------------------------------------------------------------------
 -- AC3 / TC-2.3-3: purchase requests, the daily-limit mark and the system path
@@ -296,7 +296,7 @@ select lives_ok($$ select pg_temp.request('kid', pg_temp.id('kid_jar'), pg_temp.
 select throws_ok($$ select pg_temp.request('kid', pg_temp.id('kid_jar'), pg_temp.id('cat2')) $$, '23503', null,
                  'a category of another household is refused');
 select throws_ok($$ select pg_temp.request('grad', pg_temp.id('grad_main')) $$, 'P0001', 'minor_required',
-                 'a request for a child who turns 18 today is refused');
+                 'a request for a child past their 18th birthday month is refused');
 select throws_ok($$ select pg_temp.request('kid', null, null, 'pending', null, now()) $$, '23514', null,
                  'a pending request cannot have a decision time');
 select throws_ok($$ select pg_temp.request('kid', null, null, 'approved', pg_temp.id('owner'), null) $$, '23514', null,
@@ -408,8 +408,8 @@ select ok((select created_by is null and updated_by is null and approval_status 
            from public.transactions where description = 'System row'),
           'a system transaction has no added-by person and needs no approval');
 
--- After the 18th birthday the stored limit stays but no longer applies.
-update public.people set birth_date = (pg_temp.k_today() - interval '18 years')::date where id = pg_temp.id('kid');
+-- After the month after the 18th birthday month the stored limit stays but no longer applies.
+update public.people set birth_month = date_trunc('month', pg_temp.k_today() - interval '18 years 1 month')::date where id = pg_temp.id('kid');
 select ok(exists (select 1 from public.daily_limits where child_person_id = pg_temp.id('kid')),
           'the limit stays stored after the 18th birthday');
 select pg_temp.sign_in_as(pg_temp.id('kid'));

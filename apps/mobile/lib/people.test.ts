@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  ADD_CHILD_TEXT,
   addChild,
   canAddChild,
   canResetPin,
@@ -135,45 +138,47 @@ describe('loadPeople', () => {
   });
 });
 
-const FORM: ChildForm = { displayName: ' Leo ', year: '2015', month: '6', day: '1', signInType: 'username_pin', username: 'Leo', pin: '482913' };
+const FORM: ChildForm = { displayName: ' Leo ', year: '2015', month: '6', signInType: 'username_pin', username: 'Leo', pin: '482913' };
 
 describe('checkChildForm', () => {
   it('turns the fields into the route input', () => {
     expect(checkChildForm(FORM)).toEqual({
       ok: true,
-      input: { displayName: 'Leo', birthDate: '2015-06-01', signInType: 'username_pin', username: 'leo', pin: '482913' },
+      input: { displayName: 'Leo', birthYear: 2015, birthMonth: 6, signInType: 'username_pin', username: 'leo', pin: '482913' },
     });
   });
 
   it('drops username and PIN for No app access', () => {
     const result = checkChildForm({ ...FORM, signInType: 'none', username: 'x', pin: '1' });
-    expect(result).toEqual({ ok: true, input: { displayName: 'Leo', birthDate: '2015-06-01', signInType: 'none', username: null, pin: null } });
+    expect(result).toEqual({ ok: true, input: { displayName: 'Leo', birthYear: 2015, birthMonth: 6, signInType: 'none', username: null, pin: null } });
   });
 
   it('lists every field that needs fixing', () => {
-    const result = checkChildForm({ ...FORM, displayName: ' ', month: '2', day: '31', username: 'a', pin: '12' });
+    const result = checkChildForm({ ...FORM, displayName: ' ', month: '13', username: 'a', pin: '12' });
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(Object.keys(result.errors).sort()).toEqual(['birthDate', 'displayName', 'pin', 'username']);
+    if (!result.ok) expect(Object.keys(result.errors).sort()).toEqual(['birthMonth', 'displayName', 'pin', 'username']);
+    const noYear = checkChildForm({ ...FORM, year: '15' });
+    expect(noYear).toEqual({ ok: false, errors: { birthMonth: 'Enter their birth month and year.' } });
   });
 });
 
 describe('addChild', () => {
-  const input = { displayName: 'Leo', birthDate: '2015-06-01', signInType: 'username_pin' as const, username: 'leo', pin: '482913' };
+  const input = { displayName: 'Leo', birthYear: 2015, birthMonth: 6, signInType: 'username_pin' as const, username: 'leo', pin: '482913' };
 
-  it("sends only the five fields with the parent's token", async () => {
+  it("sends only the six fields with the parent's token, and no day", async () => {
     const fetchFn = vi.fn(async () => response(201, { personId: NEW }));
     expect(await addChild(fetchFn, 'https://x/api/people/add-child', 'tok', input)).toEqual({ ok: true, personId: NEW });
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://x/api/people/add-child');
     expect((init.headers as Record<string, string>).authorization).toBe('Bearer tok');
-    expect(Object.keys(JSON.parse(init.body as string) as object).sort()).toEqual(['birthDate', 'displayName', 'pin', 'signInType', 'username']);
+    expect(Object.keys(JSON.parse(init.body as string) as object).sort()).toEqual(['birthMonth', 'birthYear', 'displayName', 'pin', 'signInType', 'username']);
   });
 
   it("maps the route's refusals to messages and fields", async () => {
     const answer = (status: number, body: unknown) => addChild(vi.fn(async () => response(status, body)), 'u', 't', input);
     expect(await answer(409, { error: 'limit_reached', hint: 'This plan is for one person' })).toEqual({ ok: false, message: 'This plan is for one person.', errors: {} });
     expect(await answer(409, { error: 'username_taken' })).toMatchObject({ errors: { username: 'That username is already used in your household.' } });
-    expect(await answer(400, { error: 'birth_date_out_of_range', fields: ['birthDate'] })).toMatchObject({ errors: { birthDate: expect.stringContaining('25 years') } });
+    expect(await answer(400, { error: 'birth_date_out_of_range', fields: ['birthMonth'] })).toMatchObject({ errors: { birthMonth: expect.stringContaining('25 years') } });
     expect(await answer(400, { error: 'weak_pin', fields: ['pin'] })).toMatchObject({ errors: { pin: 'Choose a different PIN.' } });
     expect(await answer(403, { error: 'not_allowed' })).toMatchObject({ message: 'Only a parent can add a child.' });
     expect(await answer(503, { error: 'not_configured' })).toMatchObject({ message: 'Adding a child is not set up yet.' });
@@ -206,5 +211,23 @@ describe('resetChildPin', () => {
     expect(await answer(400, { error: 'weak_pin' })).toEqual({ ok: false, message: 'Choose a different PIN.' });
     expect(await answer(500, { error: 'history_not_saved' })).toMatchObject({ ok: true });
     expect(await answer(503, { error: 'unavailable' })).toMatchObject({ ok: false });
+  });
+});
+
+describe('Add a child asks for the birth month and year only (static, DIP-S5.7 D-3)', () => {
+  const screen = readFileSync(join(__dirname, '..', 'app', '(app)', 'add-child.tsx'), 'utf8');
+
+  it('has a Month box and a Year box and no Day box', () => {
+    expect(screen).toContain('id="add-child-month"');
+    expect(screen).toContain('id="add-child-year"');
+    expect(screen).not.toContain('add-child-day');
+    expect(screen).not.toMatch(/ADD_CHILD_TEXT\.day\b/);
+    expect(screen).toContain('ADD_CHILD_TEXT.birthMonthLabel');
+    expect(ADD_CHILD_TEXT.birthMonthLabel).toBe('Birth month and year');
+  });
+
+  it('still draws the screen inside ShellPage', () => {
+    expect(screen.indexOf('<ShellPage title')).toBeGreaterThan(-1);
+    expect(screen.indexOf('id="add-child-month"')).toBeGreaterThan(screen.indexOf('<ShellPage title={ADD_CHILD_TEXT.title} back={PEOPLE_PATH}>'));
   });
 });

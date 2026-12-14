@@ -29,7 +29,7 @@ language plpgsql as $$
 declare
   v_id uuid := gen_random_uuid();
 begin
-  insert into public.people (id, household_id, display_name, role, sign_in_type, status, birth_date)
+  insert into public.people (id, household_id, display_name, role, sign_in_type, status, birth_month)
     values (v_id, p_household, p_name, p_role, 'none', p_status,
             case when p_role = 'child' then date '2015-06-01' end);
   return v_id;

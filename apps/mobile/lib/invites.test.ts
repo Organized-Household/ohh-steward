@@ -56,10 +56,13 @@ describe('form checks', () => {
     const result = checkAdultInviteForm({ displayName: '', email: 'nope', role: 'other_adult' });
     expect(result).toEqual({ ok: false, errors: { displayName: INVITE_MESSAGES.nameInvalid, email: INVITE_MESSAGES.emailInvalid } });
   });
-  it('needs a birth date for a child', () => {
-    const result = checkChildInviteForm({ displayName: 'Eve', email: 'eve@example.com', birthDate: null });
-    expect(result).toEqual({ ok: false, errors: { birthDate: INVITE_MESSAGES.birthDateInvalid } });
-    expect(checkChildInviteForm({ displayName: 'Eve', email: 'eve@example.com', birthDate: '2014-03-02' }).ok).toBe(true);
+  it('needs a birth month and year for a child (DIP-S5.7)', () => {
+    const result = checkChildInviteForm({ displayName: 'Eve', email: 'eve@example.com', birth: null });
+    expect(result).toEqual({ ok: false, errors: { birthMonth: INVITE_MESSAGES.birthMonthInvalid } });
+    expect(checkChildInviteForm({ displayName: 'Eve', email: 'eve@example.com', birth: { year: 2014, month: 3 } })).toEqual({
+      ok: true,
+      input: { displayName: 'Eve', email: 'eve@example.com', role: 'child', birthYear: 2014, birthMonth: 3 },
+    });
   });
 });
 
@@ -69,18 +72,18 @@ describe('inviteRefusalMessage', () => {
     expect(inviteRefusalMessage({ message: 'limit_reached', hint: 'This plan is for one person' }, 'a@b.co').message).toBe(INVITE_MESSAGES.limitIndividual);
     expect(inviteRefusalMessage({ message: 'not_allowed' }, 'a@b.co').message).toBe(INVITE_MESSAGES.notAllowed);
     expect(inviteRefusalMessage({ message: 'already_member' }, 'a@b.co').errors.email).toBe('a@b.co is already in your household.');
-    expect(inviteRefusalMessage({ message: 'details_missing' }, 'a@b.co').errors.birthDate).toBe(INVITE_MESSAGES.birthDateInvalid);
+    expect(inviteRefusalMessage({ message: 'details_missing' }, 'a@b.co').errors.birthMonth).toBe(INVITE_MESSAGES.birthMonthInvalid);
     expect(inviteRefusalMessage({ message: 'something new' }, 'a@b.co').message).toBe(INVITE_MESSAGES.failed);
   });
 });
 
-const INPUT = { displayName: 'Bea', email: 'bea@example.com', role: 'parent' as const, birthDate: null };
+const INPUT = { displayName: 'Bea', email: 'bea@example.com', role: 'parent' as const, birthYear: null, birthMonth: null };
 
 describe('createInvite', () => {
   it('passes the details and returns the link once', async () => {
     const client = rpc([{ invite_id: ID, token: TOKEN, expires_at: ENDS }]);
     expect(await createInvite(client, INPUT)).toEqual({ ok: true, inviteId: ID, token: TOKEN, expiresAt: ENDS });
-    expect(client.rpc).toHaveBeenCalledWith('create_invite', { p_display_name: 'Bea', p_role: 'parent', p_birth_date: null, p_email: 'bea@example.com' });
+    expect(client.rpc).toHaveBeenCalledWith('create_invite', { p_display_name: 'Bea', p_role: 'parent', p_birth_year: null, p_birth_month: null, p_email: 'bea@example.com' });
   });
   it('shows a refusal and refuses an odd answer', async () => {
     expect(await createInvite(rpc(null, { message: 'limit_reached' }), INPUT)).toEqual({ ok: false, message: INVITE_MESSAGES.limitFamily, errors: {} });

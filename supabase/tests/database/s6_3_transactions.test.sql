@@ -50,8 +50,8 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_date)
-    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', p_birth);
+  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+    values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', date_trunc('month', p_birth)::date);
   insert into t_ids values (p_name, v_id);
   return v_id;
 end $$;
@@ -355,7 +355,7 @@ select is(pg_temp.count_as('Pat', format('select count(*) from public.transactio
 select has_table('public', 'transactions', 'AC5: and the table is still there');
 
 -- 7. When the parent may no longer edit (AC3, TC-6.3-3) --------------------------------------
-update public.people set birth_date = (current_date - interval '20 years')::date, first_signed_in_at = now()
+update public.people set birth_month = date_trunc('month', current_date - interval '20 years')::date, first_signed_in_at = now()
   where id = pg_temp.id('Kit');
 select is(pg_temp.try_as('Pat', format('update public.transactions set amount = 9 where id = %L', pg_temp.id('KitT'))),
   'ok:0', 'AC3: at 18+ after first sign-in, a parent changes nothing in the child''s budget');

@@ -13,7 +13,7 @@ begin
   end if;
 end $$;
 
-select plan(52);
+select plan(59);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -24,9 +24,10 @@ language sql as $$ select id from t_ids where name = p_name $$;
 create function pg_temp.today(p_household text) returns date
 language sql as $$ select (now() at time zone time_zone)::date from public.households where id = pg_temp.id(p_household) $$;
 
--- Born so that the 18th birthday is today in the household's time zone.
-create function pg_temp.eighteen_today(p_household text) returns date
-language sql as $$ select (pg_temp.today(p_household) - make_interval(years => 18))::date $$;
+-- A birth month that makes a child 18 now in the household's time zone: they count as 18 from
+-- the 1st of the month after their 18th birthday month (DIP-S5.7 B-2), so the month before that.
+create function pg_temp.adult_birth_month(p_household text) returns date
+language sql as $$ select date_trunc('month', pg_temp.today(p_household) - interval '18 years 1 month')::date $$;
 
 create function pg_temp.make_household(p_name text, p_owner text, p_time_zone text) returns uuid
 language plpgsql as $$
@@ -56,8 +57,8 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_date)
-    values (v_id, pg_temp.id(p_household), v_user, p_name, 'child', 'email', p_birth);
+  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+    values (v_id, pg_temp.id(p_household), v_user, p_name, 'child', 'email', date_trunc('month', p_birth)::date);
   insert into public.balance_records (id, household_id, budget_id, kind, name, currency, opening_balance, is_main_spending)
     select v_account, b.household_id, b.id, 'account', 'Invented account', b.currency, 25, true
     from public.budgets b where b.owner_person_id = v_id and b.kind = 'personal';
@@ -148,16 +149,20 @@ $$;
 -- Maple, Toronto (daylight saving 2027: Mar 14 and Nov 7). Atoll, Kiritimati (UTC+14). Reef, Pago Pago (UTC-11).
 select pg_temp.make_household('Maple', 'Lia', 'America/Toronto');
 select pg_temp.add_child('Maple', 'Rex', '2015-06-01');
-select pg_temp.add_child('Maple', 'Nia', '2009-03-20');   -- 18 on Sat 2027-03-20, has signed in
-select pg_temp.add_child('Maple', 'Oli', '2009-03-20');   -- 18 on Sat 2027-03-20, no sign-in yet
+select pg_temp.add_child('Maple', 'Nia', '2009-03-20');   -- born March 2009: 18 from Thu 2027-04-01, has signed in
+select pg_temp.add_child('Maple', 'Oli', '2009-03-20');   -- born March 2009: 18 from Thu 2027-04-01, no sign-in yet
 select pg_temp.add_child('Maple', 'Ben', '2016-02-02');   -- removed below
 select pg_temp.sign_in('Rex');
 select pg_temp.sign_in('Nia');
 select pg_temp.make_household('Atoll', 'Ana', 'Pacific/Kiritimati');
 select pg_temp.add_child('Atoll', 'Tavi', '2014-04-04');
 select pg_temp.add_child('Atoll', 'Gus', '2014-05-05');   -- budget archived below
+select pg_temp.add_child('Atoll', 'Ira', '2009-03-15');   -- born March 2009: 18 from 2027-04-01, has signed in
+select pg_temp.sign_in('Ira');
 select pg_temp.make_household('Reef', 'Sione', 'Pacific/Pago_Pago');
 select pg_temp.add_child('Reef', 'Sefa', '2013-07-07');
+select pg_temp.add_child('Reef', 'Malu', '2009-03-15');   -- born March 2009: 18 from 2027-04-01, has signed in
+select pg_temp.sign_in('Malu');
 
 -- Saved Mon 2027-03-01 at 10:00 in Toronto unless the case says otherwise.
 select pg_temp.add_schedule('R_week', 'Rex', 'weekly', 6, '2027-03-01', '2027-03-01 15:00Z');
@@ -172,6 +177,13 @@ select pg_temp.add_schedule('B_week', 'Ben', 'weekly', 6, '2027-03-01', '2027-03
 select pg_temp.add_schedule('T_sat', 'Tavi', 'weekly', 6, '2027-03-01', '2027-02-28 12:00Z');
 select pg_temp.add_schedule('G_sat', 'Gus', 'weekly', 6, '2027-03-01', '2027-02-28 12:00Z');
 select pg_temp.add_schedule('S_sat', 'Sefa', 'weekly', 6, '2027-03-01', '2027-03-01 12:00Z');
+-- Day 31 and day 1: Mar 31 is the day before Apr 1, the first day they count as 18.
+select pg_temp.add_schedule('N_m31', 'Nia', 'monthly', 31, '2027-03-01', '2027-03-01 15:00Z');
+select pg_temp.add_schedule('N_m1', 'Nia', 'monthly', 1, '2027-03-01', '2027-03-01 15:00Z');
+select pg_temp.add_schedule('I_m31', 'Ira', 'monthly', 31, '2027-03-01', '2027-02-28 12:00Z');
+select pg_temp.add_schedule('I_m1', 'Ira', 'monthly', 1, '2027-03-01', '2027-02-28 12:00Z');
+select pg_temp.add_schedule('M_m31', 'Malu', 'monthly', 31, '2027-03-01', '2027-03-01 12:00Z');
+select pg_temp.add_schedule('M_m1', 'Malu', 'monthly', 1, '2027-03-01', '2027-03-01 12:00Z');
 update public.people set status = 'removed' where id = pg_temp.id('Ben');
 update public.budgets set archived_at = now() where id = pg_temp.budget_of('Gus');
 
@@ -241,9 +253,18 @@ select is(pg_temp.dates('B_week'), 'none', 'a removed child gets nothing');
 select is(pg_temp.dates('R_late'), '2027-03-06,2027-03-13,2027-03-20,2027-03-27',
   'a schedule saved months after its start: nothing before the day it was saved (B-2, note 3)');
 
--- The 18th birthday (B-1): Nia has signed in, Oli has not; both are 18 on Sat Mar 20.
-select is(pg_temp.dates('N_week'), '2027-03-06,2027-03-13', 'signed-in child: entries stop at the 18th birthday');
-select is(pg_temp.dates('O_week'), '2027-03-06,2027-03-13,2027-03-20,2027-03-27', 'child with no sign-in: entries go on after 18');
+-- The 18th birthday (B-1, DIP-S5.7 B-2): Nia has signed in, Oli has not; both born in March 2009,
+-- so both count as 18 from Thu Apr 1, 2027: every March Saturday is still before that.
+select is(pg_temp.dates('N_week'), '2027-03-06,2027-03-13,2027-03-20,2027-03-27', 'signed-in child: every Saturday of the 18th birthday month');
+select is(pg_temp.dates('O_week'), '2027-03-06,2027-03-13,2027-03-20,2027-03-27', 'child with no sign-in: the same');
+
+-- The stop at the 1st of the month after the 18th birthday month, in each household's time zone.
+-- 2027-03-31 12:00 UTC is Thu Apr 1 02:00 in Kiritimati and Wed Mar 31 01:00 in Pago Pago.
+select ok(pg_temp.run('2027-03-31 12:00Z') > 0, 'run 5b: already Apr 1 in Kiritimati, still Mar 31 in Pago Pago');
+select ok(pg_temp.has_date('I_m31', '2027-03-31'), 'Kiritimati: the entry the day before the 1st of the month after the 18th birthday month exists');
+select ok(not pg_temp.has_date('I_m1', '2027-04-01'), 'Kiritimati: no entry on the 1st of the month after the 18th birthday month, though it is due today there');
+select ok(pg_temp.has_date('M_m31', '2027-03-31'), 'Pago Pago: the entry the day before the 1st of the month after the 18th birthday month exists');
+select ok(not pg_temp.has_date('M_m1', '2027-04-01'), 'Pago Pago: nothing yet for Apr 1, which has not come there');
 
 -- Across the autumn change: midnight on Sun Nov 7 is still EDT (UTC-4).
 select ok(pg_temp.run('2027-11-07 03:30Z') > 0, 'run 6: Saturday 23:30 in Toronto, months later');
@@ -253,7 +274,13 @@ select ok(pg_temp.run('2027-11-07 04:30Z') >= 1, 'run 7: Sunday 00:30 in Toronto
 select ok(pg_temp.has_date('R_sun', '2027-11-07'), 'Sunday Nov 7''s entry is there just after midnight in Toronto');
 select is(pg_temp.dates('R_month'), '2027-01-31,2027-02-28,2027-03-31,2027-04-30,2027-05-31,2027-06-30,2027-07-31,2027-08-31,2027-09-30,2027-10-31',
   'monthly day 31 through the year: each month''s last day where it has no 31st');
-select is(pg_temp.entry_count('N_week'), 2::bigint, 'the signed-in 18-year-old still has only the two entries from before');
+select is(pg_temp.entry_count('N_week'), 4::bigint, 'the signed-in 18-year-old still has only the four March entries');
+select ok(pg_temp.has_date('N_m31', '2027-03-31') and not pg_temp.has_date('N_m1', '2027-04-01')
+          and not pg_temp.has_date('N_m31', '2027-04-30'),
+  'Toronto: Mar 31 yes; Apr 1, the first day as 18, and after: no');
+select ok(not pg_temp.has_date('I_m1', '2027-04-01') and not pg_temp.has_date('M_m1', '2027-04-01')
+          and not pg_temp.has_date('M_m31', '2027-04-30'),
+  'Kiritimati and Pago Pago: nothing from Apr 1, months later');
 select is(pg_temp.entry_count('O_week'), 36::bigint, 'the child with no sign-in has every Saturday to Nov 6');
 
 -- Oli signs in: from then on, nothing new past 18; what exists stays.
@@ -265,14 +292,14 @@ select is(pg_temp.dates('B_week') || ' ' || pg_temp.dates('G_sat') || ' ' || pg_
 
 -- AC2 and AC3 on today's real date (TC-7.6-2, TC-7.6-3). Already true through is_minor and
 -- parent_can_edit_child (S2.4, S2.5); pinned here for S7.6.
--- Kai had a daily limit at 17 and turns 18 today, signed in. Lua turns 18 today, never signed in.
-select pg_temp.add_child('Reef', 'Kai', pg_temp.eighteen_today('Reef') + 1);
-select pg_temp.add_child('Reef', 'Lua', pg_temp.eighteen_today('Reef'));
+-- Kai had a daily limit at 17 and is now 18, signed in. Lua is now 18, never signed in.
+select pg_temp.add_child('Reef', 'Kai', (pg_temp.adult_birth_month('Reef') + interval '1 month')::date);
+select pg_temp.add_child('Reef', 'Lua', pg_temp.adult_birth_month('Reef'));
 insert into public.daily_limits (household_id, child_person_id, amount)
   values (pg_temp.id('Reef'), pg_temp.id('Kai'), 10);
-update public.people set birth_date = pg_temp.eighteen_today('Reef') where id = pg_temp.id('Kai');
+update public.people set birth_month = pg_temp.adult_birth_month('Reef') where id = pg_temp.id('Kai');
 select pg_temp.sign_in('Kai');
-select ok(not private.is_minor(pg_temp.id('Kai')) and not private.is_minor(pg_temp.id('Lua')), 'setup: Kai and Lua are 18 today in Pago Pago');
+select ok(not private.is_minor(pg_temp.id('Kai')) and not private.is_minor(pg_temp.id('Lua')), 'setup: Kai and Lua are 18 now in Pago Pago');
 
 select matches(pg_temp.try_as('Sione', pg_temp.entry_sql('Kai', 3)), '^42501 ', 'AC2: a parent can no longer add to the signed-in 18-year-old''s budget');
 select is(pg_temp.try_as('Sione', format('update public.daily_limits set amount = 12 where child_person_id = %L', pg_temp.id('Kai'))),

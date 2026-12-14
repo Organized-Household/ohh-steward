@@ -103,8 +103,8 @@ async function adult(householdId: string, name: string, role: 'parent' | 'other_
   const authId = await authUser(email, password);
   const personId = randomUUID();
   await sql(
-    `insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_date)
-     values (:'id', :'household', :'auth', :'name', :'role', 'email', case when :'role' = 'child' then current_date - interval '20 years' end);`,
+    `insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+     values (:'id', :'household', :'auth', :'name', :'role', 'email', case when :'role' = 'child' then date_trunc('month', current_date - interval '20 years')::date end);`,
     { id: personId, household: householdId, auth: authId, name, role },
   );
   return { personId, email, password, authId };

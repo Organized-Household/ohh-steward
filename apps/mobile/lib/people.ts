@@ -5,7 +5,7 @@
 import {
   ADD_CHILD_MESSAGES,
   addChildMessage,
-  birthDateFromParts,
+  birthMonthFromParts,
   checkAddChild,
   isValidPin,
   type AddChildError,
@@ -171,7 +171,6 @@ export interface ChildForm {
   displayName: string;
   year: string;
   month: string;
-  day: string;
   signInType: ChildSignInType;
   username: string;
   pin: string;
@@ -181,7 +180,7 @@ export type FieldErrors = Partial<Record<AddChildField, string>>;
 
 const FIELD_MESSAGES: Readonly<Record<AddChildField, string>> = {
   displayName: ADD_CHILD_MESSAGES.displayName,
-  birthDate: ADD_CHILD_MESSAGES.birthDate,
+  birthMonth: ADD_CHILD_MESSAGES.birthMonth,
   signInType: ADD_CHILD_MESSAGES.signInType,
   username: ADD_CHILD_MESSAGES.username,
   pin: ADD_CHILD_MESSAGES.pin,
@@ -195,11 +194,12 @@ function errorsFor(fields: readonly AddChildField[]): FieldErrors {
 
 /** The form checked with the same rules as the route (D-3), so most mistakes need no call. */
 export function checkChildForm(form: ChildForm): { ok: true; input: AddChildInput } | { ok: false; errors: FieldErrors } {
-  const birthDate = birthDateFromParts(form.year, form.month, form.day);
+  const birth = birthMonthFromParts(form.year, form.month);
   const usesPin = form.signInType === 'username_pin';
   const check = checkAddChild({
     displayName: form.displayName,
-    birthDate,
+    birthYear: birth?.year ?? null,
+    birthMonth: birth?.month ?? null,
     signInType: form.signInType,
     username: usesPin ? form.username : null,
     pin: usesPin ? form.pin : null,
@@ -245,11 +245,12 @@ const ADD_CHILD_ERRORS: readonly AddChildError[] = [
 
 export type AddChildResult = { ok: true; personId: string } | { ok: false; message: string; errors: FieldErrors };
 
-/** Sends the checked form to the web route with the parent's own token. Only these five fields go. */
+/** Sends the checked form to the web route with the parent's own token. Only these six fields go. */
 export async function addChild(fetchFn: FetchLike, url: string, token: string, input: AddChildInput): Promise<AddChildResult> {
   const answer = await postWithToken(fetchFn, url, token, {
     displayName: input.displayName,
-    birthDate: input.birthDate,
+    birthYear: input.birthYear,
+    birthMonth: input.birthMonth,
     signInType: input.signInType,
     username: input.username,
     pin: input.pin,
@@ -261,7 +262,7 @@ export async function addChild(fetchFn: FetchLike, url: string, token: string, i
   const code: AddChildError = typeof error === 'string' && (ADD_CHILD_ERRORS as readonly string[]).includes(error) ? (error as AddChildError) : 'unavailable';
   const hint = field(answer.body, 'hint');
   const message = addChildMessage(code, typeof hint === 'string' ? hint : null);
-  if (code === 'birth_date_out_of_range') return { ok: false, message, errors: { birthDate: message } };
+  if (code === 'birth_date_out_of_range') return { ok: false, message, errors: { birthMonth: message } };
   if (code === 'username_taken') return { ok: false, message, errors: { username: message } };
   if (code === 'weak_pin') return { ok: false, message, errors: { pin: message } };
   if (code === 'invalid_input') {
@@ -301,10 +302,9 @@ export async function resetChildPin(fetchFn: FetchLike, url: string, token: stri
 export const ADD_CHILD_TEXT = {
   title: 'Add a child',
   nameLabel: 'Name',
-  birthDateLabel: 'Birth date',
+  birthMonthLabel: 'Birth month and year',
   year: 'Year',
   month: 'Month',
-  day: 'Day',
   signInLabel: 'How they sign in',
   usernamePin: 'Username and PIN',
   none: 'No app access',
