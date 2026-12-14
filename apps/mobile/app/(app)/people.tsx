@@ -4,6 +4,7 @@ import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { ShellPage } from '../../components/ShellPage';
+import { useShell } from '../../components/ShellProvider';
 import { InviteActions } from '../../components/InviteActions';
 import { LoginCard } from '../../components/LoginCard';
 import { PersonAdminActions } from '../../components/PersonAdminActions';
@@ -13,6 +14,7 @@ import { loadHouseholdAlias, type HouseholdTableClient } from '../../lib/househo
 import type { RpcClient } from '../../lib/idle-settings';
 import { cancelInvite, INVITE_TEXT, invitedLine, loadInvites, placesUsed, type OpenInvite } from '../../lib/invites';
 import { loadMe, type PersonRole } from '../../lib/me';
+import { hiddenForPlan } from '../../lib/menu';
 import { ADD_ADULT_SCREEN_PATH, ADD_ADULT_TEXT, canResetPassword, RESET_PASSWORD_TEXT, resetMemberPassword } from '../../lib/member-logins';
 import { handOffOwner, loadRemoved, managePerson, PEOPLE_ADMIN_TEXT, type AdminResult, type RemovedPerson } from '../../lib/people-admin';
 import {
@@ -21,6 +23,7 @@ import {
   canResetPin,
   fullMessage,
   loadPeople,
+  PEOPLE_PATH,
   PEOPLE_TEXT,
   placesLine,
   resetChildPin,
@@ -47,6 +50,7 @@ type Retry = { action: PeopleManageAction; person: { id: string; displayName: st
 
 export default function People() {
   const { config, client: supabase, state } = useAuth();
+  const { data: shell } = useShell();
   const client = useMemo(() => (supabase ? (supabase as unknown as PeopleClient) : null), [supabase]);
   const router = useRouter();
   const [viewerRole, setViewerRole] = useState<PersonRole | null | 'loading'>('loading');
@@ -106,6 +110,8 @@ export default function People() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
+  // DIP-STEW-143 D-4: an Individual plan has no People and privacy; a direct route lands on My budget.
+  if (hiddenForPlan(PEOPLE_PATH, shell.plan)) return <Redirect href="/home" />;
   if (state.status === 'loading' || state.status === 'locked' || list === null || viewerRole === 'loading') return <ShellPage title={PEOPLE_TEXT.title} back="/home" state="loading" />;
 
   if (list.status !== 'ok') {

@@ -96,6 +96,7 @@ describe('loadPeople', () => {
     expect(result).toEqual({
       status: 'ok',
       maxPlaces: 5,
+      plan: 'family',
       householdCode: 'ABC234',
       household: { id: HOME, parentVisibility: true },
       people: [
@@ -110,6 +111,7 @@ describe('loadPeople', () => {
     const result = await loadPeople(client(rows, [{ ...H, plan: 'individual', login_code: 'ABC234' }]));
     expect(result.status === 'ok' && result.people.every((p) => p.signInType === null && p.username === null)).toBe(true);
     expect(result.status === 'ok' && result.maxPlaces).toBe(1);
+    expect(result.status === 'ok' && result.plan).toBe('individual');
   });
 
   it('treats any unexpected answer as an error', async () => {

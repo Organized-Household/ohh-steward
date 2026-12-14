@@ -10,6 +10,8 @@ import {
   deleteAccountBody,
   deleteMyAccount,
   deleteViewFor,
+  INDIVIDUAL_DELETE_TEXT,
+  lastParentTextFor,
   handOffChoices,
   loadDeleteView,
 } from './delete-account';
@@ -47,9 +49,22 @@ describe('what the page offers', () => {
   });
 
   it('the last parent gets nothing that deletes (AC3, B-1 a)', () => {
-    expect(deleteViewFor({ role: 'parent', isOwner: true }, [household[0]!, household[2]!])).toEqual({ kind: 'last-parent' });
+    expect(deleteViewFor({ role: 'parent', isOwner: true }, [household[0]!, household[2]!])).toEqual({ kind: 'last-parent', plan: 'family' });
     expect(DELETE_ACCOUNT_TEXT.lastParent).toContain('only parent');
     expect(DELETE_ACCOUNT_TEXT.comingSoon).toBe('Coming soon');
+  });
+});
+
+describe('the last parent on an Individual plan (DIP-STEW-143 D-6)', () => {
+  it('says "account", never "household"', () => {
+    expect(lastParentTextFor('individual')).toEqual(INDIVIDUAL_DELETE_TEXT);
+    expect(INDIVIDUAL_DELETE_TEXT.lastParent).toBe('You’re the only person on this account, so deleting it deletes everything in it. That’s coming soon.');
+    expect(INDIVIDUAL_DELETE_TEXT.household).toBe('Delete my account and everything in it');
+    expect(Object.values(INDIVIDUAL_DELETE_TEXT).join(' ')).not.toMatch(/household/i);
+  });
+
+  it('keeps the Family words', () => {
+    expect(lastParentTextFor('family')).toEqual({ household: DELETE_ACCOUNT_TEXT.household, lastParent: DELETE_ACCOUNT_TEXT.lastParent });
   });
 });
 
@@ -71,6 +86,15 @@ describe('loadDeleteView', () => {
   it('reads the household\'s people for the owner', async () => {
     const c = client(meRow('parent', true), peopleRows);
     expect(await loadDeleteView(c.value)).toEqual({ kind: 'hand-off', parents: [{ id: SAM, displayName: 'Sam' }] });
+  });
+
+  it('words the last parent\'s page by the plan (DIP-STEW-143 D-6)', async () => {
+    const rpc = vi.fn(async (name: string) => ({
+      data: name === 'my_person' ? meRow('parent', true) : [{ id: PAT, display_name: 'Me', role: 'parent', is_owner: true }],
+      error: null,
+    }));
+    const from = vi.fn(() => ({ select: async () => ({ data: [{ id: PAT, plan: 'individual', login_code: null, parent_visibility: true }], error: null }) }));
+    expect(await loadDeleteView({ rpc, from } as unknown as PeopleClient)).toEqual({ kind: 'last-parent', plan: 'individual' });
   });
 
   it('is null when the viewer can\'t be read', async () => {
@@ -162,8 +186,8 @@ describe('the Delete account page and Settings (coordinator notes 4 and 5)', () 
 
   it('gives the last parent only the coming-soon household row and the reason', () => {
     const last = page.slice(page.indexOf("view.kind === 'last-parent'"), page.indexOf("view.kind === 'self'"));
-    expect(last).toContain('DELETE_ACCOUNT_TEXT.lastParent');
-    expect(last).toContain('<HouseholdRow />');
+    expect(last).toContain('lastParentTextFor(view.plan)');
+    expect(last).toContain('<HouseholdRow label={words.household} />');
     expect(last).not.toContain('<Button');
     expect(page.slice(page.indexOf('function HouseholdRow'), page.indexOf('export default'))).not.toMatch(/onPress|Pressable|Button/);
   });

@@ -6,6 +6,7 @@ import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, V
 import { CloseButton } from '../components/CloseButton';
 import { MenuRow } from '../components/MenuRow';
 import { useDeviceInsets } from '../lib/device-insets';
+import { loadHouseholdNames, type HouseholdPlan, type HouseholdTableClient } from '../lib/household';
 import { loadMe, type MeResult } from '../lib/me';
 import { MENU_BACKDROP_OPACITY, MENU_SLIDE_MS, MENU_TEXT, initialOf, menuBand, menuFor, menuPanelWidth, roleLine } from '../lib/menu';
 import { useMenuBounds } from '../lib/menu-bounds';
@@ -35,6 +36,8 @@ export default function Menu() {
     rootRef.current?.measureInWindow((_x, y, _width, height) => setRoot({ top: y, height }));
   }, []);
   const [result, setResult] = useState<MeResult | null>(null);
+  // DIP-STEW-143 D-1: the plan, read with the household row; null (not read or unknown) shows the Family menu.
+  const [plan, setPlan] = useState<HouseholdPlan | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
   const { width } = useWindowDimensions();
@@ -52,8 +55,10 @@ export default function Menu() {
     if (!client || state.status !== 'signed-in') return;
     let active = true;
     setResult(null);
-    void loadMe(client).then((next) => {
-      if (active) setResult(next);
+    void Promise.all([loadMe(client), loadHouseholdNames(client as unknown as HouseholdTableClient)]).then(([next, names]) => {
+      if (!active) return;
+      setPlan(names?.plan ?? null);
+      setResult(next);
     });
     return () => {
       active = false;
@@ -66,7 +71,7 @@ export default function Menu() {
   if (state.status === 'needs-code') return <Redirect href="/two-step" />;
 
   const me = result?.status === 'ok' ? result.me : null;
-  const groups = menuFor(me);
+  const groups = menuFor(me, plan);
   // DIP-UX7 D-5, DIP-UX8 D-4: a row closes the Menu and opens its page inside the shell behind it.
   const open = (href: string) => openFromMenu(router as unknown as ShellRouter, href);
   // Slides the panel out, then leaves the Menu. A second tap while it slides does nothing.

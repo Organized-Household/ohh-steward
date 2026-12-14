@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RpcClient } from './idle-settings';
-import { canEditNickname, NICKNAME_MESSAGES, saveNickname } from './nickname';
+import { canEditNickname, INDIVIDUAL_NICKNAME_MESSAGES, NICKNAME_MESSAGES, NICKNAME_TEXT, nicknameWordsFor, saveNickname } from './nickname';
 
 // DIP-UX2 D-3, D-6: Settings saves the family nickname through set_household_nickname.
 function client(result: { data: unknown; error: { code?: string } | null } | 'throw') {
@@ -85,5 +85,26 @@ describe('canEditNickname', () => {
     expect(canEditNickname(null)).toBe(false);
     expect(canEditNickname({ status: 'none' })).toBe(false);
     expect(canEditNickname({ status: 'error' })).toBe(false);
+  });
+});
+
+describe('the nickname on an Individual plan (DIP-STEW-143 D-5)', () => {
+  it('says "account" in the heading, the field and the messages', async () => {
+    expect(nicknameWordsFor('individual').text).toEqual({ heading: 'Account nickname', label: 'Account nickname (shown at the top of the app)' });
+    expect(await saveNickname(client({ data: 'Holt', error: null }).rpc, 'Holt', 'individual')).toEqual({ ok: true, nickname: 'Holt', message: 'Account nickname saved.' });
+    expect(await saveNickname(client({ data: null, error: null }).rpc, '', 'individual')).toEqual({ ok: true, nickname: null, message: 'Account nickname cleared.' });
+    expect(await saveNickname(client({ data: null, error: { code: '42501' } }).rpc, 'Holt', 'individual')).toEqual({
+      ok: false,
+      message: 'Only parents can change the account nickname.',
+    });
+    expect([...Object.values(NICKNAME_TEXT.individual), ...Object.values(INDIVIDUAL_NICKNAME_MESSAGES)].join(' ')).not.toMatch(/family|household/i);
+  });
+
+  it('keeps the Family words for Family and for an unread plan', async () => {
+    for (const plan of ['family', null] as const) {
+      expect(nicknameWordsFor(plan)).toEqual({ text: NICKNAME_TEXT.family, messages: NICKNAME_MESSAGES });
+    }
+    expect(NICKNAME_TEXT.family.heading).toBe('Family nickname');
+    expect(await saveNickname(client({ data: 'Saving Punzalans', error: null }).rpc, 'Saving Punzalans')).toMatchObject({ message: 'Family nickname saved.' });
   });
 });

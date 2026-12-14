@@ -11,16 +11,28 @@ export const NICKNAME_MAX = 40;
 
 export interface HouseholdTableClient {
   from(table: 'households'): {
-    select(columns: 'name, nickname'): PromiseLike<{ data: unknown; error: unknown }>;
+    select(columns: typeof HOUSEHOLD_NAME_COLUMNS): PromiseLike<{ data: unknown; error: unknown }>;
   };
 }
 
+/** The household columns the shell, Settings and the Menu read (DIP-STEW-143 D-1: the plan rides along). */
+export const HOUSEHOLD_NAME_COLUMNS = 'name, nickname, plan';
+
+/** The plans a household can be on (OC-3). */
+export type HouseholdPlan = 'family' | 'individual';
+
 export type AliasResult = { status: 'ok'; alias: string } | { status: 'none' };
 
-/** The household's usable names; null for a name that is missing or unusable. */
+/** The household's usable names and its plan; null for a value that is missing or unusable. */
 export interface HouseholdNames {
   name: string | null;
   nickname: string | null;
+  plan: HouseholdPlan | null;
+}
+
+/** The plan as read, or null for any other value (DIP-STEW-143 D-2: null shows what Family shows). */
+export function planOf(value: unknown): HouseholdPlan | null {
+  return value === 'family' || value === 'individual' ? value : null;
 }
 
 function usableName(value: unknown): value is string {
@@ -34,14 +46,15 @@ function usableNickname(value: unknown): value is string {
 /** One row from households, or null for any other answer. */
 export async function loadHouseholdNames(client: HouseholdTableClient): Promise<HouseholdNames | null> {
   try {
-    const { data, error } = await client.from('households').select('name, nickname');
+    const { data, error } = await client.from('households').select(HOUSEHOLD_NAME_COLUMNS);
     if (error || !Array.isArray(data) || data.length !== 1) return null;
     const row: unknown = data[0];
     if (typeof row !== 'object' || row === null) return null;
-    const { name, nickname } = row as Record<string, unknown>;
+    const { name, nickname, plan } = row as Record<string, unknown>;
     return {
       name: usableName(name) ? name : null,
       nickname: usableNickname(nickname) ? nickname.trim() : null,
+      plan: planOf(plan),
     };
   } catch {
     return null;

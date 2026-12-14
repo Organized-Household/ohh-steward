@@ -15,7 +15,7 @@ import { loadHouseholdNames, NICKNAME_MAX, type HouseholdNames } from '../../lib
 import { loadIdleMinutes, saveIdleMinutes } from '../../lib/idle-settings';
 import { canGetNotifications } from '../../lib/local-notifications';
 import { loadMe, type MeResult } from '../../lib/me';
-import { canEditNickname, saveNickname } from '../../lib/nickname';
+import { canEditNickname, nicknameWordsFor, saveNickname } from '../../lib/nickname';
 import { useAuth } from '../../lib/session';
 import { canUseTwoStep } from '../../lib/two-step';
 
@@ -77,10 +77,13 @@ export default function Settings() {
     setBusy(false);
   }
 
+  // DIP-STEW-143 D-5: "Account nickname" on an Individual plan; Family (and an unread plan) as before.
+  const nicknameText = nicknameWordsFor(names?.plan ?? null).text;
+
   async function saveFamilyNickname(typed: string) {
     if (nicknameBusy || !client) return;
     setNicknameBusy(true);
-    const result = await saveNickname(client, typed);
+    const result = await saveNickname(client, typed, names?.plan ?? null);
     if (result.ok) {
       setNickname(result.nickname ?? '');
       setNames((current) => (current ? { ...current, nickname: result.nickname } : current));
@@ -109,11 +112,11 @@ export default function Settings() {
       {canEditNickname(me) ? (
         <>
           <Text variant="section" level={2}>
-            Family nickname
+            {nicknameText.heading}
           </Text>
           <Input
             id="family-nickname"
-            label="Family nickname (shown at the top of the app)"
+            label={nicknameText.label}
             maxLength={NICKNAME_MAX}
             value={nickname}
             onChangeText={(text) => {

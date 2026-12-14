@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import { Chip } from '../../components/Chip';
 import { ShellPage } from '../../components/ShellPage';
 import { useShell } from '../../components/ShellProvider';
-import { DELETE_ACCOUNT_TEXT, deleteMyAccount, loadDeleteView, type DeleteView, type ParentChoice } from '../../lib/delete-account';
+import { DELETE_ACCOUNT_TEXT, deleteMyAccount, lastParentTextFor, loadDeleteView, type DeleteView, type ParentChoice } from '../../lib/delete-account';
 import type { PeopleClient } from '../../lib/people';
 import { useAuth } from '../../lib/session';
 
@@ -17,11 +17,11 @@ import { useAuth } from '../../lib/session';
 // phone signs out, which clears the shell's banner and badge. The database is the real gate.
 const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8 } as const;
 
-function HouseholdRow() {
+function HouseholdRow({ label }: { label: string }) {
   return (
     <Card>
-      <View accessible accessibilityLabel={`${DELETE_ACCOUNT_TEXT.household}, ${DELETE_ACCOUNT_TEXT.comingSoon.toLowerCase()}`}>
-        <Text tone="mid">{DELETE_ACCOUNT_TEXT.household}</Text>
+      <View accessible accessibilityLabel={`${label}, ${DELETE_ACCOUNT_TEXT.comingSoon.toLowerCase()}`}>
+        <Text tone="mid">{label}</Text>
         <Text variant="small" tone="mid">
           {DELETE_ACCOUNT_TEXT.comingSoon}
         </Text>
@@ -112,10 +112,12 @@ export default function DeleteAccount() {
   const error = message ? <Banner tone="error" title={message} /> : null;
 
   if (view.kind === 'last-parent') {
+    // DIP-STEW-143 D-6: an Individual plan's last parent reads "account" words; Family as before.
+    const words = lastParentTextFor(view.plan);
     return (
       <ShellPage title={DELETE_ACCOUNT_TEXT.title} back="/settings">
-        <Text>{DELETE_ACCOUNT_TEXT.lastParent}</Text>
-        <HouseholdRow />
+        <Text>{words.lastParent}</Text>
+        <HouseholdRow label={words.household} />
       </ShellPage>
     );
   }
@@ -173,7 +175,7 @@ export default function DeleteAccount() {
       ) : (
         <Button label={DELETE_ACCOUNT_TEXT.handOff} variant="secondary" onPress={() => setConfirming(true)} disabled={choice === null} />
       )}
-      <HouseholdRow />
+      <HouseholdRow label={DELETE_ACCOUNT_TEXT.household} />
     </ShellPage>
   );
 }

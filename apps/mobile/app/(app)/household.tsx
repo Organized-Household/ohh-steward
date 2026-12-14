@@ -5,8 +5,10 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Chip } from '../../components/Chip';
 import { ShellPage } from '../../components/ShellPage';
+import { useShell } from '../../components/ShellProvider';
 import { budgetLabel } from '../../lib/home';
 import {
+  HOUSEHOLD_PATH,
   HOUSEHOLD_TEXT,
   leftOutNote,
   loadHouseholdScreen,
@@ -17,6 +19,7 @@ import {
   type HouseholdScreen,
   type HouseholdTotalsClient,
 } from '../../lib/household-totals';
+import { hiddenForPlan } from '../../lib/menu';
 import { formatMoney } from '../../lib/money';
 import { periodLabel } from '../../lib/periods';
 import { useAuth } from '../../lib/session';
@@ -33,6 +36,7 @@ function asClient(client: SupabaseClient): HouseholdTotalsClient {
 
 export default function Household() {
   const { config, client: supabase, state } = useAuth();
+  const { data: shell } = useShell();
   const client = useMemo(() => (supabase ? asClient(supabase) : null), [supabase]);
   const [screen, setScreen] = useState<HouseholdScreen | null>(null);
   const [filterId, setFilterId] = useState<string | null>(null);
@@ -65,6 +69,8 @@ export default function Household() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
+  // DIP-STEW-143 D-4: an Individual plan has no Household totals; a direct route lands on My budget.
+  if (hiddenForPlan(HOUSEHOLD_PATH, shell.plan)) return <Redirect href="/home" />;
   if (state.status === 'loading' || screen === null) return <ShellPage title={HOUSEHOLD_TEXT.title} back="/home" state="loading" />;
 
   if (screen.status === 'not-parent') {

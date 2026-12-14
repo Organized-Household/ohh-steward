@@ -10,6 +10,7 @@ import { ASK_TO_BUY_PATH } from './ask-to-buy';
 import { IMPORT_PATH } from './csv-import';
 import { TRANSACTIONS_PATH } from './entries';
 import { GOALS_PATH } from './goals';
+import type { HouseholdPlan } from './household';
 import { HOUSEHOLD_PATH } from './household-totals';
 import type { Me, PersonRole } from './me';
 import { PEOPLE_PATH } from './people';
@@ -65,12 +66,29 @@ export const MENU_TEXT = {
   close: 'Close menu',
 } as const;
 
-/** The groups and rows for this person. No person (or an unknown one) gets no rows. */
-export function menuFor(me: Me | null): MenuGroupDef[] {
+/**
+ * DIP-STEW-143 D-3, D-4 (owner, Dec 14: "Yes, hide both"): screens an Individual plan, one person,
+ * doesn't use. Their menu rows are dropped and a direct route lands on My budget.
+ */
+export const INDIVIDUAL_HIDDEN_PATHS: readonly string[] = [HOUSEHOLD_PATH, PEOPLE_PATH];
+
+/** DIP-STEW-143 D-3, B-1: the second group's title on an Individual plan (DIP-STEW-142 D-1: "account"). */
+export const INDIVIDUAL_GROUP_TITLES: Readonly<Record<string, string>> = { Household: 'Account' };
+
+/** True when this screen is hidden on this plan. An unread or unknown plan (null) hides nothing (D-2). */
+export function hiddenForPlan(path: string, plan: HouseholdPlan | null): boolean {
+  return plan === 'individual' && INDIVIDUAL_HIDDEN_PATHS.includes(path);
+}
+
+/**
+ * The groups and rows for this person. No person (or an unknown one) gets no rows. On an Individual
+ * plan the family-only rows go and the group titles say "account"; a null plan shows what Family shows.
+ */
+export function menuFor(me: Me | null, plan: HouseholdPlan | null = null): MenuGroupDef[] {
   if (!me) return [];
   return MENU_GROUPS.map((group) => ({
-    title: group.title,
-    rows: group.rows.filter((row) => row.roles.includes(me.role)),
+    title: plan === 'individual' ? (INDIVIDUAL_GROUP_TITLES[group.title] ?? group.title) : group.title,
+    rows: group.rows.filter((row) => row.roles.includes(me.role) && !(row.href !== null && hiddenForPlan(row.href, plan))),
   })).filter((group) => group.rows.length > 0);
 }
 

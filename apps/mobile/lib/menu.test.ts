@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Me } from './me';
@@ -7,6 +7,7 @@ import {
   MENU_GROUPS,
   MENU_PANEL_SHARE,
   MENU_TEXT,
+  hiddenForPlan,
   initialOf,
   menuBand,
   menuFor,
@@ -117,6 +118,46 @@ describe('menuFor', () => {
   it('lists every row once', () => {
     const all = MENU_GROUPS.flatMap((g) => g.rows.map((r) => r.label));
     expect(new Set(all).size).toBe(all.length);
+  });
+});
+
+describe('menuFor on an Individual plan (DIP-STEW-143 D-3; owner, Dec 14: "Yes, hide both")', () => {
+  const shapeOn = (me: Me | null, plan: 'family' | 'individual' | null) =>
+    menuFor(me, plan).map((g) => ({ title: g.title, rows: g.rows.map((r) => r.label) }));
+
+  it('drops Household totals and People and privacy, and titles the group "Account"', () => {
+    expect(shapeOn(owner, 'individual')).toEqual([
+      { title: 'Money', rows: ['My budget', 'Accounts', 'Requests to approve', 'Add spending', 'Transactions', 'Import', 'Savings goals'] },
+      { title: 'Account', rows: ['Categories', 'Allowance and limits', 'History'] },
+    ]);
+  });
+
+  it('keeps the Family menu for Family and for an unread or unknown plan (D-2)', () => {
+    expect(shapeOn(owner, 'family')).toEqual(shape(owner));
+    expect(shapeOn(owner, null)).toEqual(shape(owner));
+    expect(shape(owner).map((g) => g.title)).toEqual(['Money', 'Household']);
+  });
+
+  it('changes nothing else for anyone else', () => {
+    for (const me of [otherAdult, child]) expect(shapeOn(me, 'individual')).toEqual(shape(me));
+    expect(shapeOn(null, 'individual')).toEqual([]);
+  });
+
+  it('hides the two screens only on an Individual plan', () => {
+    for (const path of ['/household', '/people']) {
+      expect(hiddenForPlan(path, 'individual')).toBe(true);
+      expect(hiddenForPlan(path, 'family')).toBe(false);
+      expect(hiddenForPlan(path, null)).toBe(false);
+    }
+    for (const path of ['/home', '/categories', '/allowance', '/settings']) expect(hiddenForPlan(path, 'individual')).toBe(false);
+  });
+
+  it('sends a direct route to either screen to My budget, and the Menu reads the plan', () => {
+    const app = (file: string) => readFileSync(join(__dirname, '..', 'app', ...file.split('/')), 'utf8');
+    expect(app('(app)/people.tsx')).toContain('if (hiddenForPlan(PEOPLE_PATH, shell.plan)) return <Redirect href="/home" />;');
+    expect(app('(app)/household.tsx')).toContain('if (hiddenForPlan(HOUSEHOLD_PATH, shell.plan)) return <Redirect href="/home" />;');
+    expect(app('menu.tsx')).toContain('menuFor(me, plan)');
+    expect(app('(app)/settings.tsx')).toContain('nicknameWordsFor(names?.plan ?? null)');
   });
 });
 
