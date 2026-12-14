@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { STORE_LINKS } from '@ohh/shared';
-import { RegisterContent, initialPlan } from './register-content';
+import { initialPlan } from './plan';
+import { RegisterContent } from './register-content';
 
 export const metadata: Metadata = {
   title: 'Sign up your household · Steward',
