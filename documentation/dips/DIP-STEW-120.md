@@ -26,6 +26,12 @@
 - **D-6. Who reads `leftover_moves`.** Row security: select for anyone who can view the budget (`can_view_budget`), so the card knows a move was made. No insert, update or delete grant: only the function writes it. Columns read by the phone are added to the client-reads list.
 - **D-7. Not now (B-5).** Hides the card on this phone for that period only, kept on the device (no data, no server call). It comes back on another phone.
 - **D-8. History.** No new history kind: the two entries are normal entries, already visible in Entries and History's "entry" lines.
+- **D-9. Reviewer conditions (approved with B-1 to B-5 all (a)).**
+  1. `move_leftover` follows the definer rules: `search_path = ''`; the caller's person comes from `private.current_person()` inside the function (moved_by is never a parameter); the edit check is `private.can_edit_budget` on the period's own budget; execute is revoked from public and anon and granted to authenticated only.
+  2. The leftover counts only live budget lines in Money out categories and live expense entries. Deleted lines and entries, transfers and Money in categories are left out.
+  3. Cash guard: refuse with `not_enough_in_account` when the amount is more than the main spending account's current balance. pgTAP covers it.
+  4. The `leftover_moves` row is inserted first, then the two entries, all in one transaction, so a unique-key failure saves nothing. The period row is locked (`for update`). pgTAP checks that a failed call leaves no half-made transfer.
+  5. The phone shows each refusal in plain words, never the raw code.
 
 ## Scope
 - Migration `20261215100000_leftover_moves.sql`: table, row security, `move_leftover`, grants. pgTAP `stew120_leftover.test.sql`.
