@@ -1,6 +1,6 @@
 import { Card, Text } from '@ohh/shared/ui';
-import { Redirect, useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { Redirect, useRouter } from 'expo-router';
+import { useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 import { ShellPage } from '../../components/ShellPage';
 import {
@@ -12,6 +12,7 @@ import {
   type AllowanceListState,
 } from '../../lib/allowance';
 import { useAuth } from '../../lib/session';
+import { usePageData } from '../../lib/use-page-data';
 import { LoadProblem } from '../../components/LoadProblem';
 
 // Allowance and limits (S7.2 AC1, AC4; DIP-S7.2 D-1). Each child with their allowance line. A child
@@ -21,19 +22,12 @@ export default function Allowance() {
   const { config, client: supabase, state } = useAuth();
   const client = useMemo(() => (supabase ? asAllowanceClient(supabase) : null), [supabase]);
   const router = useRouter();
-  const [list, setList] = useState<AllowanceListState | null>(null);
 
-  const load = useCallback(async () => {
-    if (!client) return;
-    setList(await loadAllowanceList(client));
-  }, [client]);
-
-  // Read again each time the screen comes into view, so a saved allowance shows here.
-  useFocusEffect(
-    useCallback(() => {
-      if (state.status !== 'signed-in') return;
-      void load();
-    }, [load, state.status]),
+  // STEW-156: the last list shows at once; it reads again quietly each time the screen comes into view.
+  const { data: list, reload: load } = usePageData<AllowanceListState>(
+    'allowance',
+    async () => (client ? loadAllowanceList(client) : null),
+    state.status === 'signed-in',
   );
 
   if (!config.ok || !client) return <Redirect href="/" />;

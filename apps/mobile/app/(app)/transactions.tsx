@@ -1,8 +1,8 @@
 import { sizes } from '@ohh/shared';
 import { Banner, Button, Card, Text, useThemeColors } from '@ohh/shared/ui';
-import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { useContext, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddSpendingButton } from '../../components/AddSpendingButton';
@@ -29,6 +29,7 @@ import {
 } from '../../lib/entries';
 import { budgetLabel } from '../../lib/home';
 import { useAuth } from '../../lib/session';
+import { usePageData } from '../../lib/use-page-data';
 import { asEntryClient, setEntryDeleted } from '../../lib/transactions';
 import { LoadProblem } from '../../components/LoadProblem';
 
@@ -53,7 +54,6 @@ export default function Transactions() {
   const [budgetId, setBudgetId] = useState<string | null>(readBudgetParam(params.budget));
   const [month, setMonth] = useState<string | null>(null);
   const [accountId, setAccountId] = useState<string | null>(null);
-  const [list, setList] = useState<ListState | null>(null);
   const [pickingBudget, setPickingBudget] = useState(false);
   const [restoring, setRestoring] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -61,17 +61,12 @@ export default function Transactions() {
   // The Back bar sits at the bottom here (it includes the phone's own bottom space); My budget has none.
   const bottomInset = useContext(ShellBottomInsetContext);
 
-  const load = useCallback(async () => {
-    if (!client) return;
-    setList(await loadList(client, { budgetId, month }));
-  }, [client, budgetId, month]);
-
-  // Read again each time the screen comes into view, so an edit or delete shows here.
-  useFocusEffect(
-    useCallback(() => {
-      if (state.status !== 'signed-in') return;
-      void load();
-    }, [load, state.status]),
+  // STEW-156: the last list for this budget and month shows at once; it reads again quietly each time the
+  // screen comes into view, so an edit or delete shows here.
+  const { data: list, reload: load } = usePageData<ListState>(
+    `transactions:${budgetId ?? ''}:${month ?? ''}`,
+    async () => (client ? loadList(client, { budgetId, month }) : null),
+    state.status === 'signed-in',
   );
 
   if (!config.ok || !client) return <Redirect href="/" />;

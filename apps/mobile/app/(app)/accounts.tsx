@@ -17,6 +17,7 @@ import {
 } from '../../lib/accounts';
 import { loadHouseholdId } from '../../lib/categories';
 import { useAuth } from '../../lib/session';
+import { usePageData } from '../../lib/use-page-data';
 import { LoadProblem } from '../../components/LoadProblem';
 
 // Accounts (S6.7 AC1–AC3; DIP-S6.7 D-2, D-3). One section per budget the person may view, their own
@@ -30,7 +31,6 @@ export default function Accounts() {
   const { config, client: supabase, state } = useAuth();
   const client = useMemo(() => (supabase ? asAccountsClient(supabase) : null), [supabase]);
   const router = useRouter();
-  const [sections, setSections] = useState<Section[] | null | 'error'>(null);
   const [householdId, setHouseholdId] = useState<string | null>(null);
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -40,27 +40,25 @@ export default function Accounts() {
   const [message, setMessage] = useState<Message>(null);
   const [busy, setBusy] = useState(false);
 
-  const reload = useCallback(async () => {
-    if (!client) return;
-    const result = await loadAccounts(client);
-    setSections(result ?? 'error');
-  }, [client]);
+  // STEW-156: the last list shows at once; it reads again quietly each time the screen comes back into
+  // view, so an archive or restore on the detail shows here.
+  const { data: sections, reload } = usePageData<Section[] | 'error'>(
+    'accounts',
+    async () => (client ? ((await loadAccounts(client)) ?? 'error') : null),
+    state.status === 'signed-in',
+  );
 
-  // Reload whenever the screen comes back into view, so an archive or restore on the detail shows here.
   useFocusEffect(
     useCallback(() => {
-      if (!client || !supabase || state.status !== 'signed-in') return;
+      if (!supabase || state.status !== 'signed-in') return;
       let active = true;
-      void loadAccounts(client).then((result) => {
-        if (active) setSections(result ?? 'error');
-      });
       void loadHouseholdId(supabase).then((id) => {
         if (active) setHouseholdId(id);
       });
       return () => {
         active = false;
       };
-    }, [client, supabase, state.status]),
+    }, [supabase, state.status]),
   );
 
   if (!config.ok || !client) return <Redirect href="/" />;

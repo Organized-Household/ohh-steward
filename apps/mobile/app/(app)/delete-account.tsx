@@ -1,7 +1,7 @@
 import { accountDeleteUrl } from '@ohh/shared';
 import { Banner, Button, Card, Text } from '@ohh/shared/ui';
-import { Redirect, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { Redirect } from 'expo-router';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { Chip } from '../../components/Chip';
 import { ShellPage } from '../../components/ShellPage';
@@ -9,6 +9,7 @@ import { useShell } from '../../components/ShellProvider';
 import { DELETE_ACCOUNT_TEXT, deleteMyAccount, lastParentTextFor, loadDeleteView, type DeleteView, type ParentChoice } from '../../lib/delete-account';
 import type { PeopleClient } from '../../lib/people';
 import { useAuth } from '../../lib/session';
+import { usePageData } from '../../lib/use-page-data';
 import { LoadProblem } from '../../components/LoadProblem';
 
 // Delete my account (S3.4; DIP-S3.4 B-1 a, B-3 a, D-4), reached from Settings and drawn inside the
@@ -34,29 +35,17 @@ function HouseholdRow({ label }: { label: string }) {
 export default function DeleteAccount() {
   const { config, client, state } = useAuth();
   const { setBadge } = useShell();
-  const [view, setView] = useState<DeleteView | null | 'error'>(null);
   const [picked, setPicked] = useState<ParentChoice | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [signInKept, setSignInKept] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!client) return;
-    setView((await loadDeleteView(client as unknown as PeopleClient)) ?? 'error');
-  }, [client]);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (!client || state.status !== 'signed-in') return;
-      let active = true;
-      void loadDeleteView(client as unknown as PeopleClient).then((result) => {
-        if (active) setView(result ?? 'error');
-      });
-      return () => {
-        active = false;
-      };
-    }, [client, state.status]),
+  // STEW-156: the last read shows at once; it reads again quietly each time the page comes into view.
+  const { data: view, reload: load } = usePageData<DeleteView | 'error'>(
+    'delete-account',
+    async () => (client ? ((await loadDeleteView(client as unknown as PeopleClient)) ?? 'error') : null),
+    state.status === 'signed-in',
   );
 
   if (!config.ok || !client) return <Redirect href="/" />;
