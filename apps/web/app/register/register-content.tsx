@@ -15,6 +15,7 @@ import {
 } from '@ohh/shared';
 import { Input } from '@ohh/shared/ui';
 import { StoreButton } from '../home-content';
+import { BrandEmblem } from '../brand-emblem';
 import homeStyles from '../home.module.css';
 import {
   REGISTER_MESSAGES,
@@ -157,9 +158,7 @@ export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; 
       <header className={styles.wrap}>
         <nav className={styles.nav} aria-label="Main">
           <Link href="/" className={styles.brand} aria-label="Steward home">
-            <span className={styles.mark} aria-hidden="true">
-              S
-            </span>
+            <BrandEmblem className={styles.mark} />
             <span className={`${styles.display} ${styles.brandName}`}>Steward</span>
           </Link>
           <span className={styles.navNote}>{REGISTER_TEXT.alreadySignedUp}</span>
