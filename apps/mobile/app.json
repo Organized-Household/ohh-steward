@@ -2,6 +2,7 @@
   "expo": {
     "name": "OHh Steward",
     "slug": "ohh-steward",
+    "version": "1.0.0",
     "owner": "organized-household",
     "scheme": "ohhsteward",
     "icon": "./assets/icon.png",

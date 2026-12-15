@@ -44,15 +44,25 @@ function runBlocks(yaml: string): string[] {
 
 describe('EAS build profiles (S1.3 AC3)', () => {
   const eas = JSON.parse(read('apps/mobile/eas.json')) as {
-    build: Record<string, { environment?: string; env?: Record<string, string> }>;
+    build: Record<string, { environment?: string; env?: Record<string, string>; distribution?: string; channel?: string }>;
+    submit?: Record<string, { ios?: { ascAppId?: string } }>;
   };
 
-  it('has exactly the three profiles, each reading its own environment', () => {
-    expect(Object.keys(eas.build).sort()).toEqual([...PROFILES].sort());
+  it('has the three environment profiles, each reading its own environment, plus the TestFlight profile', () => {
+    expect(Object.keys(eas.build).sort()).toEqual([...PROFILES, 'testflight'].sort());
     for (const name of PROFILES) {
       expect(eas.build[name]?.environment).toBe(name);
       expect(eas.build[name]?.env).toEqual({ EXPO_PUBLIC_APP_ENV: name });
     }
+  });
+
+  it('builds TestFlight for the store against the dev backend, with preview updates (first TestFlight build)', () => {
+    const testflight = eas.build.testflight;
+    expect(testflight?.distribution).toBe('store');
+    expect(testflight?.environment).toBe('preview');
+    expect(testflight?.channel).toBe('preview');
+    expect(testflight?.env).toEqual({ EXPO_PUBLIC_APP_ENV: 'preview' });
+    expect(eas.submit).toEqual({ testflight: { ios: { ascAppId: '6847394427' } } });
   });
 
   it('holds no key or URL', () => {
