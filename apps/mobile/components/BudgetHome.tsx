@@ -8,8 +8,7 @@
 // ensure_period makes new months, set_up_budget and save_plan refuse what the rules don't allow,
 // and period_spending returns only what the person may read. The request card (S7.5) sits above this
 // body, on Home itself, under the notice cards.
-import type { ColorToken } from '@ohh/shared';
-import { Banner, Button, Card, HeaderBlock, Text, useThemeColors } from '@ohh/shared/ui';
+import { Banner, Button, Text, useThemeColors } from '@ohh/shared/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -18,20 +17,11 @@ import type { Budget } from '../lib/accounts';
 import { loadHouseholdId } from '../lib/categories';
 import {
   budgetLabel,
-  categoryRows,
-  daysToGo,
   HOME_TEXT,
-  leftToSpend,
   loadReceived,
   loadSpending,
-  plannedSpending,
-  todayIn,
-  totalSpent,
-  usedShare,
   type Spending,
 } from '../lib/home';
-import { formatMoney } from '../lib/money';
-import { paceA11yLabel, periodShare, rowPaceLook } from '../lib/pace';
 import {
   asPeriodsClient,
   linesFrom,
@@ -52,6 +42,7 @@ import { FirstSetup } from './FirstSetup';
 import { PlanFields } from './PlanFields';
 import { CheckedEmpty } from './CheckedEmpty';
 import { LeftoverCard } from './LeftoverCard';
+import { CategoriesCard, LeftToSpendBlock, type MonthFigures } from './MonthSummary';
 import { LoadProblem } from './LoadProblem';
 
 type Message = { ok: boolean; text: string } | null;
@@ -229,21 +220,16 @@ export function BudgetHome({
   const liveRows = rows.filter((r) => liveIds.has(r.categoryId));
   const older = stepPeriod(periods, shown.id, -1);
   const newer = stepPeriod(periods, shown.id, 1);
-  // Left to spend counts Money out only: a Money in line is expected income (DIP-STEW-149 D-3).
-  const planned = plannedSpending(home.categories, shown.lines);
-  const spent = totalSpent(shown.spent);
-  const left = leftToSpend(planned, spent);
-  const money = (amount: number) => formatMoney(amount, budget.currency);
-  const days = period ? daysToGo(period, todayIn(home.timeZone)) : null;
   const month = period ? periodLabel(period.startDate) : '';
-  const monthName = period ? monthOnly(period.startDate) : '';
-  const ofLine =
-    days === null
-      ? HOME_TEXT.ofMonth(money(planned), monthName)
-      : `${HOME_TEXT.ofThisMonth(money(planned))} · ${days === 0 ? HOME_TEXT.lastDay : HOME_TEXT.daysToGo(days)}`;
-  const spending = categoryRows(home.categories, shown.lines, shown.spent, shown.received);
-  // DIP-STEW-119 D-1: the share of the shown period gone by, from figures already on the page.
-  const share = period ? periodShare(period, todayIn(home.timeZone)) : 1;
+  const figures: MonthFigures = {
+    currency: budget.currency,
+    categories: home.categories,
+    lines: shown.lines,
+    spent: shown.spent,
+    received: shown.received,
+    period,
+    timeZone: home.timeZone,
+  };
 
   async function choose(id: string | null) {
     if (!id || busy) return;
@@ -259,27 +245,20 @@ export function BudgetHome({
 
   return (
     <View style={{ gap: 16 }}>
-      <HeaderBlock>
-        <View style={{ ...ROW, justifyContent: 'space-between' }}>
-          <Arrow glyph="‹" label={PERIOD_TEXT.previous} disabled={!older || busy} onPress={() => void choose(older)} />
-          <Chip
-            label={month}
-            accessibilityLabel={`${PERIOD_TEXT.choosePeriod}, ${month}`}
-            onPress={() => setPicking((open) => !open)}
-          />
-          <Arrow glyph="›" label={PERIOD_TEXT.next} disabled={!newer || busy} onPress={() => void choose(newer)} />
-        </View>
-        <Text variant="small" tone="soft">
-          {HOME_TEXT.leftToSpend}
-        </Text>
-        <Text variant="hero" tone="onDark" level={1}>
-          {left.over ? HOME_TEXT.over(money(left.amount)) : money(left.amount)}
-        </Text>
-        <Text variant="small" tone="soft">
-          {ofLine}
-        </Text>
-        <Bar share={usedShare(planned, spent)} track="mid" fill="accent" />
-      </HeaderBlock>
+      <LeftToSpendBlock
+        figures={figures}
+        top={
+          <View style={{ ...ROW, justifyContent: 'space-between' }}>
+            <Arrow glyph="‹" label={PERIOD_TEXT.previous} disabled={!older || busy} onPress={() => void choose(older)} />
+            <Chip
+              label={month}
+              accessibilityLabel={`${PERIOD_TEXT.choosePeriod}, ${month}`}
+              onPress={() => setPicking((open) => !open)}
+            />
+            <Arrow glyph="›" label={PERIOD_TEXT.next} disabled={!newer || busy} onPress={() => void choose(newer)} />
+          </View>
+        }
+      />
       {budgetPicker}
       {picking ? (
         <View style={{ gap: 8 }}>
@@ -337,49 +316,7 @@ export function BudgetHome({
           </View>
         </View>
       ) : (
-        <Card>
-          <Text variant="section" level={2}>
-            {HOME_TEXT.categories}
-          </Text>
-          {spending.length === 0 ? (
-            <Text tone="mid">{PERIOD_TEXT.noPlan}</Text>
-          ) : (
-            spending.map((row, index) => {
-              // A Money in row fills toward its plan and is never "over" (DIP-STEW-149 D-3).
-              const income = row.kind === 'income';
-              const over = !income && row.spent > row.planned;
-              // Pace colour and its label (DIP-STEW-119 D-1 to D-3); Money in rows have their own pace (STEW-153).
-              const look = rowPaceLook(income, row.planned, row.spent, share);
-              const amounts = income
-                ? HOME_TEXT.receivedOf(money(row.spent), money(row.planned))
-                : HOME_TEXT.spentOf(money(row.spent), money(row.planned));
-              return (
-                <View key={row.key} style={{ gap: 6 }}>
-                  {income && spending[index - 1]?.kind !== 'income' ? (
-                    <Text variant="small" tone="mid">
-                      {HOME_TEXT.moneyIn}
-                    </Text>
-                  ) : null}
-                  <View style={{ ...ROW, justifyContent: 'space-between' }}>
-                    <Text>{row.name}</Text>
-                    <Text tone={over ? 'warn' : 'ink'}>{amounts}</Text>
-                  </View>
-                  <Bar
-                    share={usedShare(row.planned, row.spent)}
-                    track="track"
-                    fill={look ? look.bar : over ? 'warnBar' : 'accent'}
-                    label={paceA11yLabel(row.name, amounts, look?.text ?? null)}
-                  />
-                  {look ? (
-                    <Text variant="small" tone={look.color}>
-                      {look.text}
-                    </Text>
-                  ) : null}
-                </View>
-              );
-            })
-          )}
-        </Card>
+        <CategoriesCard figures={figures} />
       )}
       {budget.canEdit && !editing ? (
         <Button
@@ -394,12 +331,6 @@ export function BudgetHome({
       ) : null}
     </View>
   );
-}
-
-/** "December" from a period's first day. */
-function monthOnly(startDate: string): string {
-  const date = new Date(`${startDate}T12:00:00`);
-  return Number.isNaN(date.getTime()) ? startDate : date.toLocaleDateString(undefined, { month: 'long' });
 }
 
 function BudgetPicker({
@@ -469,20 +400,6 @@ function Chip({
         {`${label} ⌄`}
       </Text>
     </Pressable>
-  );
-}
-
-/** A thin one-colour bar: share is from 0 to 1. */
-function Bar({ share, track, fill, label }: { share: number; track: ColorToken; fill: ColorToken; label?: string }) {
-  const colors = useThemeColors();
-  return (
-    <View
-      accessible={label !== undefined}
-      accessibilityLabel={label}
-      style={{ height: 6, borderRadius: 3, backgroundColor: colors[track], overflow: 'hidden' }}
-    >
-      <View style={{ width: `${Math.round(share * 100)}%`, height: 6, borderRadius: 3, backgroundColor: colors[fill] }} />
-    </View>
   );
 }
 

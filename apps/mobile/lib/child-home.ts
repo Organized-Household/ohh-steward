@@ -8,10 +8,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadBudgets, type Budget } from './accounts';
 import { toListEntry, type ListEntry } from './entries';
 import { sortGoals, progress } from './goals';
-import { loadTimeZone, todayIn, type HomeClient } from './home';
+import { loadReceived, loadSpending, loadTimeZone, todayIn, type HomeClient } from './home';
 import type { MeResult } from './me';
 import { formatMoney, toAmount } from './money';
-import { firstSetupFor, loadCategoryRefs, readPeriods, type PeriodsClient, type SetupHome } from './periods';
+import { firstSetupFor, loadCategoryRefs, loadPlan, readPeriods, type MonthFigures, type Period, type PeriodsClient, type SetupHome } from './periods';
 
 export const CHILD_HOME_TEXT = {
   hi: (name: string) => `Hi ${name}`,
@@ -35,7 +35,7 @@ export const CHILD_HOME_TEXT = {
   savedOf: (saved: string, target: string) => `${saved} saved of ${target}`,
   spentMoney: 'I spent money',
   askToBuy: 'Ask to buy',
-  lately: 'Lately',
+  lately: 'Recently',
   noEntries: 'Nothing yet. Tap I spent money when you buy something.',
   today: 'Today',
   addedBy: (name: string) => `added by ${name}`,
@@ -350,6 +350,8 @@ export type ChildHomeState =
       goal: Part<GoalView | null>;
       lately: Part<LatelyRow[]>;
       answers: Part<AnswerRow[]>;
+      /** This month's left to spend and Categories, as My budget shows them (owner, Dec 15). */
+      month: Part<MonthFigures>;
     };
 
 const str = (v: unknown): v is string => typeof v === 'string' && v !== '';
@@ -495,6 +497,9 @@ export async function loadChildHome(client: ChildHomeClient, now: Date = new Dat
       if (setup.status === 'error') return { status: 'error' };
     }
     const today = todayIn(timeZone, now);
+    const thisMonth: Period | undefined = periods?.[0];
+    // Read alongside the rest; never throws.
+    const monthRead = loadMonth(client as unknown as PeriodsClient, budget.currency, thisMonth, timeZone);
 
     const answeredSince = new Date(now.getTime() - ANSWERS_DAYS * 24 * 60 * 60 * 1000).toISOString();
     const [records, peopleRows, meAnswer, recent, todays, schedules, entries, answered] = await Promise.all([
@@ -539,6 +544,7 @@ export async function loadChildHome(client: ChildHomeClient, now: Date = new Dat
         .limit(ANSWERS_LIMIT),
     ]);
 
+    const month = await monthRead;
     const people = readRows(peopleRows, toPerson);
     const me = toMe(meAnswer);
     const names = new Map((people ?? []).map((p) => [p.id, p.name] as const));
@@ -569,9 +575,35 @@ export async function loadChildHome(client: ChildHomeClient, now: Date = new Dat
       goal: records ? ok(pickGoal(records)) : failed,
       lately: recentList && people && me ? ok(latelyRows(recentList, names, me.personId, today)) : failed,
       answers: answeredList && people ? ok(answerRows(answeredList, names, budget.currency)) : failed,
+      month,
     };
   } catch {
     return { status: 'error' };
+  }
+}
+
+/**
+ * This month's figures for the two blocks My budget shows (owner, Dec 15: a child sees "exactly
+ * what I see in My budget"). Fails on its own (D-9), also when this month couldn't be started.
+ */
+async function loadMonth(
+  client: PeriodsClient,
+  currency: string,
+  period: Period | undefined,
+  timeZone: string | null,
+): Promise<Part<MonthFigures>> {
+  if (!period) return failed;
+  try {
+    const [categories, lines, spent, received] = await Promise.all([
+      loadCategoryRefs(client),
+      loadPlan(client, period.id),
+      loadSpending(client as unknown as HomeClient, period.id),
+      loadReceived(client as unknown as HomeClient, period.id),
+    ]);
+    if (!categories || !lines || !spent || !received) return failed;
+    return ok({ currency, categories, lines, spent, received, period, timeZone });
+  } catch {
+    return failed;
   }
 }
 

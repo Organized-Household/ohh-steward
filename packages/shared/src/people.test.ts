@@ -93,6 +93,8 @@ describe('addChildMessage', () => {
     expect(addChildMessage('limit_reached', 'This plan is for one person')).toBe('This plan is for one person.');
     expect(addChildMessage('limit_reached', 'something else')).toBe('All 5 places are used.');
     expect(addChildMessage('username_taken')).toBe(ADD_CHILD_MESSAGES.usernameTaken);
+    // A removed person keeps their username: the message points to Restore (owner, Dec 15).
+    expect(ADD_CHILD_MESSAGES.usernameTaken).toContain('If it belongs to someone you removed, restore them from Removed on People.');
     expect(addChildMessage('birth_date_out_of_range')).toBe(ADD_CHILD_MESSAGES.birthMonthRange);
     expect(ADD_CHILD_MESSAGES.birthMonthRange).toBe("Enter a birth month that isn't in the future and is less than 25 years ago.");
     expect(ADD_CHILD_MESSAGES.birthMonth).toBe('Enter their birth month and year.');

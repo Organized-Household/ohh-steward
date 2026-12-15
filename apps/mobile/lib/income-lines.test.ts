@@ -369,10 +369,14 @@ describe('the migration and My budget screen', () => {
     expect(migration).not.toContain('period_spending with');
   });
   it('works out Left to spend from planned spending, and shows received rows', () => {
+    // The month's blocks live in MonthSummary, drawn by My budget and Child home.
     const screen = read('apps/mobile/components/BudgetHome.tsx');
-    expect(screen).toContain('const planned = plannedSpending(home.categories, shown.lines);');
+    const blocks = read('apps/mobile/components/MonthSummary.tsx');
+    expect(blocks).toContain('const planned = plannedSpending(categories, lines);');
     expect(screen).not.toContain('planTotal(');
-    expect(screen).toContain('HOME_TEXT.receivedOf(money(row.spent), money(row.planned))');
+    expect(blocks).not.toContain('planTotal(');
+    expect(blocks).toContain('HOME_TEXT.receivedOf(money(row.spent), money(row.planned))');
+    expect(screen).toContain('<CategoriesCard figures={figures} />');
     expect(screen).toContain('loadReceived(client, id)');
   });
 });

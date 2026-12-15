@@ -3,7 +3,7 @@
 // tell an unknown household or username from a wrong PIN or password.
 import { AUTH_MESSAGES, WEB_BASE_URL, normalizeEmail, passwordTooLong } from './auth';
 import type { AppEnv } from './env';
-import { MAX_PERSON_NAME } from './people';
+import { ADD_CHILD_MESSAGES, MAX_PERSON_NAME } from './people';
 import { normalizeHouseholdCode, normalizeUsername } from './kid-auth';
 
 /** Hidden Supabase Auth address of an adult made by a parent: `<random UUID>@members.ohh-steward.invalid` (D-1). */
@@ -250,7 +250,7 @@ export function addAdultMessage(error: AddAdultError, hint?: string | null): str
     case 'limit_reached':
       return hint === 'This plan is for one person' || hint === 'All 5 places are used' ? `${hint}.` : 'All 5 places are used.';
     case 'username_taken':
-      return 'That username is already used in your household.';
+      return ADD_CHILD_MESSAGES.usernameTaken;
     case 'not_allowed':
       return MEMBER_MESSAGES.addNotAllowed;
     case 'not_configured':

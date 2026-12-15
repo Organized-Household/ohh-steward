@@ -179,7 +179,7 @@ describe('addChild', () => {
   it("maps the route's refusals to messages and fields", async () => {
     const answer = (status: number, body: unknown) => addChild(vi.fn(async () => response(status, body)), 'u', 't', input);
     expect(await answer(409, { error: 'limit_reached', hint: 'This plan is for one person' })).toEqual({ ok: false, message: 'This plan is for one person.', errors: {} });
-    expect(await answer(409, { error: 'username_taken' })).toMatchObject({ errors: { username: 'That username is already used in your household.' } });
+    expect(await answer(409, { error: 'username_taken' })).toMatchObject({ errors: { username: 'That username is already used in your household. If it belongs to someone you removed, restore them from Removed on People.' } });
     expect(await answer(400, { error: 'birth_date_out_of_range', fields: ['birthMonth'] })).toMatchObject({ errors: { birthMonth: expect.stringContaining('25 years') } });
     expect(await answer(400, { error: 'weak_pin', fields: ['pin'] })).toMatchObject({ errors: { pin: 'Choose a different PIN.' } });
     expect(await answer(403, { error: 'not_allowed' })).toMatchObject({ message: 'Only a parent can add a child.' });
