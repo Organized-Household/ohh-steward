@@ -11,11 +11,11 @@
 import type { ColorToken } from '@ohh/shared';
 import { Banner, Button, Card, HeaderBlock, Text, useThemeColors } from '@ohh/shared/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { ACCOUNTS_PATH, asAccountsClient, type Budget } from '../lib/accounts';
-import { addCategories, loadHouseholdId, STARTER_CATEGORIES } from '../lib/categories';
+import type { Budget } from '../lib/accounts';
+import { loadHouseholdId } from '../lib/categories';
 import {
   budgetLabel,
   categoryRows,
@@ -41,18 +41,14 @@ import {
   periodLabel,
   planRows,
   savePlan,
-  setUpBudget,
-  setupSteps,
-  setupView,
   stepPeriod,
   typedFrom,
   type BudgetHome as Home,
   type LineInput,
   type PlanRow,
-  type ReopenableStep,
   type SaveResult,
 } from '../lib/periods';
-import { AddAccountForm } from './AddAccountForm';
+import { FirstSetup } from './FirstSetup';
 import { PlanFields } from './PlanFields';
 import { CheckedEmpty } from './CheckedEmpty';
 import { LeftoverCard } from './LeftoverCard';
@@ -75,8 +71,6 @@ export function BudgetHome({
   onRefreshReady?: (refresh: (() => Promise<void>) | null) => void;
 }) {
   const client = useMemo(() => asPeriodsClient(supabase), [supabase]);
-  const accounts = useMemo(() => asAccountsClient(supabase), [supabase]);
-  const router = useRouter();
   const [home, setHome] = useState<Home | null>(null);
   const [householdId, setHouseholdId] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
@@ -88,8 +82,6 @@ export function BudgetHome({
   const [fieldError, setFieldError] = useState<{ id: string; text: string } | null>(null);
   const [message, setMessage] = useState<Message>(null);
   const [busy, setBusy] = useState(false);
-  // The finished setup step opened again (DIP-S6.9 D-2); in memory only, kept across reloads.
-  const [reopened, setReopened] = useState<ReopenableStep | null>(null);
 
   const show = useCallback(
     (result: Home) => {
@@ -159,7 +151,6 @@ export function BudgetHome({
     if (busy) return;
     setPickingBudget(false);
     setMessage(null);
-    setReopened(null);
     setPicked(id);
   }
 
@@ -211,101 +202,20 @@ export function BudgetHome({
     setBusy(false);
   }
 
-  // --- First setup (S6.5 AC1; a finished step reopens, S6.9) -----------------------------------
+  // --- First setup (S6.5 AC1; a finished step reopens, S6.9): FirstSetup ----------------------
   if (home.status === 'setup') {
-    const live = home.categories.filter((c) => !c.deleted);
-    const steps = setupSteps({ liveCategories: live.length, hasAccount: home.hasAccount, isParent: home.isParent });
-    const view = setupView(steps, reopened, home.isParent);
-    const rows = planRows(live, new Map());
-    const { budget } = home;
-    const liveNames = [...live].sort((a, b) => a.name.localeCompare(b.name)).map((c) => c.name);
-
-    async function useStarter() {
-      if (busy || !householdId) return;
-      setBusy(true);
-      setMessage(null);
-      const result = await addCategories(supabase, householdId, STARTER_CATEGORIES, [], true);
-      if (result.ok || result.reload) await reload();
-      setMessage({ ok: result.ok, text: result.message });
-      setBusy(false);
-    }
-
-    // Closing a reopened step shows it Done again; the next step still comes from the data (B-3).
-    const closeStep = <Button label={PERIOD_TEXT.closeStep} variant="secondary" onPress={() => setReopened(null)} />;
-
     return (
-      <View style={{ gap: 16 }}>
-        {budgetPicker}
-        <Text variant="section" level={2}>
-          {PERIOD_TEXT.setupTitle}
-        </Text>
-        <Text tone="mid">{PERIOD_TEXT.setupHelp}</Text>
-        {banner}
-        <Step
-          number={1}
-          title={PERIOD_TEXT.stepCategories}
-          state={steps.categories}
-          open={view.categories.open}
-          onReopen={view.categories.canReopen ? () => setReopened('categories') : undefined}
-        >
-          {steps.categories === 'todo' ? (
-            <View style={{ gap: 12 }}>
-              <Text>{STARTER_CATEGORIES.join(', ')}</Text>
-              <View style={ROW}>
-                <Button label={PERIOD_TEXT.useStarter} onPress={() => void useStarter()} disabled={busy} />
-                <Button label={PERIOD_TEXT.editCategories} variant="secondary" onPress={() => router.push('/categories')} />
-              </View>
-            </View>
-          ) : steps.categories === 'ask-parent' ? (
-            <Text tone="mid">{PERIOD_TEXT.askParent}</Text>
-          ) : (
-            <View style={{ gap: 12 }}>
-              <Text>{liveNames.join(', ')}</Text>
-              <View style={ROW}>
-                <Button label={PERIOD_TEXT.editCategories} variant="secondary" onPress={() => router.push('/categories')} />
-                {closeStep}
-              </View>
-            </View>
-          )}
-        </Step>
-        <Step
-          number={2}
-          title={PERIOD_TEXT.stepAccount}
-          state={steps.account}
-          open={view.account.open}
-          onReopen={view.account.canReopen ? () => setReopened('account') : undefined}
-        >
-          <View style={{ gap: 12 }}>
-            {steps.account === 'done' ? <Text>{PERIOD_TEXT.inBudget(home.accountNames)}</Text> : null}
-            <Text tone="mid">{PERIOD_TEXT.addAccountHelp}</Text>
-            <AddAccountForm client={accounts} householdId={householdId} budget={budget} onAdded={() => void reload()} />
-            {steps.account === 'done' ? (
-              <View style={ROW}>
-                <Button label={PERIOD_TEXT.editAccounts} variant="secondary" onPress={() => router.push(ACCOUNTS_PATH)} />
-                {closeStep}
-              </View>
-            ) : null}
-          </View>
-        </Step>
-        <Step number={3} title={PERIOD_TEXT.stepAmounts} state={steps.amounts} open={view.amounts.open}>
-          <View style={{ gap: 12 }}>
-            <Text tone="mid">{PERIOD_TEXT.amountsHelp}</Text>
-            <PlanFields
-              rows={rows}
-              currency={budget.currency}
-              typed={typed}
-              errorFor={fieldError?.id ?? null}
-              error={fieldError?.text ?? null}
-              onChange={onType}
-            />
-            <Button
-              label={PERIOD_TEXT.start}
-              disabled={busy}
-              onPress={() => void run(rows, (lines) => setUpBudget(client, budget.id, lines), () => reload())}
-            />
-          </View>
-        </Step>
-      </View>
+      <FirstSetup
+        key={home.budget.id}
+        supabase={supabase}
+        home={home}
+        householdId={householdId}
+        header={budgetPicker}
+        message={message}
+        onMessage={setMessage}
+        onReload={() => reload()}
+        onBusyChange={setBusy}
+      />
     );
   }
 
@@ -573,51 +483,6 @@ function Bar({ share, track, fill, label }: { share: number; track: ColorToken; 
     >
       <View style={{ width: `${Math.round(share * 100)}%`, height: 6, borderRadius: 3, backgroundColor: colors[fill] }} />
     </View>
-  );
-}
-
-// One first-setup card. Its content shows only when `open` (a step to do, or a Done step reopened).
-// With `onReopen`, a Done card's title row is one button that opens it again (DIP-S6.9 D-1).
-function Step({
-  number,
-  title,
-  state,
-  open,
-  onReopen,
-  children,
-}: {
-  number: number;
-  title: string;
-  state: string;
-  open: boolean;
-  onReopen?: () => void;
-  children: ReactNode;
-}) {
-  const heading = `${number}. ${title}`;
-  const row =
-    state === 'done' && onReopen ? (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={PERIOD_TEXT.reopenLabel(title)}
-        onPress={onReopen}
-        style={{ ...ROW, justifyContent: 'space-between', minHeight: 44 }}
-      >
-        <Text variant="lead">{heading}</Text>
-        <Text tone="mid">{PERIOD_TEXT.doneChange}</Text>
-      </Pressable>
-    ) : (
-      <View style={{ ...ROW, justifyContent: 'space-between' }}>
-        <Text variant="lead" tone={state === 'waiting' ? 'mid' : 'ink'}>
-          {heading}
-        </Text>
-        {state === 'done' ? <Text tone="mid">{PERIOD_TEXT.done}</Text> : null}
-      </View>
-    );
-  return (
-    <Card>
-      {row}
-      {open ? children : null}
-    </Card>
   );
 }
 

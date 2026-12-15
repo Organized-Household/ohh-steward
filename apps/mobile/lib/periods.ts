@@ -330,7 +330,7 @@ function toPeriod(value: unknown): Period | null {
   return { id: r.id, startDate: r.start_date, endDate: r.end_date };
 }
 
-function readPeriods(data: unknown): Period[] | null {
+export function readPeriods(data: unknown): Period[] | null {
   if (!Array.isArray(data)) return null;
   const periods: Period[] = [];
   for (const row of data as unknown[]) {
@@ -341,7 +341,7 @@ function readPeriods(data: unknown): Period[] | null {
   return periods;
 }
 
-async function loadCategoryRefs(client: PeriodsClient): Promise<CategoryRef[] | null> {
+export async function loadCategoryRefs(client: PeriodsClient): Promise<CategoryRef[] | null> {
   const { data, error } = await client.from('categories').select('id, name, deleted_at, kind');
   if (error || !Array.isArray(data)) return null;
   const categories: CategoryRef[] = [];
@@ -390,6 +390,28 @@ async function liveAccountNames(client: PeriodsClient, budgetId: string): Promis
     .sort((a, b) => a.localeCompare(b));
 }
 
+/** Home's view of a budget with no period yet: first setup's three steps. */
+export type SetupHome = Extract<BudgetHome, { status: 'setup' }>;
+
+/**
+ * A budget with no period yet (DIP-S6.5 D-3): first setup for someone who may edit it, else a plain
+ * line. "Parent" is the caller's own role. Used by Home and by Child home for a child's own budget.
+ */
+export async function firstSetupFor(
+  client: PeriodsClient,
+  budget: Budget,
+  budgets: Budget[],
+  categories: CategoryRef[],
+): Promise<BudgetHome> {
+  if (!budget.canEdit) return { status: 'not-set-up', budget, budgets };
+  const accountNames = await liveAccountNames(client, budget.id);
+  if (accountNames === null) return { status: 'error' };
+  const hasAccount = accountNames.length > 0;
+  const me = await loadMe(client as unknown as RpcClient);
+  if (me.status !== 'ok') return { status: 'error' };
+  return { status: 'setup', budget, budgets, categories, hasAccount, accountNames, isParent: me.me.role === 'parent' };
+}
+
 /**
  * Home's budget (DIP-S6.2 D-2, B-3): the one picked, else the person's own, else the first they may
  * see. ensure_period makes this month (and any missed months) first; with no period at all, first
@@ -411,15 +433,7 @@ export async function loadBudgetHome(client: PeriodsClient, pickedId?: string | 
     if (!categories) return { status: 'error' };
 
     const thisMonth = current[0];
-    if (!thisMonth) {
-      if (!budget.canEdit) return { status: 'not-set-up', budget, budgets };
-      const accountNames = await liveAccountNames(client, budget.id);
-      if (accountNames === null) return { status: 'error' };
-      const hasAccount = accountNames.length > 0;
-      const me = await loadMe(client as unknown as RpcClient);
-      if (me.status !== 'ok') return { status: 'error' };
-      return { status: 'setup', budget, budgets, categories, hasAccount, accountNames, isParent: me.me.role === 'parent' };
-    }
+    if (!thisMonth) return await firstSetupFor(client, budget, budgets, categories);
 
     const listed = await client.from('periods').select('id, start_date, end_date').eq('budget_id', budget.id);
     const periods = listed.error ? null : readPeriods(listed.data);

@@ -5,7 +5,9 @@
 // "I got it" (S7.2 D-4), which marks the oldest expected entry received. Ask to buy opens the
 // Ask to buy page (S7.4 D-3). Above "Lately", "Answers" lists the child's requests a parent answered
 // in the last 7 days (DIP-S7.5 B-1); Lately says which parent approved a request expense (B-2).
-import { Button, Card, HeaderBlock, Text, useThemeColors } from '@ohh/shared/ui';
+// While the child's own budget has no month yet, Child home shows first setup's three steps instead
+// (DIP-S6.5 D-3, FirstSetup), so a child can set up their own budget.
+import { Banner, Button, Card, HeaderBlock, Text, useThemeColors } from '@ohh/shared/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -22,10 +24,12 @@ import {
   type ChildHomeState,
   type Part,
 } from '../lib/child-home';
+import { loadHouseholdId } from '../lib/categories';
 import { goalHref } from '../lib/goals';
 import { formatSigned } from '../lib/money';
 import { GoalBar } from './GoalBar';
 import { CheckedEmpty } from './CheckedEmpty';
+import { FirstSetup, type SetupMessage } from './FirstSetup';
 import { LoadProblem } from './LoadProblem';
 
 export function ChildHome({
@@ -44,18 +48,29 @@ export function ChildHome({
   const [state, setState] = useState<ChildHomeState | null>(null);
   const [marking, setMarking] = useState<string | null>(null);
   const [markFailed, setMarkFailed] = useState<string | null>(null);
+  const [householdId, setHouseholdId] = useState<string | null>(null);
+  // First setup's banner; "This month is set up." stays above Child home once setup is done.
+  const [setupMessage, setSetupMessage] = useState<SetupMessage>(null);
 
   const load = useCallback(async () => {
     const result = await loadChildHome(client);
     setState(result);
-    onBudget?.(result.status === 'ok' ? result.budget.id : null);
+    onBudget?.(result.status === 'ok' ? result.budget.id : result.status === 'setup' ? result.home.budget.id : null);
   }, [client, onBudget]);
 
   // Read again each time Home comes into view (D-9), like the budget page.
   useFocusEffect(
     useCallback(() => {
+      setSetupMessage(null);
       void load();
-    }, [load]),
+      let active = true;
+      void loadHouseholdId(supabase).then((id) => {
+        if (active) setHouseholdId(id);
+      });
+      return () => {
+        active = false;
+      };
+    }, [load, supabase]),
   );
 
   useEffect(() => {
@@ -74,6 +89,19 @@ export function ChildHome({
   }
   // DIP-STEW-139 D-5: "no budget" shows only once a check reached the server with a good session.
   if (state.status === 'no-budget') return <CheckedEmpty text={CHILD_HOME_TEXT.noBudget} fallback={CHILD_HOME_TEXT.loadFailed} onTryAgain={() => load()} />;
+  if (state.status === 'setup') {
+    return (
+      <FirstSetup
+        key={state.home.budget.id}
+        supabase={supabase}
+        home={state.home}
+        householdId={householdId}
+        message={setupMessage}
+        onMessage={setSetupMessage}
+        onReload={load}
+      />
+    );
+  }
 
   const { budget, today } = state;
   const cash = (amount: number) => money(amount, budget.currency);
@@ -89,6 +117,7 @@ export function ChildHome({
 
   return (
     <View style={{ gap: 12 }}>
+      {setupMessage ? <Banner tone={setupMessage.ok ? 'notice' : 'error'} title={setupMessage.text} /> : null}
       <HeaderBlock>
         <Text variant="small" tone="soft">
           {CHILD_HOME_TEXT.spendingMoney}

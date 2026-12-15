@@ -11,6 +11,7 @@ import { sortGoals, progress } from './goals';
 import { loadTimeZone, todayIn, type HomeClient } from './home';
 import type { MeResult } from './me';
 import { formatMoney, toAmount } from './money';
+import { firstSetupFor, loadCategoryRefs, readPeriods, type PeriodsClient, type SetupHome } from './periods';
 
 export const CHILD_HOME_TEXT = {
   hi: (name: string) => `Hi ${name}`,
@@ -322,6 +323,7 @@ export interface ChildHomeClient {
   rpc(fn: 'my_budgets'): PromiseLike<Result>;
   rpc(fn: 'my_person'): PromiseLike<Result>;
   rpc(fn: 'mark_allowance_received', args: { p_entry_id: string }): PromiseLike<Result>;
+  rpc(fn: 'ensure_period', args: { p_budget_id: string }): PromiseLike<Result>;
   from(table: string): { select(columns: string): Query };
 }
 
@@ -336,6 +338,8 @@ export type Part<T> = { ok: true; value: T } | { ok: false };
 export type ChildHomeState =
   | { status: 'error' }
   | { status: 'no-budget' }
+  /** The child's own budget has no month yet: first setup's three steps (DIP-S6.5 D-3). */
+  | { status: 'setup'; home: SetupHome }
   | {
       status: 'ok';
       budget: Budget;
@@ -476,6 +480,20 @@ export async function loadChildHome(client: ChildHomeClient, now: Date = new Dat
     if (!budgets) return { status: 'error' };
     const budget = budgets.find((b) => b.isMine && b.kind === 'personal') ?? null;
     if (!budget) return { status: 'no-budget' };
+
+    // ensure_period makes this month (and copies last month's plan) as on Home. With no period at
+    // all, the child sets up their own budget here (DIP-S6.5 D-3). If the call fails, the rest of
+    // Child home still shows, as before.
+    const ensured = await Promise.resolve(client.rpc('ensure_period', { p_budget_id: budget.id })).catch(() => null);
+    const periods = ensured && !ensured.error ? readPeriods(ensured.data) : null;
+    if (periods !== null && periods.length === 0) {
+      const periodsClient = client as unknown as PeriodsClient;
+      const categories = await loadCategoryRefs(periodsClient);
+      if (!categories) return { status: 'error' };
+      const setup = await firstSetupFor(periodsClient, budget, budgets, categories);
+      if (setup.status === 'setup') return { status: 'setup', home: setup };
+      if (setup.status === 'error') return { status: 'error' };
+    }
     const today = todayIn(timeZone, now);
 
     const answeredSince = new Date(now.getTime() - ANSWERS_DAYS * 24 * 60 * 60 * 1000).toISOString();

@@ -328,7 +328,7 @@ function fakeDb(answers: Record<string, Answer>) {
     return q;
   };
   const db = {
-    rpc: (fn: string) => (calls.push({ table: fn, op: 'rpc', args: [] }), reply(fn)),
+    rpc: (fn: string, args?: unknown) => (calls.push({ table: fn, op: 'rpc', args: args === undefined ? [] : [args] }), reply(fn)),
     from: (table: string) => ({
       select: (columns: string) => (calls.push({ table, op: 'select', args: [columns] }), query(table, columns)),
     }),
@@ -351,6 +351,7 @@ const budgetRow = (over: Record<string, unknown> = {}) => ({
 const NOW = new Date('2026-12-14T17:00:00Z');
 const full: Record<string, Answer> = {
   my_budgets: { data: [budgetRow()], error: null },
+  ensure_period: { data: [{ id: 'p-dec', start_date: '2026-12-01', end_date: '2026-12-31' }], error: null },
   households: { data: [{ time_zone: 'America/Toronto' }], error: null },
   people: {
     data: [
@@ -465,6 +466,73 @@ describe('loading Child home (D-2, D-9)', () => {
       status: 'error',
     });
     expect(await loadChildHome(fakeDb({ ...full, my_budgets: 'throw' }).db, NOW)).toEqual({ status: 'error' });
+  });
+});
+
+describe("first setup on Child home (DIP-S6.5 D-3)", () => {
+  const noPeriod: Record<string, Answer> = {
+    ...full,
+    ensure_period: { data: [], error: null },
+    categories: {
+      data: [
+        { id: 'c-food', name: 'Food', deleted_at: null, kind: 'expense' },
+        { id: 'c-old', name: 'Old', deleted_at: '2026-12-01T00:00:00Z', kind: 'expense' },
+      ],
+      error: null,
+    },
+  };
+
+  it("shows the three setup steps when the child's own budget has no month yet", async () => {
+    const { db, calls } = fakeDb(noPeriod);
+    const state = await loadChildHome(db, NOW);
+    expect(state).toMatchObject({
+      status: 'setup',
+      home: {
+        status: 'setup',
+        budget: { id: 'b-me', canEdit: true },
+        hasAccount: true,
+        isParent: false,
+        categories: [
+          { id: 'c-food', deleted: false },
+          { id: 'c-old', deleted: true },
+        ],
+      },
+    });
+    expect(calls).toContainEqual({ table: 'ensure_period', op: 'rpc', args: [{ p_budget_id: 'b-me' }] });
+    // Nothing else of Child home is read while setup shows.
+    expect(calls.some((c) => c.table === 'allowance_entries' || c.table === 'purchase_requests')).toBe(false);
+  });
+
+  it('a child with no categories yet still gets the steps, and step 1 says to ask a parent', async () => {
+    const state = await loadChildHome(fakeDb({ ...noPeriod, categories: { data: [], error: null } }).db, NOW);
+    expect(state).toMatchObject({ status: 'setup', home: { categories: [], isParent: false } });
+  });
+
+  it('starts each new month through ensure_period and then shows Child home as before', async () => {
+    const { db, calls } = fakeDb(full);
+    expect(await loadChildHome(db, NOW)).toMatchObject({ status: 'ok' });
+    expect(calls).toContainEqual({ table: 'ensure_period', op: 'rpc', args: [{ p_budget_id: 'b-me' }] });
+  });
+
+  it('still shows Child home when ensure_period fails or the phone drops off', async () => {
+    expect(await loadChildHome(fakeDb({ ...noPeriod, ensure_period: { data: null, error: { message: 'no' } } }).db, NOW)).toMatchObject({
+      status: 'ok',
+    });
+    expect(await loadChildHome(fakeDb({ ...noPeriod, ensure_period: 'throw' }).db, NOW)).toMatchObject({ status: 'ok' });
+  });
+
+  it('shows Child home, not setup, when the budget may not be edited', async () => {
+    const state = await loadChildHome(fakeDb({ ...noPeriod, my_budgets: { data: [budgetRow({ can_edit: false })], error: null } }).db, NOW);
+    expect(state).toMatchObject({ status: 'ok' });
+  });
+
+  it('fails as a whole when setup is due but its reads fail', async () => {
+    expect(await loadChildHome(fakeDb({ ...noPeriod, categories: { data: null, error: { message: 'no' } } }).db, NOW)).toEqual({
+      status: 'error',
+    });
+    expect(await loadChildHome(fakeDb({ ...noPeriod, my_person: { data: null, error: { message: 'no' } } }).db, NOW)).toEqual({
+      status: 'error',
+    });
   });
 });
 
