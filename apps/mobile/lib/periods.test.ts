@@ -382,9 +382,22 @@ describe('setupView', () => {
 });
 
 describe('Home first setup screen (DIP-S6.9)', () => {
-  const screen = readFileSync(join(__dirname, '..', 'components', 'BudgetHome.tsx'), 'utf8');
-  const setup = screen.slice(screen.indexOf("if (home.status === 'setup')"), screen.indexOf('// --- A month'));
-  const month = screen.slice(screen.indexOf('// --- A month'), screen.indexOf('// One first-setup card'));
+  // First setup's steps live in FirstSetup, shown by Home and by Child home.
+  const home = readFileSync(join(__dirname, '..', 'components', 'BudgetHome.tsx'), 'utf8');
+  const childHome = readFileSync(join(__dirname, '..', 'components', 'ChildHome.tsx'), 'utf8');
+  const firstSetup = readFileSync(join(__dirname, '..', 'components', 'FirstSetup.tsx'), 'utf8');
+  const screen = firstSetup;
+  const setup = firstSetup.slice(firstSetup.indexOf('export function FirstSetup'), firstSetup.indexOf('// One first-setup card'));
+  const month = home.slice(home.indexOf('// --- A month'));
+
+  it('Home and Child home both show the same FirstSetup for a budget with no month, one per budget', () => {
+    const homeSetup = home.slice(home.indexOf("if (home.status === 'setup')"), home.indexOf('// --- A month'));
+    expect(homeSetup).toContain('<FirstSetup');
+    expect(homeSetup).toContain('key={home.budget.id}');
+    expect(childHome).toContain("if (state.status === 'setup')");
+    expect(childHome).toContain('<FirstSetup');
+    expect(childHome).toContain('key={state.home.budget.id}');
+  });
 
   it('Done steps can be tapped to reopen, with a close button and Edit accounts', () => {
     expect(setup).toContain("setReopened('categories')");
