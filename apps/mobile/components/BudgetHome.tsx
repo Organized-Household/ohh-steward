@@ -31,7 +31,7 @@ import {
   type Spending,
 } from '../lib/home';
 import { formatMoney } from '../lib/money';
-import { PACE_BAR_COLOR, PACE_COLOR, PACE_TEXT, paceA11yLabel, paceOf, periodShare } from '../lib/pace';
+import { paceA11yLabel, periodShare, rowPaceLook } from '../lib/pace';
 import {
   asPeriodsClient,
   linesFrom,
@@ -438,8 +438,8 @@ export function BudgetHome({
               // A Money in row fills toward its plan and is never "over" (DIP-STEW-149 D-3).
               const income = row.kind === 'income';
               const over = !income && row.spent > row.planned;
-              // Pace colour and its label, Money out rows only (DIP-STEW-119 D-1 to D-3).
-              const pace = income ? null : paceOf(row.planned, row.spent, share);
+              // Pace colour and its label (DIP-STEW-119 D-1 to D-3); Money in rows have their own pace (STEW-153).
+              const look = rowPaceLook(income, row.planned, row.spent, share);
               const amounts = income
                 ? HOME_TEXT.receivedOf(money(row.spent), money(row.planned))
                 : HOME_TEXT.spentOf(money(row.spent), money(row.planned));
@@ -457,12 +457,12 @@ export function BudgetHome({
                   <Bar
                     share={usedShare(row.planned, row.spent)}
                     track="track"
-                    fill={pace ? PACE_BAR_COLOR[pace] : over ? 'warnBar' : 'accent'}
-                    label={paceA11yLabel(row.name, amounts, pace)}
+                    fill={look ? look.bar : over ? 'warnBar' : 'accent'}
+                    label={paceA11yLabel(row.name, amounts, look?.text ?? null)}
                   />
-                  {pace ? (
-                    <Text variant="small" tone={PACE_COLOR[pace]}>
-                      {PACE_TEXT[pace]}
+                  {look ? (
+                    <Text variant="small" tone={look.color}>
+                      {look.text}
                     </Text>
                   ) : null}
                 </View>

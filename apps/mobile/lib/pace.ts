@@ -58,7 +58,59 @@ export function paceOf(planned: number, spent: number, share: number): Pace | nu
   return 'ahead';
 }
 
-/** What a screen reader hears for a category bar (D-3). */
-export function paceA11yLabel(name: string, amounts: string, pace: Pace | null): string {
-  return pace ? `${name}: ${amounts}, ${PACE_TEXT[pace]}` : `${name}: ${amounts}`;
+/**
+ * STEW-153 (owner, Dec 15): Money in rows get their own pace, since for income faster is good.
+ * On track when received is at or ahead of where the period should be by today, Behind when it is
+ * under that, Received once the full planned amount is in. Same day-of-period share as spending.
+ */
+export type IncomePace = 'onTrack' | 'behind' | 'received';
+
+export const INCOME_PACE_TEXT: Readonly<Record<IncomePace, string>> = {
+  onTrack: 'On track',
+  behind: 'Behind',
+  received: 'Received',
+};
+
+/** Label text colours (AA on the card). */
+export const INCOME_PACE_COLOR: Readonly<Record<IncomePace, ColorToken>> = {
+  onTrack: 'good',
+  behind: 'caution',
+  received: 'good',
+};
+
+/** Bar fills (3 to 1 or more on every pair's track, STEW-152). */
+export const INCOME_PACE_BAR_COLOR: Readonly<Record<IncomePace, ColorToken>> = {
+  onTrack: 'goodBar',
+  behind: 'cautionBar',
+  received: 'goodBar',
+};
+
+/** The pace of one Money in line; null when there is nothing to say. */
+export function incomePaceOf(planned: number, received: number, share: number): IncomePace | null {
+  if (planned <= 0) return received > 0 ? 'received' : null;
+  if (received >= planned) return 'received';
+  if (share <= 0) return received > 0 ? 'onTrack' : null;
+  return received >= planned * Math.min(1, share) ? 'onTrack' : 'behind';
+}
+
+/** What a category row shows for its pace: the label, its text colour and the bar fill. */
+export interface RowPaceLook {
+  text: string;
+  color: ColorToken;
+  bar: ColorToken;
+}
+
+/** The pace look of one My budget row, Money out or Money in; null when there is nothing to say. */
+export function rowPaceLook(income: boolean, planned: number, amount: number, share: number): RowPaceLook | null {
+  if (income) {
+    const pace = incomePaceOf(planned, amount, share);
+    return pace ? { text: INCOME_PACE_TEXT[pace], color: INCOME_PACE_COLOR[pace], bar: INCOME_PACE_BAR_COLOR[pace] } : null;
+  }
+  const pace = paceOf(planned, amount, share);
+  return pace ? { text: PACE_TEXT[pace], color: PACE_COLOR[pace], bar: PACE_BAR_COLOR[pace] } : null;
+}
+
+/** What a screen reader hears for a category bar (D-3): the amounts, then the pace label if any. */
+export function paceA11yLabel(name: string, amounts: string, paceText: string | null): string {
+  return paceText ? `${name}: ${amounts}, ${paceText}` : `${name}: ${amounts}`;
 }
