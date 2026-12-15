@@ -22,6 +22,17 @@ export const PACE_COLOR: Readonly<Record<Pace, ColorToken>> = {
   ahead: 'warn',
 };
 
+/**
+ * STEW-152 (owner, Dec 15): the bar's fill. On track uses `goodBar`, a bright green that stands out
+ * on the empty part, which stays the pair's own `track`. Near and ahead keep the label colours. The
+ * labels keep PACE_COLOR, which passes AA as text.
+ */
+export const PACE_BAR_COLOR: Readonly<Record<Pace, ColorToken>> = {
+  behind: 'goodBar',
+  near: 'caution',
+  ahead: 'warn',
+};
+
 const dayNumber = (date: string) =>
   Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / 86_400_000;
 

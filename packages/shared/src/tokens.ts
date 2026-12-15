@@ -130,6 +130,11 @@ export const sharedColors = {
   caution: '#8A5A00',
   /** Text field and unselected switch borders. Inputs always sit on `card`. */
   inputBorder: '#8C917F',
+  /**
+   * The On track part of a category bar (STEW-152). A bright green that stands out at 3 to 1 or more
+   * on every pair's `track`; never text.
+   */
+  goodBar: '#4CB884',
 } as const;
 
 export interface ThemeColors extends PairColors {
@@ -137,6 +142,7 @@ export interface ThemeColors extends PairColors {
   warn: string;
   caution: string;
   inputBorder: string;
+  goodBar: string;
   /** Text and icons on `dark`: the pair's `bg`. */
   onDark: string;
 }
@@ -162,6 +168,7 @@ export const COLOR_TOKENS: readonly ColorToken[] = [
   'warn',
   'caution',
   'inputBorder',
+  'goodBar',
   'onDark',
 ];
 
