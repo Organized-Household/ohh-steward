@@ -34,3 +34,24 @@ describe('web icons and manifest', () => {
     expect(svg).not.toMatch(/<script|onload=|foreignObject|href="http/i);
   });
 });
+
+// STEW-157: the header shows the app emblem, not the old "S" letter tile.
+describe('web header emblem', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+
+  it('draws the roof and three bars from the theme colours', () => {
+    const src = read('./brand-emblem.tsx');
+    expect(src).toContain('fill="var(--ohh-dark)"');
+    expect(src).toContain('stroke="var(--ohh-bg)"');
+    expect(src.match(/fill="var\(--ohh-accent\)"/g)).toHaveLength(3);
+    expect(src).toContain('aria-hidden="true"');
+  });
+
+  it('is used by the home and register headers, with no letter tile left', () => {
+    for (const page of ['./home-content.tsx', './register/register-content.tsx']) {
+      const src = read(page);
+      expect(src, page).toContain('<BrandEmblem className={styles.mark} />');
+      expect(src, page).not.toMatch(/aria-hidden="true">\s*S\s*<\/span>/);
+    }
+  });
+});

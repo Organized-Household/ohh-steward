@@ -38,18 +38,12 @@
   text-decoration: none;
 }
 
+/* STEW-157: the app emblem (brand-emblem.tsx) draws its own rounded tile. */
 .mark {
   width: 2.25rem;
   height: 2.25rem;
-  border-radius: 0.625rem;
-  background: var(--ohh-dark);
-  color: var(--ohh-card);
-  font-family: var(--home-font-display);
-  font-weight: 600;
-  font-size: 1.25rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-shrink: 0;
+  display: block;
 }
 
 .brandName {

@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { PLANS, fonts, formatPrice, storeHref, type Plan, type StoreLinks } from '@ohh/shared';
 import styles from './home.module.css';
+import { BrandEmblem } from './brand-emblem';
 
 // S4.1 marketing home page content (DIP-S4.1). One page with sections, matching the WebHome mockup, with
 // the owner's prices (OC-3). No sign-in, budget data or forms here (AC4): daily use is on the phone.
@@ -182,9 +183,7 @@ export function HomeContent({ storeLinks }: { storeLinks: StoreLinks }) {
       <header className={styles.wrap}>
         <nav className={styles.nav} aria-label="Main">
           <a href="#top" className={styles.brand} aria-label="Steward home">
-            <span className={styles.mark} aria-hidden="true">
-              S
-            </span>
+            <BrandEmblem className={styles.mark} />
             <span className={styles.brandName}>Steward</span>
           </a>
           <div className={styles.spacer} />
