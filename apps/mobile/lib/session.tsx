@@ -11,7 +11,7 @@ import { phoneBiometrics } from './biometrics';
 import { mobileConfig, type MobileConfigResult } from './environment';
 import { beginFreshSignIn, isFreshSignIn } from './fresh-sign-in';
 import { forgetFace, readFace, shouldLock, tryUnlock, type BiometricKind, type UnlockOutcome } from './face-unlock';
-import { createIdleGuard, type IdleCheck, type IdleGuard } from './idle';
+import { createIdleGuard, keepScreenOnReturn, type IdleCheck, type IdleGuard } from './idle';
 import { loadIdleMinutes } from './idle-settings';
 import { clearPages } from './page-cache';
 import { clearOnSignOut } from './local-notifications';
@@ -217,8 +217,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (next === 'active') {
         setCovered(false);
         if (session) {
-          // A locked app stays on the lock screen while it checks again.
-          if (stateRef.current.status !== 'locked') setState({ status: 'loading' });
+          // A locked app stays on the lock screen while it checks again. A signed-in screen stays as it
+          // is when the idle time plainly hasn't passed (no blank frame); the check below still locks
+          // or signs out if it finds otherwise. Anything else shows loading until the check answers.
+          if (stateRef.current.status !== 'locked' && !keepScreenOnReturn(stateRef.current, idle, session.user.id)) {
+            setState({ status: 'loading' });
+          }
           void check(session);
         }
       } else {

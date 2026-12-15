@@ -191,6 +191,17 @@ export function createIdleGuard(deps: IdleDeps) {
       await save(record);
     },
 
+    /**
+     * Back at the front: true only when this person's record in memory shows the set minutes have
+     * not passed and the clock has not gone back. Lets the screen stay as it was while `resumed`
+     * checks again; anything else (no record, another person, time passed) answers false.
+     */
+    stillActive(userId: string): boolean {
+      if (!current || current.userId !== userId) return false;
+      const now = deps.now();
+      return !clockWentBack(current, now) && !idleExpired(current.lastActiveMs, current.minutes, now);
+    },
+
     /** Milliseconds until the set minutes pass, for the timer; null when nobody is signed in. */
     msUntilExpiry(): number | null {
       if (!current) return null;
@@ -214,3 +225,17 @@ export function createIdleGuard(deps: IdleDeps) {
 }
 
 export type IdleGuard = ReturnType<typeof createIdleGuard>;
+
+/**
+ * Coming back to the front, the current screen stays (no loading frame) only for the same
+ * signed-in person whose idle time has plainly not passed. Locked, loading, signed-out and code
+ * screens, and any doubt about the idle time, go through loading as before.
+ */
+export function keepScreenOnReturn(
+  state: { status: string; session?: { user: { id: string } } },
+  idle: Pick<IdleGuard, 'stillActive'> | null,
+  userId: string,
+): boolean {
+  if (state.status !== 'signed-in' || state.session?.user.id !== userId) return false;
+  return idle !== null && idle.stillActive(userId);
+}
