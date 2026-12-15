@@ -2,10 +2,12 @@ import { sizes } from '@ohh/shared';
 import { Banner, Button, Card, Text, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AddSpendingButton } from '../../components/AddSpendingButton';
 import { Chip } from '../../components/Chip';
-import { ShellPage } from '../../components/ShellPage';
+import { ShellBottomInsetContext, ShellPage } from '../../components/ShellPage';
 import { addSpendingHref, editEntryHref, readBudgetParam } from '../../lib/add-spending';
 import {
   accountChips,
@@ -39,6 +41,9 @@ const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'cente
 
 type OkState = Extract<ListState, { status: 'ok' }>;
 
+/** Room under the last row so the round "+" never covers it (STEW-151). */
+const ADD_BUTTON_SPACE = 72;
+
 export default function Transactions() {
   const { config, client: supabase, state } = useAuth();
   const client = useMemo(() => (supabase ? asListClient(supabase) : null), [supabase]);
@@ -52,6 +57,9 @@ export default function Transactions() {
   const [pickingBudget, setPickingBudget] = useState(false);
   const [restoring, setRestoring] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const insets = useSafeAreaInsets();
+  // The Back bar sits at the bottom here (it includes the phone's own bottom space); My budget has none.
+  const bottomInset = useContext(ShellBottomInsetContext);
 
   const load = useCallback(async () => {
     if (!client) return;
@@ -112,8 +120,15 @@ export default function Transactions() {
     await load();
   }
 
+  // STEW-151 (owner, Dec 15): the same round "+" as My budget, for the budget on screen, above the
+  // Back bar. Only where this person can add to the budget (not read-only, not archived).
   return (
-    <ShellPage title={LIST_TEXT.title} back="/home" onRefresh={load}>
+    <ShellPage
+      title={LIST_TEXT.title}
+      back="/home"
+      onRefresh={load}
+      after={canEdit ? <AddSpendingButton budgetId={ok.budget.id} bottom={Math.max(bottomInset, insets.bottom)} /> : undefined}
+    >
 
       <View style={{ gap: 8, alignItems: 'flex-start' }}>
         {ok.budgets.length > 1 ? (
@@ -194,6 +209,7 @@ export default function Transactions() {
           ))}
         </View>
       ) : null}
+      {canEdit ? <View style={{ height: ADD_BUTTON_SPACE }} /> : null}
     </ShellPage>
   );
 }

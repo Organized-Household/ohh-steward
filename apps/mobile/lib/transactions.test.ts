@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Budget } from './accounts';
 import {
@@ -416,5 +417,20 @@ describe('saving', () => {
     expect(await setEntryDeleted(db3, 'e1', true)).toEqual({ ok: false, message: ENTRY_MESSAGES.failed });
     const { db: db4 } = fakeDb({ 'transactions:update': 'throw' });
     expect(await setEntryDeleted(db4, 'e1', true)).toEqual({ ok: false, message: ENTRY_MESSAGES.failed });
+  });
+});
+
+// STEW-151 (owner, Dec 15): Transactions has My budget's round "+" for the budget on screen, above
+// the Back bar, only where the person can add to that budget.
+describe('the round "+" on Transactions (STEW-151)', () => {
+  const screen = readFileSync(new URL('../app/(app)/transactions.tsx', import.meta.url), 'utf8');
+  it('uses the same button as My budget, for the budget on screen, only when it can be edited', () => {
+    expect(screen).toContain(
+      'after={canEdit ? <AddSpendingButton budgetId={ok.budget.id} bottom={Math.max(bottomInset, insets.bottom)} /> : undefined}',
+    );
+    expect(screen).toMatch(/const bottomInset = useContext\(ShellBottomInsetContext\);/);
+  });
+  it('leaves room under the last row so the button covers nothing', () => {
+    expect(screen).toContain('{canEdit ? <View style={{ height: ADD_BUTTON_SPACE }} /> : null}');
   });
 });
