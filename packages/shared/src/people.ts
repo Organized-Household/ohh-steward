@@ -128,7 +128,8 @@ export const ADD_CHILD_MESSAGES = {
   signInType: 'Choose how they sign in.',
   username: 'Choose a username: 3 to 20 letters, numbers or _.',
   pin: 'Choose a 6-digit PIN.',
-  usernameTaken: 'That username is already used in your household.',
+  // A removed person keeps their username, so the way back is Restore (owner, Dec 15).
+  usernameTaken: 'That username is already used in your household. If it belongs to someone you removed, restore them from Removed on People.',
   notAllowed: 'Only a parent can add a child.',
   weakPin: 'Choose a different PIN.',
   noPlaces: 'All 5 places are used',

@@ -6,7 +6,9 @@
 // Ask to buy page (S7.4 D-3). Above "Lately", "Answers" lists the child's requests a parent answered
 // in the last 7 days (DIP-S7.5 B-1); Lately says which parent approved a request expense (B-2).
 // While the child's own budget has no month yet, Child home shows first setup's three steps instead
-// (DIP-S6.5 D-3, FirstSetup), so a child can set up their own budget.
+// (DIP-S6.5 D-3, FirstSetup), so a child can set up their own budget. Once set up, the top of Child
+// home is what My budget shows for the month: left to spend and the Categories card with their bars
+// (MonthSummary; owner, Dec 15), without the month picker or Edit plan. "Lately" reads "Recently".
 import { Banner, Button, Card, HeaderBlock, Text, useThemeColors } from '@ohh/shared/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -30,6 +32,7 @@ import { formatSigned } from '../lib/money';
 import { GoalBar } from './GoalBar';
 import { CheckedEmpty } from './CheckedEmpty';
 import { FirstSetup, type SetupMessage } from './FirstSetup';
+import { CategoriesCard, LeftToSpendBlock } from './MonthSummary';
 import { LoadProblem } from './LoadProblem';
 
 export function ChildHome({
@@ -118,6 +121,14 @@ export function ChildHome({
   return (
     <View style={{ gap: 12 }}>
       {setupMessage ? <Banner tone={setupMessage.ok ? 'notice' : 'error'} title={setupMessage.text} /> : null}
+      <PartOr part={state.month} onRetry={retry}>
+        {(figures) => (
+          <View style={{ gap: 12 }}>
+            <LeftToSpendBlock figures={figures} />
+            <CategoriesCard figures={figures} />
+          </View>
+        )}
+      </PartOr>
       <HeaderBlock>
         <Text variant="small" tone="soft">
           {CHILD_HOME_TEXT.spendingMoney}

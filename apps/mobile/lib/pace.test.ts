@@ -93,14 +93,15 @@ describe('pace bar colours (STEW-152)', () => {
     }
   });
   it('is the bar My budget draws for Money out rows, on the pair track', () => {
-    const home = readFileSync(join(__dirname, '..', 'components', 'BudgetHome.tsx'), 'utf8');
+    const home = readFileSync(join(__dirname, '..', 'components', 'MonthSummary.tsx'), 'utf8');
     expect(home).toContain('track="track"');
     expect(home).toContain("fill={look ? look.bar : over ? 'warnBar' : 'accent'}");
   });
 });
 
 describe('My budget rows', () => {
-  const home = readFileSync(join(__dirname, '..', 'components', 'BudgetHome.tsx'), 'utf8');
+  // My budget's rows are drawn by MonthSummary's Categories card (also on Child home).
+  const home = readFileSync(join(__dirname, '..', 'components', 'MonthSummary.tsx'), 'utf8');
   const pace = readFileSync(join(__dirname, 'pace.ts'), 'utf8');
   it('shows the label wherever the colour shows, on Money out and Money in rows (STEW-153)', () => {
     expect(home).toContain('const look = rowPaceLook(income, row.planned, row.spent, share);');

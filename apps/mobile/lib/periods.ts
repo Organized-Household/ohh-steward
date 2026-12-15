@@ -95,6 +95,17 @@ export interface SetupSteps {
   amounts: StepState;
 }
 
+/** What a month's two blocks (left to spend, Categories) are drawn from: My budget and Child home. */
+export interface MonthFigures {
+  currency: string;
+  categories: readonly CategoryRef[];
+  lines: Map<string, number>;
+  spent: Spending;
+  received: Spending;
+  period: Period | undefined;
+  timeZone: string | null;
+}
+
 export type BudgetHome =
   | { status: 'error' }
   | { status: 'no-budget' }

@@ -536,6 +536,75 @@ describe("first setup on Child home (DIP-S6.5 D-3)", () => {
   });
 });
 
+describe("this month's blocks on Child home (owner, Dec 15)", () => {
+  const withMonth: Record<string, Answer> = {
+    ...full,
+    categories: {
+      data: [
+        { id: 'c-food', name: 'Food', deleted_at: null, kind: 'expense' },
+        { id: 'c-fun', name: 'Fun', deleted_at: null, kind: 'expense' },
+      ],
+      error: null,
+    },
+    budget_lines: {
+      data: [
+        { category_id: 'c-food', planned_amount: '40.00' },
+        { category_id: 'c-fun', planned_amount: '20.00' },
+      ],
+      error: null,
+    },
+    period_spending: { data: [{ category_id: 'c-food', spent: '12.50' }], error: null },
+    period_received: { data: [], error: null },
+  };
+
+  it('reads this month as My budget does: categories, plan, spending and received', async () => {
+    const { db, calls } = fakeDb(withMonth);
+    const state = await loadChildHome(db, NOW);
+    expect(state).toMatchObject({
+      status: 'ok',
+      month: {
+        ok: true,
+        value: {
+          currency: 'CAD',
+          period: { id: 'p-dec', startDate: '2026-12-01' },
+          timeZone: 'America/Toronto',
+          categories: [{ id: 'c-food' }, { id: 'c-fun' }],
+        },
+      },
+    });
+    if (state.status !== 'ok' || !state.month.ok) throw new Error('no month');
+    expect(state.month.value.lines.get('c-food')).toBe(40);
+    expect(state.month.value.spent.get('c-food')).toBe(12.5);
+    expect(calls).toContainEqual({ table: 'budget_lines', op: 'eq', args: ['period_id', 'p-dec'] });
+    expect(calls).toContainEqual({ table: 'period_spending', op: 'eq', args: ['period_id', 'p-dec'] });
+    expect(calls).toContainEqual({ table: 'period_received', op: 'eq', args: ['period_id', 'p-dec'] });
+  });
+
+  it('lets the month fail on its own (D-9)', async () => {
+    const state = await loadChildHome(fakeDb({ ...withMonth, period_spending: { data: null, error: { message: 'no' } } }).db, NOW);
+    expect(state).toMatchObject({ status: 'ok', month: { ok: false }, spending: { ok: true, value: 31.5 } });
+  });
+
+  it('shows the month as failed, and the rest of Child home, when this month could not be started', async () => {
+    const state = await loadChildHome(fakeDb({ ...withMonth, ensure_period: { data: null, error: { message: 'no' } } }).db, NOW);
+    expect(state).toMatchObject({ status: 'ok', month: { ok: false }, spending: { ok: true } });
+  });
+
+  it('calls the latest entries "Recently"', () => {
+    expect(CHILD_HOME_TEXT.lately).toBe('Recently');
+  });
+
+  it('draws the same two blocks as My budget, without the month picker or Edit plan', () => {
+    const screen = readFileSync(join(__dirname, '..', 'components', 'ChildHome.tsx'), 'utf8');
+    const home = readFileSync(join(__dirname, '..', 'components', 'BudgetHome.tsx'), 'utf8');
+    expect(screen).toContain('<LeftToSpendBlock figures={figures} />');
+    expect(screen).toContain('<CategoriesCard figures={figures} />');
+    expect(home).toContain('<CategoriesCard figures={figures} />');
+    expect(screen).not.toContain('PERIOD_TEXT.editPlan');
+    expect(screen).not.toContain('PERIOD_TEXT.choosePeriod');
+  });
+});
+
 describe('"I got it" (S7.2 D-4)', () => {
   const client = (answer: { data: unknown; error: { message?: string } | null } | 'throw') => {
     const calls: unknown[][] = [];
