@@ -131,7 +131,7 @@ describe('form checks (D-3, D-6)', () => {
   });
 
   it('holds the fixed words', () => {
-    expect(KIND_LABELS).toEqual({ account: 'Account', savings: 'Savings' });
+    expect(KIND_LABELS).toEqual({ account: 'Spending', savings: 'Savings' });
     expect(ACCOUNT_MESSAGES.amountFormat).toBe('Enter an amount like 25 or 25.50.');
     expect(ACCOUNT_MESSAGES.amountRange).toBe('Use an amount from 0 to 1,000,000.');
     expect(ACCOUNT_TEXT.confirmArchive('Savings')).toBe(
