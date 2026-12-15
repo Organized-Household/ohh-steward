@@ -244,6 +244,8 @@ export function whatHappened(e: HistoryEvent, names: HistoryNames): string {
       return `${subject} set their password`;
     case 'password_reset':
       return `Reset ${subject}'s password`;
+    case 'name_changed':
+      return `Changed ${subject}'s name`;
     case 'two_step_removed':
       return `Turned off two-step sign-in for ${subject}`;
     default:

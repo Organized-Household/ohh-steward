@@ -16,6 +16,7 @@ import { cancelInvite, INVITE_TEXT, invitedLine, loadInvites, placesUsed, type O
 import { loadMe, type PersonRole } from '../../lib/me';
 import { hiddenForPlan } from '../../lib/menu';
 import { ADD_ADULT_SCREEN_PATH, ADD_ADULT_TEXT, canResetPassword, RESET_PASSWORD_TEXT, resetMemberPassword } from '../../lib/member-logins';
+import { canRename, loadMyName, NAME_MAX, RENAME_TEXT, renamePerson } from '../../lib/rename';
 import { handOffOwner, loadRemoved, managePerson, PEOPLE_ADMIN_TEXT, type AdminResult, type RemovedPerson } from '../../lib/people-admin';
 import {
   ADD_CHILD_SCREEN_PATH,
@@ -47,6 +48,7 @@ import { LoadProblem } from '../../components/LoadProblem';
 // Restore and Delete for good; each asks first, and the database and the route decide who may.
 // S3.7 (DIP-S3.7 B-1, B-2, D-5): Add an adult replaces Invite an adult, and the owner gets Reset
 // password on another adult with a username login; the new temporary password shows once.
+// STEW-155 (DIP-STEW-155 D-4): Edit name on each row the viewer may rename; the database decides.
 type Message = { ok: boolean; text: string } | null;
 type Retry = { action: PeopleManageAction; person: { id: string; displayName: string } } | null;
 
@@ -62,6 +64,8 @@ interface PeoplePage {
 /** Who is looking: their role, whether they own the household, and the names an invite uses. */
 interface Viewer {
   role: PersonRole | null;
+  /** The viewer's own person id (STEW-155: Edit name on their own row). */
+  personId: string | null;
   isOwner: boolean;
   names: { inviter: string; household: string };
 }
@@ -71,7 +75,7 @@ const NO_NAMES = { inviter: '', household: '' };
 
 export default function People() {
   const { config, client: supabase, state } = useAuth();
-  const { data: shell } = useShell();
+  const { data: shell, refresh: refreshShell } = useShell();
   const client = useMemo(() => (supabase ? (supabase as unknown as PeopleClient) : null), [supabase]);
   const router = useRouter();
   const [resetting, setResetting] = useState<string | null>(null);
@@ -83,6 +87,8 @@ export default function People() {
   const [retry, setRetry] = useState<Retry>(null);
   const [confirmReset, setConfirmReset] = useState<string | null>(null);
   const [newLogin, setNewLogin] = useState<{ personId: string; name: string; login: MemberLogin } | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [newName, setNewName] = useState('');
 
   // STEW-156: the last read of the page shows at once; it reads again quietly each time the screen comes
   // into view, so a child just added shows here. A failed list keeps what is shown.
@@ -117,9 +123,14 @@ export default function People() {
     'people:viewer',
     async () => {
       if (!supabase) return null;
-      const [result, alias] = await Promise.all([loadMe(supabase), loadHouseholdAlias(supabase as unknown as HouseholdTableClient)]);
+      const [result, alias, mine] = await Promise.all([
+        loadMe(supabase),
+        loadHouseholdAlias(supabase as unknown as HouseholdTableClient),
+        loadMyName(supabase as unknown as RpcClient),
+      ]);
       return {
         role: result.status === 'ok' ? result.me.role : null,
+        personId: mine?.personId ?? null,
         isOwner: result.status === 'ok' && result.me.isOwner,
         names: { inviter: result.status === 'ok' ? result.me.displayName : '', household: alias.status === 'ok' ? alias.alias : '' },
       };
@@ -159,6 +170,8 @@ export default function People() {
   const token = state.session.access_token;
   const used = placesUsed(ok.people.length, invites.length);
   const rpc = client as unknown as RpcClient;
+  const renameViewer =
+    viewerRole === null || seen?.personId == null ? null : { personId: seen.personId, role: viewerRole, isOwner: viewerIsOwner };
 
   function startReset(person: PersonRow) {
     setResetting(person.id);
@@ -191,6 +204,28 @@ export default function People() {
     setConfirmReset(null);
     if (result.ok) setNewLogin({ personId: person.id, name: person.displayName, login: result.login });
     else setMessage({ ok: false, text: result.message });
+  }
+
+  // STEW-155 (DIP-STEW-155 D-4): Edit name opens a field on the row, like Reset PIN.
+  function startRename(person: PersonRow) {
+    setRenaming(person.id);
+    setNewName(person.displayName);
+    setResetting(null);
+    setMessage(null);
+  }
+
+  async function saveName(person: PersonRow) {
+    if (busy) return;
+    setBusy(true);
+    setMessage(null);
+    const result = await renamePerson(rpc, person.id, newName);
+    setBusy(false);
+    if (result.ok) {
+      setRenaming(null);
+      setList({ ...ok, people: ok.people.map((p) => (p.id === person.id ? { ...p, displayName: result.name } : p)) });
+      if (person.id === renameViewer?.personId) refreshShell();
+    }
+    setMessage({ ok: result.ok, text: result.message });
   }
 
   async function cancel(invite: OpenInvite) {
@@ -259,6 +294,27 @@ export default function People() {
           <View key={person.id} style={{ gap: 6, paddingVertical: 6 }}>
             <Text variant="label">{person.displayName}</Text>
             <Text tone="mid">{roleName(person)}</Text>
+            {canRename(renameViewer, person) ? (
+              renaming === person.id ? (
+                <View style={{ gap: 8 }}>
+                  <Input
+                    id={`rename-${person.id}`}
+                    label={RENAME_TEXT.label}
+                    maxLength={NAME_MAX}
+                    autoCorrect={false}
+                    value={newName}
+                    onChangeText={(text) => {
+                      setNewName(text);
+                      setMessage(null);
+                    }}
+                  />
+                  <Button label={busy ? RENAME_TEXT.saving : RENAME_TEXT.save} onPress={() => void saveName(person)} disabled={busy} />
+                  <Button label={RENAME_TEXT.cancel} variant="secondary" onPress={() => setRenaming(null)} disabled={busy} />
+                </View>
+              ) : (
+                <Button label={RENAME_TEXT.editName} variant="secondary" onPress={() => startRename(person)} />
+              )
+            ) : null}
             {person.username ? <Text tone="mid">{PEOPLE_TEXT.usernameLine(person.username)}</Text> : null}
             {person.role === 'child' && person.signInType === 'none' ? <Text tone="mid">{PEOPLE_TEXT.noAppAccess}</Text> : null}
             {canResetPin(viewerRole, person) ? (
