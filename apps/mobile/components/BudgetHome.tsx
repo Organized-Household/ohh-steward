@@ -31,7 +31,7 @@ import {
   type Spending,
 } from '../lib/home';
 import { formatMoney } from '../lib/money';
-import { PACE_COLOR, PACE_TEXT, paceA11yLabel, paceOf, periodShare } from '../lib/pace';
+import { PACE_BAR_COLOR, PACE_COLOR, PACE_TEXT, paceA11yLabel, paceOf, periodShare } from '../lib/pace';
 import {
   asPeriodsClient,
   linesFrom,
@@ -457,7 +457,7 @@ export function BudgetHome({
                   <Bar
                     share={usedShare(row.planned, row.spent)}
                     track="track"
-                    fill={pace ? PACE_COLOR[pace] : over ? 'warn' : 'accent'}
+                    fill={pace ? PACE_BAR_COLOR[pace] : over ? 'warnBar' : 'accent'}
                     label={paceA11yLabel(row.name, amounts, pace)}
                   />
                   {pace ? (

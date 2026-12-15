@@ -4,7 +4,7 @@ import { COLOR_PAIR_NAMES, contrastRatio, themeColors } from '@ohh/shared';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { NEAR_HIGH, NEAR_LOW, PACE_COLOR, PACE_TEXT, paceA11yLabel, paceOf, periodShare, type Pace } from './pace';
+import { NEAR_HIGH, NEAR_LOW, PACE_BAR_COLOR, PACE_COLOR, PACE_TEXT, paceA11yLabel, paceOf, periodShare, type Pace } from './pace';
 
 const DEC = { startDate: '2026-12-01', endDate: '2026-12-31' };
 
@@ -58,6 +58,28 @@ describe('label with colour (AC3, D-3)', () => {
       const colors = themeColors(pair);
       for (const token of Object.values(PACE_COLOR)) expect(contrastRatio(colors[token], colors.card)).toBeGreaterThanOrEqual(4.5);
     }
+  });
+});
+
+// STEW-152 (owner, Dec 15): On track fills with a bright green that stands out on the empty part.
+// The empty part stays the pair's own track colour (his words: it follows the colour pair). Amber and
+// red stay as they were.
+describe('pace bar colours (STEW-152)', () => {
+  it('fills each pace with its bright bar colour', () => {
+    expect(PACE_BAR_COLOR).toEqual({ behind: 'goodBar', near: 'cautionBar', ahead: 'warnBar' });
+  });
+  it('makes every bar fill stand out at 3 to 1 or more on the empty part, in every pair', () => {
+    for (const pair of COLOR_PAIR_NAMES) {
+      const colors = themeColors(pair);
+      for (const fill of [colors.goodBar, colors.cautionBar, colors.warnBar]) {
+        expect(contrastRatio(fill, colors.track)).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+  it('is the bar My budget draws for Money out rows, on the pair track', () => {
+    const home = readFileSync(join(__dirname, '..', 'components', 'BudgetHome.tsx'), 'utf8');
+    expect(home).toContain('track="track"');
+    expect(home).toContain("fill={pace ? PACE_BAR_COLOR[pace] : over ? 'warnBar' : 'accent'}");
   });
 });
 

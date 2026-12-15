@@ -53,3 +53,12 @@ describe('sign-in fields (D-9, AC5)', () => {
     expect(username).toContain('autoCorrect={false}');
   });
 });
+
+describe('sign-in block centring (STEW-152 follow-up)', () => {
+  it('centres the block from Powered by to the last button, and still grows to scroll', () => {
+    const open = screen.indexOf("<View style={{ flexGrow: 1, justifyContent: 'center', gap: space.l }}>");
+    expect(open).toBeGreaterThan(-1);
+    expect(screen.indexOf('<PoweredByBlock />')).toBeGreaterThan(open);
+    expect(screen.indexOf('</View>\n    </Screen>')).toBeGreaterThan(screen.indexOf('Sign in with a username instead'));
+  });
+});

@@ -42,6 +42,9 @@ Shared in every pair:
 | `warn` | #A8492A | declined, over limit, errors |
 | `caution` | #8A5A00 | near a limit: the warning step between good and warn (DIP-STEW-119) |
 | `inputBorder` | #8C917F | text field and unselected switch borders (3:1 or better on every `card`) |
+| `goodBar` | #4CB884 | the On track part of a category bar on `track` (3:1 or better on every pair's `track`; never text; STEW-152) |
+| `cautionBar` | #F2B33D | the Near pace part of a category bar on `track` (3:1 or better on every pair's `track`; never text; STEW-152) |
+| `warnBar` | #FF8070 | the Ahead of pace or over part of a category bar on `track` (3:1 or better on every pair's `track`; never text; STEW-152) |
 | `onDark` | the pair's `bg` | text and icons on `dark` |
 
 ## Type
