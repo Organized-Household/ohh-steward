@@ -794,6 +794,9 @@ isOneToOne: false
               "can_delete": boolean,"can_restore": boolean,"display_name": string,"id": string,"role": Database["public"]['Enums']["person_role"]
             }[]
                            },
+"rename_person":
+{ Args: { "p_name": string,"p_person": string }; Returns: string
+                           },
 "renew_invite_token":
 { Args: { "p_invite_id": string }; Returns: {
               "expires_at": string,"token": string
