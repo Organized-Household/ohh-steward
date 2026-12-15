@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(99);
+select plan(100);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -213,8 +213,8 @@ select is((select array_agg(column_name::text order by ordinal_position) from in
   array['id', 'household_id', 'budget_id', 'actor_person_id', 'kind', 'table_name', 'row_id', 'before', 'after', 'created_at'],
   'audit_events has who, what, when, old and new value, and household');
 select enum_has_labels('public', 'audit_kind',
-  array['visibility_changed', 'owner_changed', 'role_changed', 'person_status_changed', 'child_budget_edit', 'request_decided', 'pin_reset', 'password_set', 'password_reset', 'two_step_removed'],
-  'audit_kind lists the ten kinds (S3.2 added pin_reset, S3.7 password_set and password_reset, S3.6 two_step_removed)');
+  array['visibility_changed', 'owner_changed', 'role_changed', 'person_status_changed', 'child_budget_edit', 'request_decided', 'pin_reset', 'password_set', 'password_reset', 'two_step_removed', 'name_changed'],
+  'audit_kind lists the eleven kinds (S3.2 added pin_reset, S3.7 password_set and password_reset, S3.6 two_step_removed, STEW-155 name_changed)');
 
 -- Visibility.
 select is(pg_temp.try_as('owner', format('update public.households set parent_visibility = false where id = %L', pg_temp.id('h1'))),
@@ -265,7 +265,8 @@ select is(pg_temp.run_signed_in('owner', format('update public.people set status
 select is(pg_temp.next_event(pg_temp.id('uncle')), 1::bigint, 'restore: exactly one row');
 select ok((select after ->> 'status' = 'active' from t_last), 'restore: new status');
 update public.people set display_name = 'Karim H' where id = pg_temp.id('uncle');
-select is(pg_temp.next_event(pg_temp.id('uncle')), 0::bigint, 'a change of display name writes no row');
+select is(pg_temp.next_event(pg_temp.id('uncle')), 1::bigint, 'a change of display name writes one row (STEW-155 name_changed)');
+select ok((select kind = 'name_changed' and before is null and after = '{}'::jsonb from t_last), 'the name row keeps no name text (DIP-STEW-155 B-2 (b))');
 
 -- Parent edits in a child's budget: transactions.
 select is(pg_temp.try_as('owner', format(
@@ -379,13 +380,13 @@ select is(pg_temp.try_as('owner', format('insert into public.audit_events (house
           pg_temp.id('h1'), 'role_changed', 'people', pg_temp.id('p2'), '{}')), '42501', 'a signed-in owner cannot write history directly');
 select is(pg_temp.try_role('anon', format('insert into public.audit_events (household_id, kind, table_name, row_id, after) values (%L, %L, %L, %L, %L)',
           pg_temp.id('h1'), 'role_changed', 'people', pg_temp.id('p2'), '{}')), '42501', 'anon cannot write history');
-select is(pg_temp.events('h1'), 16::bigint, 'history of household 1 is unchanged: 16 rows');
+select is(pg_temp.events('h1'), 17::bigint, 'history of household 1 is unchanged: 17 rows');
 
 -- AC3 (TC-2.6-3): readers see only rows about budgets they can see -------------------
 select is(pg_temp.count_as('owner', format('select count(*) from public.audit_events where household_id = %L', pg_temp.id('h1'))),
-          16::bigint, 'the owner sees every row of the household');
+          17::bigint, 'the owner sees every row of the household');
 select is(pg_temp.count_as('p2', format('select count(*) from public.audit_events where household_id = %L', pg_temp.id('h1'))),
-          16::bigint, 'the second parent sees every row of the household');
+          17::bigint, 'the second parent sees every row of the household');
 select is(pg_temp.count_as('owner', format('select count(*) from public.audit_events where budget_id = %L', pg_temp.budget(pg_temp.id('kid')))),
           9::bigint, 'the owner sees the 9 rows about the child''s budget');
 select is(pg_temp.count_as('kid', 'select count(*) from public.audit_events'),
@@ -421,7 +422,7 @@ select is(pg_temp.try_role('service_role', format(
   'ok', 'deleting household 3 succeeds');
 select is((select count(*) from public.audit_events where household_id = pg_temp.id('h3')), 0::bigint,
           'household 3''s history rows are deleted with it');
-select is(pg_temp.events('h1'), 16::bigint, 'household 1''s history is untouched');
+select is(pg_temp.events('h1'), 17::bigint, 'household 1''s history is untouched');
 
 -- Negative security criterion ----------------------------------------------------------
 select ok((select relrowsecurity from pg_class where oid = 'public.audit_events'::regclass), 'row level security is on');

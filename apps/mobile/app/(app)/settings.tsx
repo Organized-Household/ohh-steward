@@ -8,6 +8,7 @@ import { FontSection } from '../../components/FontSection';
 import { NotificationsSection } from '../../components/NotificationsSection';
 import { TwoStepSection } from '../../components/TwoStepSection';
 import { LoadProblem } from '../../components/LoadProblem';
+import { NameSection } from '../../components/NameSection';
 import { ShellPage } from '../../components/ShellPage';
 import { DELETE_ACCOUNT_PATH, DELETE_ACCOUNT_TEXT } from '../../lib/delete-account';
 import { settingsDeveloperLinks } from '../../lib/design-sample';
@@ -33,6 +34,7 @@ import { canUseTwoStep } from '../../lib/two-step';
 // DIP-S1.7 D-6: everyone sees Font under Colours and picks their own font.
 // DIP-S3.6 D-4: adults see Two-step sign-in under Font; children don't (B-1 (a)).
 // DIP-S11.1 D-4: parents see Notifications under Two-step sign-in (B-3 (a)).
+// DIP-STEW-155 D-5: "Your name" at the top for everyone signed in.
 export default function Settings() {
   const { config, client, state, idle } = useAuth();
   const [minutes, setMinutes] = useState('');
@@ -109,6 +111,7 @@ export default function Settings() {
 
   return (
     <ShellPage title="Preferences" back="/home">
+      <NameSection />
       <Input
         id="idle-timeout"
         label={`Sign me out after this many minutes without use (${IDLE_TIMEOUT_MINUTES.min} to ${IDLE_TIMEOUT_MINUTES.max})`}
