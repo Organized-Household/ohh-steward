@@ -103,23 +103,26 @@ begin
   return v_result;
 end $$;
 
--- An invented household: owner, second and third parent, another adult, a child under 18,
--- a grown child, a removed parent and a deleted adult; and a second household.
+-- Invented households (at most five people each): a: owner, second parent, another adult, a child
+-- under 18 and a grown child; b: another family; c: owner, two more parents, a removed parent and a
+-- deleted adult.
 do $$
 begin
   perform pg_temp.make_household('a', 'Avery');
   perform pg_temp.add_person('a', 'Blake', 'parent');
-  perform pg_temp.add_person('a', 'Morgan', 'parent');
   perform pg_temp.add_person('a', 'Casey', 'other_adult');
   perform pg_temp.add_person('a', 'Sam', 'child', (current_date - interval '11 years')::date);
   update public.people set sign_in_type = 'username_pin', username = 'sam_oak' where id = pg_temp.id('Sam');
   perform pg_temp.add_person('a', 'Jules', 'child', (current_date - interval '19 years')::date);
-  perform pg_temp.add_person('a', 'Rory', 'parent');
-  update public.people set status = 'removed' where id = pg_temp.id('Rory');
-  perform pg_temp.add_person('a', 'Dana', 'other_adult');
-  update public.people set status = 'removed', deleted_at = now() where id = pg_temp.id('Dana');
   perform pg_temp.make_household('b', 'Pat');
   perform pg_temp.add_person('b', 'Quinn', 'child', (current_date - interval '9 years')::date);
+  perform pg_temp.make_household('c', 'Olive');
+  perform pg_temp.add_person('c', 'Morgan', 'parent');
+  perform pg_temp.add_person('c', 'Nico', 'parent');
+  perform pg_temp.add_person('c', 'Rory', 'parent');
+  update public.people set status = 'removed' where id = pg_temp.id('Rory');
+  perform pg_temp.add_person('c', 'Dana', 'other_adult');
+  update public.people set status = 'removed', deleted_at = now() where id = pg_temp.id('Dana');
 end $$;
 
 -- Shape and grants (D-1) ---------------------------------------------------------------
@@ -143,7 +146,7 @@ select is(pg_temp.rename_as('Avery', pg_temp.id('Avery'), 'Avery Kim'), 'Avery K
 select is(pg_temp.rename_as('Blake', pg_temp.id('Sam'), 'Sam'), 'Sam', 'a second parent renames a child');
 select is(pg_temp.rename_as('Blake', pg_temp.id('Casey'), 'Casey'), 'Casey', 'a second parent renames another adult');
 select is(pg_temp.rename_as('Blake', pg_temp.id('Avery'), 'Nope'), '42501', 'a second parent cannot rename the owner');
-select is(pg_temp.rename_as('Blake', pg_temp.id('Morgan'), 'Nope'), '42501', 'a second parent cannot rename another parent who is not the owner');
+select is(pg_temp.rename_as('Nico', pg_temp.id('Morgan'), 'Nope'), '42501', 'a second parent cannot rename another parent who is not the owner');
 select is(pg_temp.name_of('Avery'), 'Avery Kim', 'a refused rename leaves the name as it was');
 select is(pg_temp.rename_as('Blake', pg_temp.id('Blake'), 'Blake'), 'Blake', 'a second parent renames themselves');
 
@@ -160,9 +163,9 @@ select is(pg_temp.rename_as('Sam', pg_temp.id('Jules'), 'Nope'), '42501', 'a chi
 select is(pg_temp.rename_as('Avery', pg_temp.id('Quinn'), 'Nope'), '42501', 'a parent cannot rename someone in another household');
 select is(pg_temp.rename_as('Pat', pg_temp.id('Sam'), 'Nope'), '42501', 'another household''s owner cannot rename this household''s child');
 select is(pg_temp.name_of('Quinn'), 'Quinn', 'the other household''s child keeps their name');
-select is(pg_temp.rename_as('Avery', pg_temp.id('Rory'), 'Nope'), '42501', 'a removed person cannot be renamed');
+select is(pg_temp.rename_as('Olive', pg_temp.id('Rory'), 'Nope'), '42501', 'a removed person cannot be renamed');
 select is(pg_temp.rename_as('Rory', pg_temp.id('Rory'), 'Nope'), '42501', 'a removed person cannot rename themselves');
-select is(pg_temp.rename_as('Avery', pg_temp.id('Dana'), 'Nope'), '42501', 'a deleted person cannot be renamed');
+select is(pg_temp.rename_as('Olive', pg_temp.id('Dana'), 'Nope'), '42501', 'a deleted person cannot be renamed');
 select is(pg_temp.rename_as('Avery', gen_random_uuid(), 'Nope'), '42501', 'an unknown id is refused the same way');
 select is(pg_temp.rename_as('Avery', null, 'Nope'), '42501', 'no id is refused');
 
