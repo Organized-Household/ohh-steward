@@ -80,6 +80,7 @@ export const PRIVACY_SECTIONS: readonly PrivacySection[] = [
       'Resend delivers invite emails when a parent sends an invite by email.',
       'Expo delivers app updates to the Steward app on your phone.',
       'Apple delivers the test app through TestFlight, under Apple’s own privacy policy.',
+      'Google delivers the test app on Android through Google Play testing, under Google’s own privacy policy.',
     ],
   },
   {
