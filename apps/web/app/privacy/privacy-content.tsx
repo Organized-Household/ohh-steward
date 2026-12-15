@@ -9,8 +9,8 @@ import styles from './privacy.module.css';
 // No sign-in, forms or budget data on this page. When the product changes what it keeps, change
 // this page in the same PR.
 
-/** Joseph's contact address for privacy questions. Fill in before the link goes to Apple. */
-export const PRIVACY_CONTACT_EMAIL = 'CONTACT EMAIL TO BE ADDED';
+/** The owner's contact address for privacy questions (his word, Dec 15). */
+export const PRIVACY_CONTACT_EMAIL = 'jwpunzalan@gmail.com';
 
 export const PRIVACY_UPDATED = 'December 15, 2026';
 
