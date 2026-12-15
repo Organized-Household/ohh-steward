@@ -4,6 +4,7 @@ import {
   KID_MESSAGES,
   MEMBER_MESSAGES,
   memberSignInMessage,
+  space,
   usernameSignInUrl,
   type MemberSignInResult,
 } from '@ohh/shared';
@@ -158,6 +159,10 @@ export default function SignIn() {
   return (
     <SafeTop>
     <Screen>
+      {/* STEW-152 follow-up (owner, Dec 15): the whole block, from "Powered by:" down to the last button,
+          sits in the middle of the screen with even space above and below. When it is taller than the
+          screen (keyboard up, first password), it starts at the top and scrolls as before. */}
+      <View style={{ flexGrow: 1, justifyContent: 'center', gap: space.l }}>
       <PoweredByBlock />
       {mode === 'email' ? (
         <>
@@ -226,6 +231,7 @@ export default function SignIn() {
           <Button label={FIRST_PASSWORD_TEXT.back} variant="secondary" onPress={() => switchMode('username')} disabled={busy} />
         </>
       )}
+      </View>
     </Screen>
     </SafeTop>
   );
