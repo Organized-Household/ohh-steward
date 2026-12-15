@@ -61,7 +61,8 @@ grant execute on function public.rename_person(uuid, text) to authenticated;
 
 -- 2. History records a name change (D-3, B-2 (b)) ------------------------------------------
 -- Same body as 20261212073000_audit_history.sql, plus name_changed. No name text is kept:
--- before and after are empty objects, and the app shows the person's current name.
+-- before is null and after is an empty object (write_audit_event skips a row whose before and
+-- after are equal), and the app shows the person's current name.
 create or replace function private.audit_person_change() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -78,7 +79,7 @@ begin
   end if;
   if old.display_name is distinct from new.display_name then
     perform private.write_audit_event(new.household_id, null, v_actor, 'name_changed', 'people', new.id,
-      '{}'::jsonb, '{}'::jsonb);
+      null, '{}'::jsonb);
   end if;
   return null;
 end $$;

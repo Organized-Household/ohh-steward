@@ -189,7 +189,7 @@ select is(pg_temp.try_as('Sam', format('update public.people set username = %L w
 -- History (D-3, B-2 (b), AC1) ---------------------------------------------------------------
 select ok((select count(*) = 1 from public.audit_events
            where kind = 'name_changed' and row_id = pg_temp.id('Casey')
-             and actor_person_id = pg_temp.id('Avery') and before = '{}'::jsonb and after = '{}'::jsonb),
+             and actor_person_id = pg_temp.id('Avery') and before is null and after = '{}'::jsonb),
           'a name change is in history with who did it and no name text');
 select is((select count(*) from public.audit_events where kind = 'name_changed'
            and (before::text ilike '%Sam%' or after::text ilike '%Sam%' or before::text ilike '%Leo%' or after::text ilike '%Leo%')),
