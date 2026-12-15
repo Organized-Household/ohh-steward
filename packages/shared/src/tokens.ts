@@ -135,6 +135,10 @@ export const sharedColors = {
    * on every pair's `track`; never text.
    */
   goodBar: '#4CB884',
+  /** The Near pace part of a category bar (STEW-152): a bright amber, 3 to 1 or more on every `track`; never text. */
+  cautionBar: '#F2B33D',
+  /** The Ahead of pace and over part of a category bar (STEW-152): a bright red, 3 to 1 or more on every `track`; never text. */
+  warnBar: '#FF8070',
 } as const;
 
 export interface ThemeColors extends PairColors {
@@ -143,6 +147,8 @@ export interface ThemeColors extends PairColors {
   caution: string;
   inputBorder: string;
   goodBar: string;
+  cautionBar: string;
+  warnBar: string;
   /** Text and icons on `dark`: the pair's `bg`. */
   onDark: string;
 }
@@ -169,6 +175,8 @@ export const COLOR_TOKENS: readonly ColorToken[] = [
   'caution',
   'inputBorder',
   'goodBar',
+  'cautionBar',
+  'warnBar',
   'onDark',
 ];
 

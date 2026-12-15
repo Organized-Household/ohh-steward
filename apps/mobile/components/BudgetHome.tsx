@@ -457,7 +457,7 @@ export function BudgetHome({
                   <Bar
                     share={usedShare(row.planned, row.spent)}
                     track="track"
-                    fill={pace ? PACE_BAR_COLOR[pace] : over ? 'warn' : 'accent'}
+                    fill={pace ? PACE_BAR_COLOR[pace] : over ? 'warnBar' : 'accent'}
                     label={paceA11yLabel(row.name, amounts, pace)}
                   />
                   {pace ? (
