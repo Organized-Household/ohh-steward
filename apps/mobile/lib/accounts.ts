@@ -17,7 +17,7 @@ export const ACCOUNT_KINDS = ['account', 'savings'] as const;
 export type AccountKind = (typeof ACCOUNT_KINDS)[number];
 
 export const KIND_LABELS: Readonly<Record<AccountKind, string>> = {
-  account: 'Account',
+  account: 'Spending',
   savings: 'Savings',
 };
 
