@@ -1,6 +1,6 @@
 import { Badge, Button, Card, Text } from '@ohh/shared/ui';
-import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Chip } from '../../components/Chip';
 import { GoalBar } from '../../components/GoalBar';
@@ -19,6 +19,7 @@ import {
 import { budgetLabel } from '../../lib/home';
 import { formatMoney } from '../../lib/money';
 import { useAuth } from '../../lib/session';
+import { usePageData } from '../../lib/use-page-data';
 import { LoadProblem } from '../../components/LoadProblem';
 
 // Savings goals (S6.8 AC1, AC3; DIP-S6.8 B-4, D-1). One budget's live goals: name, how much is saved
@@ -30,20 +31,14 @@ export default function Goals() {
   const router = useRouter();
   const params = useLocalSearchParams<{ budget?: string | string[] }>();
   const [budgetId, setBudgetId] = useState<string | null>(readBudgetParam(params.budget));
-  const [list, setList] = useState<GoalsState | null>(null);
   const [picking, setPicking] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!client) return;
-    setList(await loadGoals(client, budgetId));
-  }, [client, budgetId]);
-
-  // Read again each time the screen comes into view, so a new goal or a move shows here.
-  useFocusEffect(
-    useCallback(() => {
-      if (state.status !== 'signed-in') return;
-      void load();
-    }, [load, state.status]),
+  // STEW-156: the last list for this budget shows at once; it reads again quietly each time the screen
+  // comes into view, so a new goal or a move shows here.
+  const { data: list, reload: load } = usePageData<GoalsState>(
+    `goals:${budgetId ?? ''}`,
+    async () => (client ? loadGoals(client, budgetId) : null),
+    state.status === 'signed-in',
   );
 
   if (!config.ok || !client) return <Redirect href="/" />;

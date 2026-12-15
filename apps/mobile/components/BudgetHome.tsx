@@ -42,6 +42,7 @@ import { FirstSetup } from './FirstSetup';
 import { PlanFields } from './PlanFields';
 import { CheckedEmpty } from './CheckedEmpty';
 import { LeftoverCard } from './LeftoverCard';
+import { usePageData } from '../lib/use-page-data';
 import { CategoriesCard, LeftToSpendBlock, type MonthFigures } from './MonthSummary';
 import { LoadProblem } from './LoadProblem';
 
@@ -62,7 +63,6 @@ export function BudgetHome({
   onRefreshReady?: (refresh: (() => Promise<void>) | null) => void;
 }) {
   const client = useMemo(() => asPeriodsClient(supabase), [supabase]);
-  const [home, setHome] = useState<Home | null>(null);
   const [householdId, setHouseholdId] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [chosen, setChosen] = useState<Shown | null>(null);
@@ -74,44 +74,41 @@ export function BudgetHome({
   const [message, setMessage] = useState<Message>(null);
   const [busy, setBusy] = useState(false);
 
-  const show = useCallback(
-    (result: Home) => {
-      setHome(result);
-      setChosen(
-        result.status === 'ok'
-          ? { id: result.currentId, lines: result.lines, spent: result.spent, received: result.received }
-          : null,
-      );
-      onShown?.('budget' in result ? result.budget : null);
-    },
-    [onShown],
-  );
+  // STEW-156: the last read of the budget picked shows at once; it reads again quietly each time Home
+  // comes into view (D-6) and on a return from the background. Not while the plan is being edited, so
+  // nothing typed is lost.
+  const { data: home, reload: readAgain } = usePageData<Home>(`home:${picked ?? ''}`, async () => loadBudgetHome(client, picked), !editing);
 
-  const reload = useCallback(
-    async (budgetId: string | null = picked) => {
-      const result = await loadBudgetHome(client, budgetId);
-      show(result);
-      setEditing(false);
-      setPicking(false);
-      setPickingBudget(false);
-    },
-    [client, picked, show],
-  );
+  // A new read shows the current month, unless another month was picked and is still there: that stays.
+  useEffect(() => {
+    if (home === null) return;
+    setChosen((current) =>
+      home.status !== 'ok'
+        ? null
+        : current !== null && current.id !== home.currentId && home.periods.some((p) => p.id === current.id)
+          ? current
+          : { id: home.currentId, lines: home.lines, spent: home.spent, received: home.received },
+    );
+    onShown?.('budget' in home ? home.budget : null);
+  }, [home, onShown]);
 
-  // Read again each time Home comes into view (D-6), for the budget picked.
+  const reload = useCallback(async () => {
+    await readAgain();
+    setEditing(false);
+    setPicking(false);
+    setPickingBudget(false);
+  }, [readAgain]);
+
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      void loadBudgetHome(client, picked).then((result) => {
-        if (active) show(result);
-      });
       void loadHouseholdId(supabase).then((id) => {
         if (active) setHouseholdId(id);
       });
       return () => {
         active = false;
       };
-    }, [client, supabase, picked, show]),
+    }, [supabase]),
   );
 
   // DIP-STEW-139 D-1: a pull reloads the budget shown, but leaves a plan being edited alone, so nothing
@@ -120,10 +117,10 @@ export function BudgetHome({
     if (!onRefreshReady) return;
     onRefreshReady(async () => {
       if (editing) return;
-      show(await loadBudgetHome(client, picked));
+      await readAgain();
     });
     return () => onRefreshReady(null);
-  }, [onRefreshReady, editing, client, picked, show]);
+  }, [onRefreshReady, editing, readAgain]);
 
   const banner = message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null;
 

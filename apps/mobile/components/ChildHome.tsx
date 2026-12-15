@@ -34,6 +34,7 @@ import { CheckedEmpty } from './CheckedEmpty';
 import { FirstSetup, type SetupMessage } from './FirstSetup';
 import { CategoriesCard, LeftToSpendBlock } from './MonthSummary';
 import { LoadProblem } from './LoadProblem';
+import { usePageData } from '../lib/use-page-data';
 
 export function ChildHome({
   supabase,
@@ -48,24 +49,24 @@ export function ChildHome({
   const client = useMemo(() => asChildHomeClient(supabase), [supabase]);
   const router = useRouter();
   const colors = useThemeColors();
-  const [state, setState] = useState<ChildHomeState | null>(null);
   const [marking, setMarking] = useState<string | null>(null);
   const [markFailed, setMarkFailed] = useState<string | null>(null);
   const [householdId, setHouseholdId] = useState<string | null>(null);
   // First setup's banner; "This month is set up." stays above Child home once setup is done.
   const [setupMessage, setSetupMessage] = useState<SetupMessage>(null);
 
-  const load = useCallback(async () => {
-    const result = await loadChildHome(client);
-    setState(result);
-    onBudget?.(result.status === 'ok' ? result.budget.id : result.status === 'setup' ? result.home.budget.id : null);
-  }, [client, onBudget]);
+  // STEW-156: the last read shows at once; it reads again quietly each time Home comes into view (D-9)
+  // and on a return from the background, like the budget page.
+  const { data: state, reload: load } = usePageData<ChildHomeState>('child-home', async () => loadChildHome(client));
 
-  // Read again each time Home comes into view (D-9), like the budget page.
+  useEffect(() => {
+    if (state === null) return;
+    onBudget?.(state.status === 'ok' ? state.budget.id : state.status === 'setup' ? state.home.budget.id : null);
+  }, [state, onBudget]);
+
   useFocusEffect(
     useCallback(() => {
       setSetupMessage(null);
-      void load();
       let active = true;
       void loadHouseholdId(supabase).then((id) => {
         if (active) setHouseholdId(id);
@@ -73,7 +74,7 @@ export function ChildHome({
       return () => {
         active = false;
       };
-    }, [load, supabase]),
+    }, [supabase]),
   );
 
   useEffect(() => {

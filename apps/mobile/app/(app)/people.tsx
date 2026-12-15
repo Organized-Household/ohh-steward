@@ -1,7 +1,7 @@
 import { peopleManageUrl, removeTwoStepUrl, resetMemberPasswordUrl, resetPinUrl, type MemberLogin, type PeopleManageAction } from '@ohh/shared';
 import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
-import { Redirect, useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Redirect, useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { ShellPage } from '../../components/ShellPage';
 import { useShell } from '../../components/ShellProvider';
@@ -33,6 +33,7 @@ import {
   type PersonRow,
 } from '../../lib/people';
 import { useAuth } from '../../lib/session';
+import { usePageData } from '../../lib/use-page-data';
 import { canTurnOffFor, loadPeopleWithTwoStep, turnOffTwoStepFor } from '../../lib/two-step';
 import { otherParentsName, visibilityCardMode, type VisibilityClient } from '../../lib/visibility';
 import { LoadProblem } from '../../components/LoadProblem';
@@ -49,65 +50,95 @@ import { LoadProblem } from '../../components/LoadProblem';
 type Message = { ok: boolean; text: string } | null;
 type Retry = { action: PeopleManageAction; person: { id: string; displayName: string } } | null;
 
+/** STEW-156: the page's reads, kept together in the in-memory store. */
+interface PeoplePage {
+  status: 'ok' | 'error';
+  list: PeopleState;
+  withTwoStep: ReadonlySet<string>;
+  invites: OpenInvite[];
+  removed: RemovedPerson[];
+}
+
+/** Who is looking: their role, whether they own the household, and the names an invite uses. */
+interface Viewer {
+  role: PersonRole | null;
+  isOwner: boolean;
+  names: { inviter: string; household: string };
+}
+
+const NO_ONE: ReadonlySet<string> = new Set();
+const NO_NAMES = { inviter: '', household: '' };
+
 export default function People() {
   const { config, client: supabase, state } = useAuth();
   const { data: shell } = useShell();
   const client = useMemo(() => (supabase ? (supabase as unknown as PeopleClient) : null), [supabase]);
   const router = useRouter();
-  const [viewerRole, setViewerRole] = useState<PersonRole | null | 'loading'>('loading');
-  const [viewerIsOwner, setViewerIsOwner] = useState(false);
-  const [list, setList] = useState<PeopleState | null>(null);
   const [resetting, setResetting] = useState<string | null>(null);
   const [pin, setPin] = useState('');
   const [message, setMessage] = useState<Message>(null);
   const [busy, setBusy] = useState(false);
-  const [invites, setInvites] = useState<OpenInvite[]>([]);
-  const [names, setNames] = useState({ inviter: '', household: '' });
   const [cancelling, setCancelling] = useState<string | null>(null);
-  const [removed, setRemoved] = useState<RemovedPerson[]>([]);
   const [adminBusy, setAdminBusy] = useState(false);
   const [retry, setRetry] = useState<Retry>(null);
   const [confirmReset, setConfirmReset] = useState<string | null>(null);
   const [newLogin, setNewLogin] = useState<{ personId: string; name: string; login: MemberLogin } | null>(null);
-  const [withTwoStep, setWithTwoStep] = useState<ReadonlySet<string>>(new Set());
 
-  const load = useCallback(async () => {
-    if (!client) return;
-    const [people, open, gone, twoStep] = await Promise.all([
-      loadPeople(client),
-      loadInvites(client as unknown as RpcClient),
-      loadRemoved(client as unknown as RpcClient),
-      loadPeopleWithTwoStep(client as unknown as RpcClient),
-    ]);
-    setList(people);
-    // DIP-S3.6 D-5: only parents get anyone back; the database leaves out the viewer.
-    setWithTwoStep(twoStep);
-    // Only parents get invites and removed people back; anyone else gets empty lists from the database.
-    setInvites(open ?? []);
-    setRemoved(gone ?? []);
-  }, [client]);
-
-  useEffect(() => {
-    if (!supabase || state.status !== 'signed-in') return;
-    let active = true;
-    void Promise.all([loadMe(supabase), loadHouseholdAlias(supabase as unknown as HouseholdTableClient)]).then(([result, alias]) => {
-      if (!active) return;
-      setViewerRole(result.status === 'ok' ? result.me.role : null);
-      setViewerIsOwner(result.status === 'ok' && result.me.isOwner);
-      setNames({ inviter: result.status === 'ok' ? result.me.displayName : '', household: alias.status === 'ok' ? alias.alias : '' });
-    });
-    return () => {
-      active = false;
-    };
-  }, [supabase, state.status]);
-
-  // Read again each time the screen comes into view, so a child just added shows here.
-  useFocusEffect(
-    useCallback(() => {
-      if (state.status !== 'signed-in') return;
-      void load();
-    }, [load, state.status]),
+  // STEW-156: the last read of the page shows at once; it reads again quietly each time the screen comes
+  // into view, so a child just added shows here. A failed list keeps what is shown.
+  const signedIn = state.status === 'signed-in';
+  const {
+    data: page,
+    reload: load,
+    show: showPage,
+  } = usePageData<PeoplePage>(
+    'people',
+    async () => {
+      if (!client) return null;
+      const [people, open, gone, twoStep] = await Promise.all([
+        loadPeople(client),
+        loadInvites(client as unknown as RpcClient),
+        loadRemoved(client as unknown as RpcClient),
+        loadPeopleWithTwoStep(client as unknown as RpcClient),
+      ]);
+      return {
+        status: people.status === 'error' ? 'error' : 'ok',
+        list: people,
+        // DIP-S3.6 D-5: only parents get anyone back; the database leaves out the viewer.
+        withTwoStep: twoStep,
+        // Only parents get invites and removed people back; anyone else gets empty lists from the database.
+        invites: open ?? [],
+        removed: gone ?? [],
+      };
+    },
+    signedIn,
   );
+  const { data: seen, show: showViewer } = usePageData<Viewer>(
+    'people:viewer',
+    async () => {
+      if (!supabase) return null;
+      const [result, alias] = await Promise.all([loadMe(supabase), loadHouseholdAlias(supabase as unknown as HouseholdTableClient)]);
+      return {
+        role: result.status === 'ok' ? result.me.role : null,
+        isOwner: result.status === 'ok' && result.me.isOwner,
+        names: { inviter: result.status === 'ok' ? result.me.displayName : '', household: alias.status === 'ok' ? alias.alias : '' },
+      };
+    },
+    signedIn,
+  );
+  const list = page?.list ?? null;
+  const invites = page?.invites ?? [];
+  const removed = page?.removed ?? [];
+  const withTwoStep = page?.withTwoStep ?? NO_ONE;
+  const viewerRole = seen === null ? 'loading' : seen.role;
+  const viewerIsOwner = seen?.isOwner ?? false;
+  const names = seen?.names ?? NO_NAMES;
+  const setList = (next: PeopleState) => {
+    if (page) showPage({ ...page, list: next });
+  };
+  const setViewerIsOwner = (isOwner: boolean) => {
+    if (seen) showViewer({ ...seen, isOwner });
+  };
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;

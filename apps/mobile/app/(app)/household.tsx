@@ -1,7 +1,7 @@
 import { Banner, Card, HeaderBlock, Text } from '@ohh/shared/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { Redirect, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { Redirect } from 'expo-router';
+import { useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Chip } from '../../components/Chip';
 import { ShellPage } from '../../components/ShellPage';
@@ -23,6 +23,7 @@ import { hiddenForPlan } from '../../lib/menu';
 import { formatMoney } from '../../lib/money';
 import { periodLabel } from '../../lib/periods';
 import { useAuth } from '../../lib/session';
+import { usePageData } from '../../lib/use-page-data';
 import { LoadProblem } from '../../components/LoadProblem';
 
 // Household totals (S6.6 AC1–AC3; DIP-S6.6 B-1 a, B-2 a, D-3). Every budget a parent may view, added
@@ -39,34 +40,24 @@ export default function Household() {
   const { config, client: supabase, state } = useAuth();
   const { data: shell } = useShell();
   const client = useMemo(() => (supabase ? asClient(supabase) : null), [supabase]);
-  const [screen, setScreen] = useState<HouseholdScreen | null>(null);
   const [filterId, setFilterId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const month = screen?.status === 'ok' ? screen.month : null;
   // The month shown, for the read when the page comes back into view (stepping months reads on its own).
   const monthRef = useRef<string | null>(null);
-  monthRef.current = month;
-
-  const load = useCallback(async () => {
-    if (!client) return;
-    setScreen(await loadHouseholdScreen(client, month));
-  }, [client, month]);
-
-  // Read again each time the page comes into view (NFR-5), for the month shown.
-  useFocusEffect(
-    useCallback(() => {
-      if (!client || state.status !== 'signed-in') return;
-      let active = true;
-      void loadHouseholdScreen(client, monthRef.current).then((result) => {
-        if (active) setScreen(result);
-      });
-      return () => {
-        active = false;
-      };
-    }, [client, state.status]),
+  // STEW-156: the last read shows at once; it reads again quietly each time the page comes into view
+  // (NFR-5), for the month shown.
+  const {
+    data: screen,
+    reload: load,
+    show,
+  } = usePageData<HouseholdScreen>(
+    'household',
+    async () => (client ? loadHouseholdScreen(client, monthRef.current) : null),
+    state.status === 'signed-in',
   );
+  monthRef.current = screen?.status === 'ok' ? screen.month : null;
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
@@ -102,7 +93,7 @@ export default function Household() {
     setBusy(true);
     setFailed(false);
     const rows = await loadMonth(client, next);
-    if (rows) setScreen({ ...shown, month: next, rows });
+    if (rows) show({ ...shown, month: next, rows });
     else setFailed(true);
     setBusy(false);
   }

@@ -6,7 +6,7 @@
 import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { Budget } from '../lib/accounts';
 import { todayIn } from '../lib/home';
@@ -50,14 +50,29 @@ export function LeftoverCard({
   const [busy, setBusy] = useState(false);
   const periodKey = periods.map((p) => p.id).join(',');
 
+  // STEW-156: a quiet reload of Home reads the offer again without hiding the card first, and keeps the
+  // choice and amount being typed while the offer is the same one (same month, same amount).
+  const offerKey = useRef<string | null>(null);
+  // Another budget: its offer is read from scratch, so the last budget's card goes at once.
+  useEffect(() => {
+    offerKey.current = null;
+    setOffer(null);
+  }, [budget.id]);
   useEffect(() => {
     let live = true;
-    setOffer(null);
     void (async () => {
       const found = await loadOffer(client, budget, periods, categories, todayIn(timeZone));
-      if (!live || !found || (await isHiddenHere(storage, found.period.id))) return;
+      const hidden = found ? await isHiddenHere(storage, found.period.id) : true;
       if (!live) return;
+      if (!found || hidden) {
+        offerKey.current = null;
+        setOffer(null);
+        return;
+      }
       setOffer(found);
+      const key = `${budget.id}:${found.period.id}:${found.amount}`;
+      if (offerKey.current === key) return;
+      offerKey.current = key;
       setToId(found.choices[0]?.id ?? null);
       setAmount(found.start.toFixed(2));
       setError(null);
@@ -83,12 +98,14 @@ export function LeftoverCard({
     const result = await moveLeftover(mover, shown, toId, amount);
     setBusy(false);
     if (result.ok) {
+      offerKey.current = null;
       setOffer(null);
       setDone(result.message);
     } else setError(result.message);
   }
 
   async function notNow() {
+    offerKey.current = null;
     setOffer(null);
     await hideHere(storage, shown.period.id);
   }

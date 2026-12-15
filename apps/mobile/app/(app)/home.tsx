@@ -1,6 +1,5 @@
-import { Redirect, useFocusEffect } from 'expo-router';
+import { Redirect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddSpendingButton } from '../../components/AddSpendingButton';
 import { NoticeCards } from '../../components/NoticeCards';
@@ -18,6 +17,7 @@ import { loadMe, type MeResult } from '../../lib/me';
 import { phoneNotifier } from '../../lib/notifier';
 import { badgeCount, loadNotices, markNoticeRead, withoutNotice, type LoadedNotices, type NoticesClient } from '../../lib/notices';
 import { useAuth } from '../../lib/session';
+import { usePageData } from '../../lib/use-page-data';
 import { notifyStorage } from '../../lib/supabase';
 import { LoadProblem } from '../../components/LoadProblem';
 
@@ -56,80 +56,36 @@ export default function Home() {
   const { config, client, state } = useAuth();
   const insets = useSafeAreaInsets();
   const [shown, setShown] = useState<Budget | null>(null);
-  const [notices, setNotices] = useState<LoadedNotices | null>(null);
-  // The role read, kept with the account it was read for, so a role read for someone who signed out
-  // never picks the next person's Home.
-  const [read, setRead] = useState<{ userId: string; result: MeResult } | null>(null);
   const userId = state.status === 'signed-in' ? state.session.user.id : null;
-  const me = read !== null && read.userId === userId ? read.result : null;
   const [childBudget, setChildBudget] = useState<string | null>(null);
   const { setBadge, refresh: refreshShell } = useShell();
   const signedIn = state.status === 'signed-in';
   const noticesClient = client as unknown as NoticesClient | null;
   const requestsClient = client as unknown as ApprovalsClient | null;
-  const [requests, setRequests] = useState<{ userId: string; summary: RequestSummary | null } | null>(null);
-  const isParent = me?.status === 'ok' && me.me.role === 'parent';
-  const summary = isParent && requests !== null && requests.userId === userId ? requests.summary : null;
-
   const meClient = client as unknown as Parameters<typeof loadMe>[0] | null;
-  const readMe = useCallback(async () => {
-    if (!meClient || userId === null) return;
-    const result = await loadMe(meClient);
-    // A failed read again keeps a good role already read for the same account.
-    setRead((current) =>
-      result.status === 'error' && current !== null && current.userId === userId && current.result.status !== 'error'
-        ? current
-        : { userId, result },
-    );
-  }, [meClient, userId]);
 
-  useFocusEffect(
-    useCallback(() => {
-      void readMe();
-    }, [readMe]),
+  // STEW-156: the role, the notices and a parent's requests each show their last read at once (kept in
+  // memory for the person signed in, never another's), and read again quietly each time Home comes into
+  // view and on a return from the background (DIP-S5.6 D-2). A failed read keeps a good one already
+  // read (D-4).
+  const { data: me, reloadQuietly: readMe } = usePageData<MeResult>('home:me', async () => (meClient ? loadMe(meClient) : null), signedIn);
+  const isParent = me?.status === 'ok' && me.me.role === 'parent';
+  const {
+    data: noticesRead,
+    reloadQuietly: readNotices,
+    show: showNotices,
+  } = usePageData<LoadedNotices | 'error'>(
+    'home:notices',
+    async () => (noticesClient ? ((await loadNotices(noticesClient)) ?? 'error') : null),
+    signedIn,
   );
-
-  const readNotices = useCallback(async () => {
-    if (!noticesClient || !signedIn) return;
-    setNotices(await loadNotices(noticesClient));
-  }, [noticesClient, signedIn]);
-
-  // A failed read keeps the last summary read for the same account (D-4).
-  const readRequests = useCallback(async () => {
-    if (!requestsClient || userId === null || !isParent) return;
-    const result = await loadRequestSummary(requestsClient);
-    setRequests((current) => (result === null && current !== null && current.userId === userId ? current : { userId, summary: result }));
-  }, [requestsClient, userId, isParent]);
-
-  // A return from the background counts as opening the app (DIP-S5.6 D-2).
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'active') {
-        void readNotices();
-        void readRequests();
-      }
-    });
-    return () => sub.remove();
-  }, [readNotices, readRequests]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void readRequests();
-    }, [readRequests]),
+  const notices = noticesRead === null || noticesRead === 'error' ? null : noticesRead;
+  const { data: requestsRead, reloadQuietly: readRequests } = usePageData<RequestSummary | 'error'>(
+    'home:requests',
+    async () => (requestsClient && isParent ? ((await loadRequestSummary(requestsClient)) ?? 'error') : null),
+    signedIn && isParent,
   );
-
-  useFocusEffect(
-    useCallback(() => {
-      if (!noticesClient || !signedIn) return;
-      let active = true;
-      void loadNotices(noticesClient).then((result) => {
-        if (active) setNotices(result);
-      });
-      return () => {
-        active = false;
-      };
-    }, [noticesClient, signedIn]),
-  );
+  const summary = isParent && requestsRead !== null && requestsRead !== 'error' ? requestsRead : null;
 
   // The count on the shell's menu button (DIP-S5.6 D-3), with a parent's pending requests (DIP-S7.5 D-4).
   useEffect(() => {
@@ -147,11 +103,12 @@ export default function Home() {
       if (!noticesClient) return null;
       const result = await markNoticeRead(noticesClient, id);
       if (!result.ok) return result.message;
-      setNotices((current) => withoutNotice(current, id));
+      const left = withoutNotice(notices, id);
+      if (left) showNotices(left);
       void readNotices();
       return null;
     },
-    [noticesClient, readNotices],
+    [noticesClient, notices, readNotices, showNotices],
   );
 
   // DIP-STEW-139 D-1, D-6: a pull reloads the role, the notices, a parent's requests, the shell's banner

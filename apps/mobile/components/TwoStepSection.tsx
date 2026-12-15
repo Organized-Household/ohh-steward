@@ -4,10 +4,11 @@
 // Removing one, or turning it off, asks first. Set-up itself happens on its own page in the shell.
 import { MAX_AUTHENTICATORS } from '@ohh/shared';
 import { Banner, Button, Text } from '@ohh/shared/ui';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { useAuth } from '../lib/session';
+import { usePageData } from '../lib/use-page-data';
 import {
   TWO_STEP_SETUP_PATH,
   TWO_STEP_TEXT,
@@ -24,22 +25,17 @@ type Confirming = { kind: 'remove'; authenticator: Authenticator } | { kind: 'of
 export function TwoStepSection() {
   const { client, state } = useAuth();
   const router = useRouter();
-  const [list, setList] = useState<AuthenticatorsResult | null>(null);
   const [confirming, setConfirming] = useState<Confirming>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const signedIn = state.status === 'signed-in';
 
-  const load = useCallback(async () => {
-    if (!client) return;
-    setList(await loadAuthenticators(client.auth.mfa));
-  }, [client]);
-
-  // Read again each time Settings comes into view, so a set-up just finished shows here.
-  useFocusEffect(
-    useCallback(() => {
-      if (signedIn) void load();
-    }, [load, signedIn]),
+  // STEW-156: the last read shows at once; it reads again quietly each time Settings comes into view,
+  // so a set-up just finished shows here.
+  const { data: list, reload: load } = usePageData<AuthenticatorsResult>(
+    'two-step',
+    async () => (client ? loadAuthenticators(client.auth.mfa) : null),
+    signedIn,
   );
 
   if (!client) return null;

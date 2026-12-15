@@ -13,6 +13,7 @@ import { beginFreshSignIn, isFreshSignIn } from './fresh-sign-in';
 import { forgetFace, readFace, shouldLock, tryUnlock, type BiometricKind, type UnlockOutcome } from './face-unlock';
 import { createIdleGuard, type IdleCheck, type IdleGuard } from './idle';
 import { loadIdleMinutes } from './idle-settings';
+import { clearPages } from './page-cache';
 import { clearOnSignOut } from './local-notifications';
 import { phoneNotifier } from './notifier';
 import { faceStorage, holdTokenRefresh, idleStorage, supabaseFor } from './supabase';
@@ -83,6 +84,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     stateRef.current = next;
     setStateRaw(next);
   }, []);
+  // STEW-156: the pages' in-memory store is emptied at sign-out and at the lock, so nothing read before
+  // shows to the next person or before fresh reads after an unlock (DIP-S11.10).
+  useEffect(() => {
+    if (state.status === 'signed-out' || state.status === 'locked') clearPages();
+  }, [state.status]);
   const [faceOn, setFaceOnRaw] = useState(false);
   const faceOnRef = useRef(false);
   const setFaceOn = useCallback((on: boolean) => {

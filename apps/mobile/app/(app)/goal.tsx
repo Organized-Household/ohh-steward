@@ -1,6 +1,6 @@
 import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
-import { Redirect, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { Redirect, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Chip } from '../../components/Chip';
 import { GoalRing } from '../../components/GoalBar';
@@ -21,6 +21,7 @@ import {
 } from '../../lib/goals';
 import { formatMoney, formatSigned } from '../../lib/money';
 import { useAuth } from '../../lib/session';
+import { usePageData } from '../../lib/use-page-data';
 import { LoadProblem } from '../../components/LoadProblem';
 
 // One savings goal (S6.8 AC2 to AC4; DIP-S6.8 B-2, B-3, D-3): a ring of how much is saved, what's
@@ -36,23 +37,17 @@ export default function GoalScreen() {
   const client = useMemo(() => (supabase ? asGoalsClient(supabase) : null), [supabase]);
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const id = typeof params.id === 'string' ? params.id : '';
-  const [detail, setDetail] = useState<GoalDetail | null>(null);
   const [panel, setPanel] = useState<MoveDirection | null>(null);
   const [amount, setAmount] = useState('');
   const [accountId, setAccountId] = useState<string | null>(null);
   const [message, setMessage] = useState<Message>(null);
   const [busy, setBusy] = useState(false);
 
-  const reload = useCallback(async () => {
-    if (!client) return;
-    setDetail(await loadGoal(client, id));
-  }, [client, id]);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (state.status !== 'signed-in') return;
-      void reload();
-    }, [reload, state.status]),
+  // STEW-156: the last read of this goal shows at once; it reads again quietly each time it comes into view.
+  const { data: detail, reload } = usePageData<GoalDetail>(
+    `goal:${id}`,
+    async () => (client ? loadGoal(client, id) : null),
+    state.status === 'signed-in',
   );
 
   if (!config.ok || !client) return <Redirect href="/" />;
