@@ -1,6 +1,8 @@
 import { IDLE_MESSAGES } from '@ohh/shared';
 import { describe, expect, it } from 'vitest';
-import { createIdleGuard, IDLE_STATE_KEY, TOUCH_WRITE_INTERVAL_MS } from './idle';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createIdleGuard, IDLE_STATE_KEY, keepScreenOnReturn, TOUCH_WRITE_INTERVAL_MS } from './idle';
 import { loadIdleMinutes, saveIdleMinutes, type RpcClient } from './idle-settings';
 import type { AuthStorage } from './secure-storage';
 
@@ -216,5 +218,44 @@ describe('saving the idle timeout (TC-3.3-3, TC-3.3-4)', () => {
     expect(await loadIdleMinutes(rpcClient({ data: 60, error: null }).client)).toBe(60);
     expect(await loadIdleMinutes(rpcClient({ data: null, error: { code: '42501' } }).client)).toBeNull();
     expect(await loadIdleMinutes(rpcClient('throw').client)).toBeNull();
+  });
+});
+
+describe('coming back to the front without a blank frame (no flicker on return)', () => {
+  const signedIn = (id: string) => ({ status: 'signed-in', session: { user: { id } } });
+  it('keeps the screen for the same person inside the idle time', async () => {
+    const t = setup();
+    await t.guard.resumed('u1');
+    t.advance(29 * MIN);
+    expect(t.guard.stillActive('u1')).toBe(true);
+    expect(keepScreenOnReturn(signedIn('u1'), t.guard, 'u1')).toBe(true);
+  });
+  it('shows loading once the idle time has passed, so nothing shows before the lock or sign-out', async () => {
+    const t = setup();
+    await t.guard.resumed('u1');
+    t.advance(30 * MIN);
+    expect(t.guard.stillActive('u1')).toBe(false);
+    expect(keepScreenOnReturn(signedIn('u1'), t.guard, 'u1')).toBe(false);
+  });
+  it('shows loading when the clock went back, for another person, or with no record', async () => {
+    const t = setup();
+    expect(t.guard.stillActive('u1')).toBe(false);
+    await t.guard.resumed('u1');
+    expect(t.guard.stillActive('u2')).toBe(false);
+    t.advance(-MIN);
+    expect(t.guard.stillActive('u1')).toBe(false);
+    expect(keepScreenOnReturn(signedIn('u1'), null, 'u1')).toBe(false);
+  });
+  it('keeps the loading frame for locked, loading, code and other-person screens', async () => {
+    const t = setup();
+    await t.guard.resumed('u1');
+    expect(keepScreenOnReturn({ status: 'locked' }, t.guard, 'u1')).toBe(false);
+    expect(keepScreenOnReturn({ status: 'loading' }, t.guard, 'u1')).toBe(false);
+    expect(keepScreenOnReturn({ status: 'needs-code', session: { user: { id: 'u1' } } }, t.guard, 'u1')).toBe(false);
+    expect(keepScreenOnReturn(signedIn('u2'), t.guard, 'u1')).toBe(false);
+  });
+  it('is the only way the return skips loading, and the check still runs every time', () => {
+    const src = readFileSync(resolve(__dirname, 'session.tsx'), 'utf8');
+    expect(src).toMatch(/!keepScreenOnReturn\(stateRef\.current, idle, session\.user\.id\)\) \{\s*setState\(\{ status: 'loading' \}\);\s*\}\s*void check\(session\);/);
   });
 });
