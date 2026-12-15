@@ -16,10 +16,24 @@
       "android": { "buildType": "apk" },
       "env": { "EXPO_PUBLIC_APP_ENV": "preview" }
     },
+    "testflight": {
+      "distribution": "store",
+      "environment": "preview",
+      "channel": "preview",
+      "node": "24.11.1",
+      "pnpm": "12.29.0",
+      "autoIncrement": true,
+      "env": { "EXPO_PUBLIC_APP_ENV": "preview" }
+    },
     "production": {
       "environment": "production",
       "autoIncrement": true,
       "env": { "EXPO_PUBLIC_APP_ENV": "production" }
+    }
+  },
+  "submit": {
+    "testflight": {
+      "ios": { "ascAppId": "6847394427" }
     }
   }
 }
