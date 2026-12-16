@@ -50,6 +50,11 @@ export const ACCOUNT_TEXT = {
   loadFailed: "Couldn't load accounts. Check your connection and try again.",
   tryAgain: 'Try again',
   open: (name: string) => `Open ${name}`,
+  edit: 'Edit account',
+  editTitle: 'Change this account',
+  save: 'Save',
+  saving: 'Saving…',
+  openingNote: 'Changing the opening balance changes the current balance by the same amount.',
 } as const;
 
 export const ACCOUNT_MESSAGES = {
@@ -62,6 +67,7 @@ export const ACCOUNT_MESSAGES = {
   added: 'Account added.',
   archived: 'Account archived.',
   restored: 'Account restored.',
+  changed: 'Account saved.',
 } as const;
 
 export interface Budget {
@@ -199,8 +205,20 @@ export interface AccountsClient {
   from(table: string): {
     select(columns: string): Query;
     insert(values: NewAccountRow): PromiseLike<Result>;
-    update(values: { archived_at: string | null }): { eq(column: 'id', value: string): { select(columns: 'id'): PromiseLike<Result> } };
+    update(values: { archived_at: string | null } | AccountChange): UpdateQuery;
   };
+}
+
+/** The columns Edit account may change. Never kind or is_main_spending (STEW-159). */
+export interface AccountChange {
+  name: string;
+  opening_balance: number;
+}
+
+export interface UpdateQuery {
+  eq(column: string, value: string): UpdateQuery;
+  in(column: string, values: readonly string[]): UpdateQuery;
+  select(columns: 'id'): PromiseLike<Result>;
 }
 
 /**
@@ -441,6 +459,48 @@ export async function setArchived(client: AccountsClient, id: string, archived: 
   } catch {
     return { ok: false, message: ACCOUNT_MESSAGES.failed };
   }
+}
+
+export interface AccountEdit {
+  name: string;
+  opening: string;
+}
+
+/**
+ * Changes an account's name and opening balance (STEW-159). The current balance is the opening
+ * balance plus entries, so it moves by the same amount. The same people who may add or archive it
+ * may change it (the balance_records update rule, can_edit_budget); the type and the main
+ * spending flag stay as they are. Nothing saved means the database said no.
+ */
+export async function changeAccount(
+  client: AccountsClient,
+  account: Pick<Account, 'id'>,
+  canEdit: boolean,
+  input: AccountEdit,
+): Promise<SaveResult> {
+  const nameProblem = accountNameError(input.name);
+  if (nameProblem) return { ok: false, message: nameProblem };
+  const opening = openingBalanceFrom(input.opening);
+  if (!opening.ok) return opening;
+  if (!canEdit) return { ok: false, message: ACCOUNT_MESSAGES.notAllowed };
+  try {
+    const { data, error } = await client
+      .from('balance_records')
+      .update({ name: input.name.trim(), opening_balance: opening.value })
+      .eq('id', account.id)
+      .in('kind', ACCOUNT_KINDS)
+      .select('id');
+    if (error) return { ok: false, message: messageFor(error) };
+    if (!Array.isArray(data) || data.length !== 1) return { ok: false, message: ACCOUNT_MESSAGES.notAllowed };
+    return { ok: true, message: ACCOUNT_MESSAGES.changed };
+  } catch {
+    return { ok: false, message: ACCOUNT_MESSAGES.failed };
+  }
+}
+
+/** The form's starting text for an amount: whole amounts without cents, else two places. */
+export function amountText(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
 }
 
 /** A date from the database (yyyy-mm-dd or a timestamp) in the phone's own date style. */

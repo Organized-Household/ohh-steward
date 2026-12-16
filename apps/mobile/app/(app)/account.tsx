@@ -1,11 +1,14 @@
-import { Badge, Banner, Button, Card, Text } from '@ohh/shared/ui';
+import { Badge, Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { ShellPage } from '../../components/ShellPage';
 import {
+  ACCOUNT_NAME_MAX,
   ACCOUNT_TEXT,
+  amountText,
   asAccountsClient,
+  changeAccount,
   formatDate,
   isSpendingMoney,
   KIND_LABELS,
@@ -20,6 +23,8 @@ import { LoadProblem } from '../../components/LoadProblem';
 // One account (S6.7 AC1, AC2; DIP-S6.7 D-4; pattern: Goal history): current and opening balance,
 // the latest entries, and Archive or Restore where the person may edit. Archive asks in place first.
 // An unknown id, or one the person can't view, shows "This account isn't available." (AC3).
+// STEW-159: the same people can change a live account's name and opening balance (Edit account);
+// the type and the spending-money flag stay as they are. The database's update rule is the gate.
 type Message = { ok: boolean; text: string } | null;
 
 const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
@@ -31,6 +36,9 @@ export default function AccountScreen() {
   const id = typeof params.id === 'string' ? params.id : '';
   const [detail, setDetail] = useState<AccountDetail | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState('');
+  const [opening, setOpening] = useState('');
   const [message, setMessage] = useState<Message>(null);
   const [busy, setBusy] = useState(false);
 
@@ -82,6 +90,26 @@ export default function AccountScreen() {
     setBusy(false);
   }
 
+  function startEdit() {
+    setName(account.name);
+    setOpening(amountText(account.openingBalance));
+    setEditing(true);
+    setMessage(null);
+  }
+
+  async function saveEdit() {
+    if (!client || busy) return;
+    setBusy(true);
+    setMessage(null);
+    const result = await changeAccount(client, account, canEdit, { name, opening });
+    if (result.ok) {
+      setEditing(false);
+      await reload();
+    }
+    setMessage({ ok: result.ok, text: result.message });
+    setBusy(false);
+  }
+
   return (
     <ShellPage title={account.name} back="/accounts" onRefresh={reload}>
       <View style={ROW}>
@@ -103,7 +131,45 @@ export default function AccountScreen() {
           </View>
         </View>
       ) : null}
-      {canEdit && !confirming ? (
+      {canEdit && !archived && editing ? (
+        <Card>
+          <View style={{ gap: 12 }}>
+            <Text variant="section" level={2}>
+              {ACCOUNT_TEXT.editTitle}
+            </Text>
+            <Input
+              id="account-edit-name"
+              label={ACCOUNT_TEXT.nameLabel}
+              maxLength={ACCOUNT_NAME_MAX * 2}
+              value={name}
+              onChangeText={(text) => {
+                setName(text);
+                setMessage(null);
+              }}
+            />
+            <Input
+              id="account-edit-opening"
+              label={ACCOUNT_TEXT.openingLabel(account.currency)}
+              keyboard="decimal-pad"
+              maxLength={12}
+              value={opening}
+              onChangeText={(text) => {
+                setOpening(text);
+                setMessage(null);
+              }}
+            />
+            <Text variant="small">{ACCOUNT_TEXT.openingNote}</Text>
+            <View style={ROW}>
+              <Button label={busy ? ACCOUNT_TEXT.saving : ACCOUNT_TEXT.save} onPress={() => void saveEdit()} disabled={busy} />
+              <Button label={ACCOUNT_TEXT.cancel} variant="secondary" disabled={busy} onPress={() => setEditing(false)} />
+            </View>
+          </View>
+        </Card>
+      ) : null}
+      {canEdit && !archived && !confirming && !editing ? (
+        <Button label={ACCOUNT_TEXT.edit} variant="secondary" disabled={busy} onPress={startEdit} />
+      ) : null}
+      {canEdit && !confirming && !editing ? (
         archived ? (
           <Button label={ACCOUNT_TEXT.restore} variant="secondary" disabled={busy} onPress={() => void change(false)} />
         ) : (
