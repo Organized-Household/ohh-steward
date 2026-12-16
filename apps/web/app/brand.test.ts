@@ -29,6 +29,14 @@ describe('web icons and manifest', () => {
     expect(m.icons.map((i: { src: string }) => i.src)).toEqual(['/icon-192.png', '/icon-512.png']);
   });
 
+  it('draws the browser icon as the roof and bars alone, filling the icon, in Evergreen colours', () => {
+    const svg = readFileSync(new URL('favicon.svg', pub), 'utf8');
+    expect(svg).not.toContain('<rect width="256" height="256"');
+    expect(svg).toContain('scale(1.378)');
+    const colours = [...new Set(svg.match(/#[0-9A-Fa-f]{6}/g))].sort();
+    expect(colours).toEqual(['#4CB884', '#D9B65C']);
+  });
+
   it('keeps scripts out of the SVG icon', () => {
     const svg = readFileSync(new URL('favicon.svg', pub), 'utf8');
     expect(svg).not.toMatch(/<script|onload=|foreignObject|href="http/i);
