@@ -79,16 +79,25 @@ begin
     raise exception 'household_change_not_allowed' using errcode = 'P0001';
   end if;
 
+  -- Checked when a person becomes active (added or restored) and when an active person's role
+  -- changes, so a role change can't make a 3rd parent or a 6th non-parent.
   if new.status = 'active' and new.deleted_at is null
-     and (tg_op = 'INSERT' or not (old.status = 'active' and old.deleted_at is null)) then
+     and (tg_op = 'INSERT'
+          or not (old.status = 'active' and old.deleted_at is null)
+          or new.role is distinct from old.role) then
     perform 1 from public.households where id = new.household_id for update;
     perform private.check_places(new.household_id, new.role, new.id);
   end if;
 
   return new;
 end $$;
+drop trigger people_limit on public.people;
+create trigger people_limit
+  before insert or update of status, deleted_at, household_id, role on public.people
+  for each row execute function private.check_people_limit();
+
 comment on function private.check_people_limit() is
-  'Raises limit_reached (detail people) when an added or restored person has no free place (Family 7, at most 2 parents and 5 others; Individual 1), counting active people and open invites; household_change_not_allowed when a person would move (DIP-STEW-161).';
+  'Raises limit_reached (detail people) when an added or restored person, or an active person whose role changes, has no free place (Family 7, at most 2 parents and 5 others; Individual 1), counting active people and open invites; household_change_not_allowed when a person would move (DIP-STEW-161).';
 
 -- 3. The add checks pass the role ------------------------------------------------------------
 create or replace function private.check_new_child(

@@ -44,6 +44,10 @@ export const PLANS: Readonly<Record<PlanId, Plan>> = {
   },
 };
 
+/** A family's parents and its children or other adults (DIP-STEW-161 D-1; private.check_places). */
+export const FAMILY_MAX_PARENTS = 2;
+export const FAMILY_MAX_NON_PARENTS = 5;
+
 /** "$4.99" from 499. */
 export function formatPrice(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;

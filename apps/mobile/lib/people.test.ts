@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ADD_CHILD_TEXT,
   addChild,
-  canAddChild,
+  addChoices,
   canResetPin,
   checkChildForm,
   fullMessage,
@@ -53,11 +53,50 @@ describe('places', () => {
   });
 
   it('shows Add a child to a parent only, while a place is free', () => {
-    expect(canAddChild('parent', 6, 7)).toBe(true);
-    expect(canAddChild('parent', 7, 7)).toBe(false);
-    expect(canAddChild('other_adult', 1, 5)).toBe(false);
-    expect(canAddChild('child', 1, 5)).toBe(false);
-    expect(canAddChild(null, 1, 5)).toBe(false);
+    const roles = ['parent', 'parent', 'child', 'child', 'child', 'other_adult'] as const;
+    expect(addChoices('parent', 'family', roles)).toEqual({ child: true, parent: false, otherAdult: true, message: null });
+    expect(addChoices('other_adult', 'family', roles)).toEqual({ child: false, parent: false, otherAdult: false, message: null });
+    expect(addChoices('child', 'family', ['parent'])).toEqual({ child: false, parent: false, otherAdult: false, message: null });
+    expect(addChoices(null, 'family', ['parent'])).toEqual({ child: false, parent: false, otherAdult: false, message: null });
+  });
+
+  it('hides every add once a family has 7 people (STEW-161)', () => {
+    const roles = ['parent', 'parent', 'child', 'child', 'child', 'child', 'other_adult'] as const;
+    expect(addChoices('parent', 'family', roles)).toEqual({
+      child: false,
+      parent: false,
+      otherAdult: false,
+      message: 'All 7 places are used.',
+    });
+  });
+
+  it('hides Add a child at 5 children or other adults but still offers a second parent', () => {
+    const roles = ['parent', 'child', 'child', 'child', 'other_adult', 'other_adult'] as const;
+    expect(addChoices('parent', 'family', roles)).toEqual({
+      child: false,
+      parent: true,
+      otherAdult: false,
+      message: 'A family can have 5 children.',
+    });
+  });
+
+  it('offers only Other adult once 2 parents are in the family or invited', () => {
+    expect(addChoices('parent', 'family', ['parent', 'parent', 'child'])).toEqual({
+      child: true,
+      parent: false,
+      otherAdult: true,
+      message: null,
+    });
+    expect(addChoices('parent', 'family', ['parent'])).toEqual({ child: true, parent: true, otherAdult: true, message: null });
+  });
+
+  it('an Individual plan has no room for anyone else', () => {
+    expect(addChoices('parent', 'individual', ['parent'])).toEqual({
+      child: false,
+      parent: false,
+      otherAdult: false,
+      message: 'This plan is for one person.',
+    });
   });
 
   it("uses the plan's own words when it is full", () => {

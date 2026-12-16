@@ -91,3 +91,8 @@ Shared and web unit tests for the new hints and copy.
 The owner decided on Dec 16 to leave the reviewer login where it is. Limits apply only when a person
 is added, invited, accepted or restored, so existing members keep signing in whatever the household
 holds (B-2 (a)).
+
+## Review follow-up (Dec 16)
+
+- Role changes: the people_limit trigger now also fires on `role`. When an active, not deleted person's role changes, check_people_limit takes the household lock and calls check_places with the new role, so a role change can't make a 3rd parent or a 6th child or other adult. No migration, route or automatic path (the 18+ rule included) changes a role today; handing off the owner changes only `households.owner_person_id` and is unaffected. pgTAP covers both directions, an allowed change, and a hand-off in a full family.
+- People screen: Add a child shows only while the family has fewer than 5 children or other adults and fewer than 7 people (open invites count). Add an adult offers only the role that has room (Parent while fewer than 2 parents, Other adult while fewer than 5 others). When Add a child is hidden, a parent sees the plan's words: "A family can have 5 children." or "All 7 places are used." The database still checks every add.

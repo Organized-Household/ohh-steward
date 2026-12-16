@@ -20,9 +20,8 @@ import { canRename, loadMyName, NAME_MAX, RENAME_TEXT, renamePerson } from '../.
 import { handOffOwner, loadRemoved, managePerson, PEOPLE_ADMIN_TEXT, type AdminResult, type RemovedPerson } from '../../lib/people-admin';
 import {
   ADD_CHILD_SCREEN_PATH,
-  canAddChild,
+  addChoices,
   canResetPin,
-  fullMessage,
   loadPeople,
   PEOPLE_PATH,
   PEOPLE_TEXT,
@@ -238,7 +237,8 @@ export default function People() {
     await load();
   }
 
-  const placeFree = canAddChild(viewerRole, used, ok.maxPlaces);
+  const choices = addChoices(viewerRole, ok.plan, [...ok.people.map((p) => p.role), ...invites.map((i) => i.role)]);
+  const adultOnly = choices.parent && choices.otherAdult ? null : choices.parent ? 'parent' : choices.otherAdult ? 'other_adult' : null;
   const viewer = viewerRole === null ? null : { role: viewerRole, isOwner: viewerIsOwner };
 
   function show(result: AdminResult, again: Retry) {
@@ -422,13 +422,18 @@ export default function People() {
           </Card>
         </>
       ) : null}
-      {placeFree ? (
+      {viewerRole === 'parent' ? (
         <>
-          <Button label={PEOPLE_TEXT.addChild} onPress={() => router.push(ADD_CHILD_SCREEN_PATH)} />
-          <Button label={ADD_ADULT_TEXT.button} variant="secondary" onPress={() => router.push(ADD_ADULT_SCREEN_PATH)} />
+          {choices.child ? <Button label={PEOPLE_TEXT.addChild} onPress={() => router.push(ADD_CHILD_SCREEN_PATH)} /> : null}
+          {choices.parent || choices.otherAdult ? (
+            <Button
+              label={ADD_ADULT_TEXT.button}
+              variant={choices.child ? 'secondary' : 'primary'}
+              onPress={() => router.push(adultOnly ? `${ADD_ADULT_SCREEN_PATH}?only=${adultOnly}` : ADD_ADULT_SCREEN_PATH)}
+            />
+          ) : null}
+          {choices.message ? <Text tone="mid">{choices.message}</Text> : null}
         </>
-      ) : viewerRole === 'parent' ? (
-        <Text tone="mid">{fullMessage(ok.maxPlaces)}</Text>
       ) : (
         <Text tone="mid">{PEOPLE_TEXT.parentsOnly}</Text>
       )}

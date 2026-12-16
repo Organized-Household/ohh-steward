@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ADD_ADULT_TEXT,
   addAdult,
+  adultRoleOnly,
   canResetPassword,
   checkAddAdultForm,
   resetMemberPassword,
@@ -147,6 +148,19 @@ describe('the screens (D-5)', () => {
     expect(people).not.toContain('INVITE_ADULT_SCREEN_PATH');
     expect(people).toContain('RESET_PASSWORD_TEXT.confirm(person.displayName)');
     expect(RESET_PASSWORD_TEXT.confirm('Test Auntie')).toContain('stops working at once');
+  });
+
+  it('offers only the adult role that has room when People says so (STEW-161)', () => {
+    expect(adultRoleOnly('parent')).toBe('parent');
+    expect(adultRoleOnly('other_adult')).toBe('other_adult');
+    expect(adultRoleOnly('child')).toBeNull();
+    expect(adultRoleOnly(undefined)).toBeNull();
+    expect(adultRoleOnly(['parent'])).toBeNull();
+    expect(addAdultScreen).toContain("only !== 'other_adult'");
+    expect(addAdultScreen).toContain("only !== 'parent'");
+    expect(people).toContain('addChoices(viewerRole, ok.plan');
+    expect(people).toContain('{choices.child ? <Button label={PEOPLE_TEXT.addChild}');
+    expect(people).toContain('{choices.message ? <Text tone="mid">{choices.message}</Text> : null}');
   });
 
   it('takes the Email choice off Add a child', () => {

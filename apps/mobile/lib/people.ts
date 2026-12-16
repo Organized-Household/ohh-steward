@@ -3,7 +3,10 @@
 // household_people returns sign-in details only to parents, and the web routes re-check the
 // parent's role and household. Hiding an action here is convenience only.
 import {
+  FAMILY_MAX_NON_PARENTS,
+  FAMILY_MAX_PARENTS,
   PLANS,
+  PLACE_LIMIT_HINTS,
   ADD_CHILD_MESSAGES,
   addChildMessage,
   birthMonthFromParts,
@@ -85,9 +88,32 @@ export function placesLine(used: number, max: number): string {
   return `${used} of ${max} places used`;
 }
 
-/** The Add a child button shows for a parent only, and only while a place is free. */
-export function canAddChild(viewerRole: PersonRole | null, used: number, max: number): boolean {
-  return viewerRole === 'parent' && used < max;
+/** Who a parent can still add: the same limits as private.check_places, open invites included. */
+export interface AddChoices {
+  child: boolean;
+  parent: boolean;
+  otherAdult: boolean;
+  /** The plan's words when Add a child is hidden for a parent; null when it shows. */
+  message: string | null;
+}
+
+/**
+ * DIP-STEW-161: hides Add a child once a family has 5 children or other adults or 7 people, and offers
+ * Parent only while fewer than 2 parents are active or invited. The database still checks every add.
+ */
+export function addChoices(viewerRole: PersonRole | null, plan: Plan, roles: readonly PersonRole[]): AddChoices {
+  const none = { child: false, parent: false, otherAdult: false };
+  if (viewerRole !== 'parent') return { ...none, message: null };
+  const max = maxPlacesFor(plan);
+  if (roles.length >= max) return { ...none, message: fullMessage(max) };
+  const parents = roles.filter((role) => role === 'parent').length;
+  const othersFree = roles.length - parents < FAMILY_MAX_NON_PARENTS;
+  return {
+    child: othersFree,
+    parent: parents < FAMILY_MAX_PARENTS,
+    otherAdult: othersFree,
+    message: othersFree ? null : `${PLACE_LIMIT_HINTS[2]}.`,
+  };
 }
 
 /** What a parent sees instead of the button when the plan is full (D-1: the trigger's own words). */

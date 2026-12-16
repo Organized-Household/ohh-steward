@@ -12,7 +12,7 @@ begin
   end if;
 end $$;
 
-select plan(28);
+select plan(34);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -227,6 +227,22 @@ select is(pg_temp.call_as('Kim', $$ select count(*)::text from public.budgets wh
 select is(pg_temp.try_add('Pine', 'Ned', 'child'), 'ok', 'the family can still add a child');
 select is(pg_temp.try_add('Pine', 'Oz', 'parent'), 'P0001:limit_reached:A family can have 2 parents',
           'but cannot add a fourth parent');
+
+-- 5b. Role changes are checked too ------------------------------------------------------------
+-- Oak now has Ann and Ben (parents), Cy1-Cy4 (children) and Ola (other adult): 7 people.
+select is(pg_temp.try_sql(format('update public.people set role = %L where id = %L', 'parent', pg_temp.id('Ola'))),
+          'P0001:limit_reached:A family can have 2 parents', 'an other adult cannot be made a third parent');
+select is(pg_temp.try_sql(format('update public.people set role = %L where id = %L', 'other_adult', pg_temp.id('Ben'))),
+          'P0001:limit_reached:All 7 places are used', 'a parent cannot be made a sixth child or other adult');
+select is(pg_temp.call_as('Ann', format('select public.hand_off_owner(%L)::text', pg_temp.id('Ben'))), '',
+          'handing off the owner role in a full family still works');
+select is((select owner_person_id from public.households where id = pg_temp.id('Oak')), pg_temp.id('Ben'),
+          'Ben is now the owner');
+-- Pine has 3 parents from before STEW-161 (Kim, Lou, Max) and Ned.
+select is(pg_temp.try_sql(format('update public.people set role = %L where id = %L', 'other_adult', pg_temp.id('Max'))),
+          'ok', 'a role change within the limits still works');
+select is(pg_temp.try_sql(format('update public.people set role = %L where id = %L', 'parent', pg_temp.id('Max'))),
+          'P0001:limit_reached:A family can have 2 parents', 'and the change cannot be undone once 2 parents are active');
 
 -- 6. Individual is unchanged --------------------------------------------------------------
 select pg_temp.make_household('Yew', 'Zed', 'individual');
