@@ -244,7 +244,7 @@ select is((select amount || '|' || use_count from public.favourites where person
 select is(pg_temp.save_as('Kit', pg_temp.id('kit_bus3')), 'updated', 'case and outer spaces don''t make a new favourite');
 select is(pg_temp.owned('Kit'), 1::bigint, 'still one favourite');
 select is(pg_temp.save_as('Kit', pg_temp.id('kit_bus_food')), 'created', 'a different category is a second favourite');
-select is((select person_id from public.favourites where amount = 5), pg_temp.id('Kit'),
+select is((select person_id from public.favourites where category_id = pg_temp.id('Food') and description = 'Bus pass'), pg_temp.id('Kit'),
   'the database sets whose favourite it is');
 
 -- At most 8 per person ---------------------------------------------------------------------
@@ -288,7 +288,8 @@ select is(pg_temp.seen_by('Blake'), 0::bigint, 'the other parent sees none');
 select is(pg_temp.seen_by('Eve'), 0::bigint, 'another household sees none');
 select is(pg_temp.try_as('Pat', format('delete from public.favourites where person_id = %L', pg_temp.id('Kit'))),
   'ok:0', 'a parent cannot remove a child''s favourite');
-select is(pg_temp.try_as('Kit', format('delete from public.favourites where person_id = %L and amount = 5', pg_temp.id('Kit'))),
+select is(pg_temp.try_as('Kit', format('delete from public.favourites where person_id = %L and category_id = %L and description = ''Bus pass''',
+                                        pg_temp.id('Kit'), pg_temp.id('Food'))),
   'ok:1', 'a child removes their own favourite');
 select is(pg_temp.owned('Kit'), 7::bigint, 'seven left');
 
