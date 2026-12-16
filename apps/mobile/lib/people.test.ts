@@ -46,22 +46,22 @@ function response(status: number, body: unknown): Response {
 }
 
 describe('places', () => {
-  it('gives a family five places and an individual one', () => {
-    expect(maxPlacesFor('family')).toBe(5);
+  it('gives a family seven places and an individual one', () => {
+    expect(maxPlacesFor('family')).toBe(7);
     expect(maxPlacesFor('individual')).toBe(1);
-    expect(placesLine(3, 5)).toBe('3 of 5 places used');
+    expect(placesLine(3, 7)).toBe('3 of 7 places used');
   });
 
   it('shows Add a child to a parent only, while a place is free', () => {
-    expect(canAddChild('parent', 4, 5)).toBe(true);
-    expect(canAddChild('parent', 5, 5)).toBe(false);
+    expect(canAddChild('parent', 6, 7)).toBe(true);
+    expect(canAddChild('parent', 7, 7)).toBe(false);
     expect(canAddChild('other_adult', 1, 5)).toBe(false);
     expect(canAddChild('child', 1, 5)).toBe(false);
     expect(canAddChild(null, 1, 5)).toBe(false);
   });
 
   it("uses the plan's own words when it is full", () => {
-    expect(fullMessage(5)).toBe('All 5 places are used.');
+    expect(fullMessage(7)).toBe('All 7 places are used.');
     expect(fullMessage(1)).toBe('This plan is for one person.');
   });
 
@@ -95,7 +95,7 @@ describe('loadPeople', () => {
     const result = await loadPeople(client(ROWS, [{ ...H, plan: 'family', login_code: 'ABC234' }]));
     expect(result).toEqual({
       status: 'ok',
-      maxPlaces: 5,
+      maxPlaces: 7,
       plan: 'family',
       householdCode: 'ABC234',
       household: { id: HOME, parentVisibility: true },

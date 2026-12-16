@@ -89,9 +89,10 @@ describe('checkAddChild', () => {
 
 describe('addChildMessage', () => {
   it('uses the database hint for places, and a plain message otherwise', () => {
-    expect(addChildMessage('limit_reached', 'All 5 places are used')).toBe('All 5 places are used.');
+    expect(addChildMessage('limit_reached', 'All 7 places are used')).toBe('All 7 places are used.');
+    expect(addChildMessage('limit_reached', 'A family can have 5 children')).toBe('A family can have 5 children.');
     expect(addChildMessage('limit_reached', 'This plan is for one person')).toBe('This plan is for one person.');
-    expect(addChildMessage('limit_reached', 'something else')).toBe('All 5 places are used.');
+    expect(addChildMessage('limit_reached', 'something else')).toBe('All 7 places are used.');
     expect(addChildMessage('username_taken')).toBe(ADD_CHILD_MESSAGES.usernameTaken);
     // A removed person keeps their username: the message points to Restore (owner, Dec 15).
     expect(ADD_CHILD_MESSAGES.usernameTaken).toContain('If it belongs to someone you removed, restore them from Removed on People.');

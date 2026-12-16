@@ -239,13 +239,14 @@ select is(pg_temp.create(gen_random_uuid(), 'Ivy', date '2018-01-01', 'none', nu
           'an unknown actor is refused');
 
 -- 7. Races between prepare and create (R-2) -----------------------------------------------
--- Elm has Ava, Oli, Maya and Leo: one place left.
+-- Elm has Ava, Oli, Maya and Leo; with Gil, one of the 5 places that aren't for parents is left (STEW-161).
+select pg_temp.add_person('Elm', 'Gil', 'child', date '2016-03-01');
 select is(pg_temp.prepare('Ava', 'Ivy', date '2018-01-01', 'none'), pg_temp.id('Ava')::text, 'R-2: prepare sees the last place free');
 select is(pg_temp.add_person('Elm', 'Fay', 'child', date '2015-03-01') is not null, true, 'R-2: another parent takes the last place');
 select is(pg_temp.create(pg_temp.id('Ava'), 'Ivy', date '2018-01-01', 'none', null, null),
-          'error:P0001:limit_reached:All 5 places are used', 'R-2: create refuses once the last place is gone');
-select is(pg_temp.prepare('Ava', 'Ivy', date '2018-01-01', 'none'), 'error:P0001:limit_reached:All 5 places are used',
-          'AC: with 5 places used prepare refuses too');
+          'error:P0001:limit_reached:A family can have 5 children', 'R-2: create refuses once the last place is gone');
+select is(pg_temp.prepare('Ava', 'Ivy', date '2018-01-01', 'none'), 'error:P0001:limit_reached:A family can have 5 children',
+          'AC: with 5 children and other adults prepare refuses too');
 select is(pg_temp.prepare('Hal', 'Sam', date '2018-01-01', 'username_pin', 'sam'), pg_temp.id('Hal')::text,
           'R-2: prepare sees username sam free');
 select is(pg_temp.add_person('Hearth', 'Sammy', 'child', date '2015-03-01', 'sam') is not null, true,

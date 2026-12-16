@@ -15,7 +15,7 @@ export interface Plan {
   name: string;
   monthlyCents: number;
   yearlyCents: number;
-  /** Most people in the account. */
+  /** Most people in the account, open invites included. */
   maxPeople: number;
   /** Personal budgets, one per person. */
   maxPersonalBudgets: number;
@@ -29,8 +29,8 @@ export const PLANS: Readonly<Record<PlanId, Plan>> = {
     name: 'Family',
     monthlyCents: 499,
     yearlyCents: 499 * YEARLY_MONTHS_CHARGED,
-    maxPeople: 5,
-    maxPersonalBudgets: 5,
+    maxPeople: 7,
+    maxPersonalBudgets: 7,
     sharedBudgets: 1,
   },
   individual: {
@@ -64,4 +64,23 @@ export function isBillingPeriod(value: unknown): value is BillingPeriod {
 /** The price for one period: "$4.99" or "$54.89". */
 export function periodPrice(plan: PlanId, period: BillingPeriod): string {
   return formatPrice(period === 'yearly' ? PLANS[plan].yearlyCents : PLANS[plan].monthlyCents);
+}
+
+/**
+ * The database's hints when a household is full (DIP-STEW-161 D-2, owner, Dec 15: a family has up to 7
+ * people, at most 2 parents and 5 children or other adults). They must match private.check_places word
+ * for word; any other hint shows the Family total.
+ */
+export const PLACE_LIMIT_HINTS = [
+  'This plan is for one person',
+  'A family can have 2 parents',
+  'A family can have 5 children',
+  'All 7 places are used',
+] as const;
+
+/** The message for a limit_reached refusal: a known hint with a full stop, otherwise the Family total. */
+export function placeLimitMessage(hint?: unknown): string {
+  return typeof hint === 'string' && (PLACE_LIMIT_HINTS as readonly string[]).includes(hint)
+    ? `${hint}.`
+    : 'All 7 places are used.';
 }

@@ -10,6 +10,7 @@ import {
   inviteShareText,
   isInviteRole,
   isInviteToken,
+  placeLimitMessage,
   withEmail,
   type AppEnv,
   type InviteField,
@@ -144,7 +145,7 @@ export function inviteRefusalMessage(error: RpcError, email: string): { message:
   switch (error?.message) {
     case 'limit_reached':
       return {
-        message: error.hint === 'This plan is for one person' ? INVITE_MESSAGES.limitIndividual : INVITE_MESSAGES.limitFamily,
+        message: placeLimitMessage(error.hint),
         errors: {},
       };
     case 'not_allowed':

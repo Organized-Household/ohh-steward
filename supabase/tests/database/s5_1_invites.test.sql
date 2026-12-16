@@ -195,14 +195,15 @@ select is(pg_temp.add_person('Elm', 'Ray', 'parent') is not null, true, 'setup: 
 update public.people set status = 'removed' where id = pg_temp.id('Ray');
 select is(pg_temp.invite('Ray', 'Bea', 'parent', null, 'bea@example.invalid'), 'error:42501:not_allowed',
           'AC4: a removed parent is refused');
-select is(pg_temp.invite('Ava', 'Bea', 'parent', null, ' BEA@example.invalid ', 'bea'), 'ok', 'AC1: a parent invites Bea');
+select is(pg_temp.invite('Ava', 'Bea', 'other_adult', null, ' BEA@example.invalid ', 'bea'), 'ok', 'AC1: a parent invites Bea');
+-- Bea is an other adult: Elm already has 2 parents, the most a family can have (STEW-161).
 select is(length(pg_temp.token('bea')), 43, 'the token is 32 random bytes written as 43 characters');
 select is((select encode(token_hash, 'hex') from private.invites where id = pg_temp.invite_id('bea')),
           pg_temp.hash(pg_temp.token('bea')), 'only the SHA-256 of the token is stored');
 select is((select email || ':' || expires_at::date::text from private.invites where id = pg_temp.invite_id('bea')),
           'bea@example.invalid:' || (now() + interval '7 days')::date::text, 'the email is stored lower-cased and the link ends in 7 days');
-select is(pg_temp.listed('Ava'), 'Bea:parent:bea@example.invalid', 'AC1: Ava sees the invite');
-select is(pg_temp.listed('Pat'), 'Bea:parent:bea@example.invalid', 'AC1: the other parent sees it too');
+select is(pg_temp.listed('Ava'), 'Bea:other_adult:bea@example.invalid', 'AC1: Ava sees the invite');
+select is(pg_temp.listed('Pat'), 'Bea:other_adult:bea@example.invalid', 'AC1: the other parent sees it too');
 select is(pg_temp.listed('Oli'), '', 'an other adult sees no invites');
 select is(pg_temp.listed('Kit'), '', 'a child sees no invites');
 select is(pg_temp.listed('Hal'), '', 'another household sees no invites');
@@ -220,16 +221,20 @@ select is(pg_temp.invite('Ava', 'Oli again', 'other_adult', null, 'OLI@example.i
           'someone already in the household is refused');
 
 -- 4. Places (AC3, R-1) ---------------------------------------------------------------------
-select is(pg_temp.places('Elm'), 5, 'Elm: 4 active people and Bea''s invite use 5 places');
-select is(pg_temp.invite('Ava', 'Cal', 'other_adult', null, 'cal@example.invalid'), 'error:P0001:limit_reached:All 5 places are used',
-          'AC3: the invite that would be a sixth place is refused');
+-- Uma and Vic fill Elm for this section (7 places: STEW-161) and leave after it.
+select pg_temp.add_person('Elm', 'Uma', 'child', date '2016-02-01');
+select pg_temp.add_person('Elm', 'Vic', 'child', date '2017-02-01');
+select is(pg_temp.places('Elm'), 7, 'Elm: 6 active people and Bea''s invite use 7 places');
+select is(pg_temp.invite('Ava', 'Cal', 'other_adult', null, 'cal@example.invalid'), 'error:P0001:limit_reached:All 7 places are used',
+          'AC3: the invite that would be an eighth place is refused');
 select is(pg_temp.call_as('Ava', format('select public.prepare_add_child(%L, 2016, 1, ''none'', null)::text', 'Lu')),
-          'error:P0001:limit_reached:All 5 places are used', 'AC3: an open invite also holds the place against a new child');
+          'error:P0001:limit_reached:A family can have 5 children', 'AC3: an open invite also holds the place against a new child');
 select is(pg_temp.state_of(format('insert into public.people (household_id, auth_user_id, display_name, role, sign_in_type) values (%L, %L, ''Fay'', ''other_adult'', ''email'')',
                                   pg_temp.id('Elm'), pg_temp.new_user())),
           'P0001:limit_reached', 'AC3: an open invite also holds the place against any new person');
 select is(pg_temp.invite('Sol', 'Sam', 'parent', null, 'sam@example.invalid'), 'error:P0001:limit_reached:This plan is for one person',
           'AC3: the Individual plan refuses with its own words');
+update public.people set status = 'removed' where household_id = pg_temp.id('Elm') and display_name in ('Uma', 'Vic');
 
 -- Cancel and renew: parents of the household only (R-4).
 select is(pg_temp.call_as('Oli', format('select public.cancel_invite(%L)::text', pg_temp.invite_id('bea'))),
@@ -246,14 +251,14 @@ select is(pg_temp.call_as('Hal', format('select t.token from public.renew_invite
           'error:P0001:invite_closed', 'another household''s parent can''t renew');
 
 -- Renew: a new link; the old one stops working (B-2).
-select is(pg_temp.lookup(pg_temp.hash(pg_temp.token('bea'))), 'Elm|Ava|Bea|parent|bea@example.invalid',
+select is(pg_temp.lookup(pg_temp.hash(pg_temp.token('bea'))), 'Elm|Ava|Bea|other_adult|bea@example.invalid',
           'R-6: the lookup gives the household, the inviter, the name, the role and the email');
 insert into t_tokens values ('bea-old', pg_temp.invite_id('bea'), pg_temp.token('bea'));
 update t_tokens set token = pg_temp.call_as('Pat', format('select t.token from public.renew_invite_token(%L) t', pg_temp.invite_id('bea')))
   where name = 'bea';
 select is(length(pg_temp.token('bea')), 43, 'the other parent renews the link');
 select is(pg_temp.lookup(pg_temp.hash(pg_temp.token('bea-old'))), 'none', 'the old link stops working');
-select is(pg_temp.lookup(pg_temp.hash(pg_temp.token('bea'))), 'Elm|Ava|Bea|parent|bea@example.invalid', 'the new link works');
+select is(pg_temp.lookup(pg_temp.hash(pg_temp.token('bea'))), 'Elm|Ava|Bea|other_adult|bea@example.invalid', 'the new link works');
 select is(pg_temp.lookup(repeat('0', 64)), 'none', 'an unknown hash finds nothing');
 select is(pg_temp.lookup('not hex'), 'none', 'a malformed hash finds nothing');
 
@@ -277,7 +282,7 @@ select is(pg_temp.lookup(pg_temp.hash(pg_temp.token('cal'))), 'none', 'an expire
 select is(pg_temp.accept('cal', pg_temp.new_user('cal@example.invalid')), 'error:P0001:invite_closed', 'an expired link can''t be used');
 
 -- 5. Accept (AC2, bound to the email, R-3) ------------------------------------------------------
-select is(pg_temp.invite('Ava', 'Bea', 'parent', null, 'bea@example.invalid', 'bea3'), 'ok', 'Ava invites Bea again');
+select is(pg_temp.invite('Ava', 'Bea', 'other_adult', null, 'bea@example.invalid', 'bea3'), 'ok', 'Ava invites Bea again');
 select is(pg_temp.accept('bea3', pg_temp.new_user('someone@example.invalid')), 'error:22023:unknown_user',
           'bound to the email: an account with another email is refused');
 select is(pg_temp.accept('bea3', null), 'error:22023:unknown_user', 'no account is refused');
@@ -285,7 +290,7 @@ insert into t_ids values ('bea-user', pg_temp.new_user('BEA@example.invalid'));
 select is(pg_temp.accept('bea3', pg_temp.id('bea-user')) ~ '^[0-9a-f-]{36}$', true, 'AC2: Bea accepts');
 select is((select p.display_name || ':' || p.role || ':' || p.sign_in_type || ':' || p.status from public.people p
            where p.auth_user_id = pg_temp.id('bea-user') and p.household_id = pg_temp.id('Elm')),
-          'Bea:parent:email:active', 'AC2: Bea joins Elm as a parent who signs in by email');
+          'Bea:other_adult:email:active', 'AC2: Bea joins Elm as an other adult who signs in by email');
 select is((select count(*)::int from public.budgets b join public.people p on p.id = b.owner_person_id
            where p.auth_user_id = pg_temp.id('bea-user') and b.kind = 'personal'), 1, 'AC2: with her personal budget');
 select is(pg_temp.accept('bea3', pg_temp.new_user('bea.again@example.invalid')), 'error:P0001:invite_closed', 'single use: the link works once');
@@ -312,8 +317,9 @@ select is((select accepted_at is null and cancelled_at is null from private.invi
           'R-3: nothing is made and the invite stays open');
 
 -- 6. The accept race under the household lock (R-1) -------------------------------------------
--- Elm now has Ava, Pat, Oli and Bea. Gus's invite holds the last place.
+-- Elm now has Ava, Pat, Oli and Bea; Uma and Vic come back. Gus's invite holds the last place.
 select is(pg_temp.call_as('Ava', format('select public.cancel_invite(%L)::text', pg_temp.invite_id('dee'))), '', 'Dee''s invite cancelled');
+update public.people set status = 'active' where household_id = pg_temp.id('Elm') and display_name in ('Uma', 'Vic');
 select is(pg_temp.invite('Ava', 'Gus', 'other_adult', null, 'gus@example.invalid', 'gus'), 'ok', 'Ava invites Gus for the last place');
 -- The place is taken anyway while the invite is out (it lapsed and the household filled up),
 -- then the invite is found open again: accepting must re-check and make nothing.
@@ -321,13 +327,14 @@ update private.invites set expires_at = now() - interval '1 minute' where id = p
 select is(pg_temp.add_person('Elm', 'Fay', 'other_adult') is not null, true, 'the lapsed place is taken by Fay');
 update private.invites set expires_at = now() + interval '1 day' where id = pg_temp.invite_id('gus');
 insert into t_ids values ('gus-user', pg_temp.new_user('gus@example.invalid'));
-select is(pg_temp.accept('gus', pg_temp.id('gus-user')), 'error:P0001:limit_reached:All 5 places are used',
+select is(pg_temp.accept('gus', pg_temp.id('gus-user')), 'error:P0001:limit_reached:All 7 places are used',
           'R-1: accepting into a full household is refused');
 select is((select count(*)::int from public.people where auth_user_id = pg_temp.id('gus-user')), 0, 'R-1: no person is made');
 select is((select accepted_at is null from private.invites where id = pg_temp.invite_id('gus')), true, 'R-1: the invite is not used up');
 
 -- 7. An inviter who is no longer a parent ---------------------------------------------------------
 update public.people set status = 'removed' where id = pg_temp.id('Fay');
+update public.people set status = 'removed' where household_id = pg_temp.id('Elm') and display_name in ('Uma', 'Vic');
 update public.people set status = 'removed' where id = pg_temp.id('Pat');
 select is(pg_temp.invite('Ava', 'Hana', 'other_adult', null, 'hana@example.invalid', 'hana'), 'ok', 'Ava invites Hana');
 update private.invites set invited_by = pg_temp.id('Pat') where id = pg_temp.invite_id('hana');

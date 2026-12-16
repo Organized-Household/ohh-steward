@@ -64,7 +64,7 @@ export const PRIVACY_ROWS = [
 
 export const PLAN_TEXT: Record<Plan['id'], { who: string; choose: string }> = {
   family: {
-    who: 'Up to 5 people. A budget for each person plus one shared household budget.',
+    who: 'Up to 7 people: 2 parents and up to 5 children. A budget for each person plus one shared household budget.',
     choose: 'Choose Family',
   },
   individual: { who: 'Just you, with one budget.', choose: 'Choose Individual' },

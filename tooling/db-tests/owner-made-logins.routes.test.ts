@@ -216,8 +216,9 @@ describe('a parent adds an adult (D-4)', () => {
 
   it('lets a second parent add an adult too (B-2) and refuses a child and another household', async () => {
     const second = await tokenFor(blake.email, blake.password);
+    // The household already has 2 parents (Avery and Blake), so the new adult is an other adult (STEW-161).
     const made = await answer(await handleAddAdult(
-      post('/api/people/add-adult', { displayName: 'Test Uncle', role: 'parent', username: 'test_uncle' }, second.accessToken),
+      post('/api/people/add-adult', { displayName: 'Test Uncle', role: 'other_adult', username: 'test_uncle' }, second.accessToken),
       supabaseMemberLoginDeps(settings),
     ));
     expect(made.status).toBe(200);
@@ -231,11 +232,11 @@ describe('a parent adds an adult (D-4)', () => {
     expect([taken.status, taken.json]).toEqual([409, { error: 'username_taken' }]);
     const before = await sql(`select count(*) from auth.users where email like '%@members.ohh-steward.invalid';`);
     const full = await answer(await handleAddAdult(
-      post('/api/people/add-adult', { displayName: 'Sixth', role: 'parent', username: 'sixth_one' }, second.accessToken),
+      post('/api/people/add-adult', { displayName: 'Third Parent', role: 'parent', username: 'third_one' }, second.accessToken),
       supabaseMemberLoginDeps(settings),
     ));
     expect(full.status).toBe(409);
-    expect(full.json!.error).toBe('limit_reached');
+    expect(full.json).toEqual({ error: 'limit_reached', hint: 'A family can have 2 parents' });
     expect(await sql(`select count(*) from auth.users where email like '%@members.ohh-steward.invalid';`)).toBe(before);
   });
 });

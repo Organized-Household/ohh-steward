@@ -3,6 +3,7 @@
 // household_people returns sign-in details only to parents, and the web routes re-check the
 // parent's role and household. Hiding an action here is convenience only.
 import {
+  PLANS,
   ADD_CHILD_MESSAGES,
   addChildMessage,
   birthMonthFromParts,
@@ -75,9 +76,9 @@ export function roleName(person: Pick<PersonRow, 'role' | 'isOwner'>): string {
   return person.role === 'parent' && person.isOwner ? `${ROLE_NAMES.parent} · ${PEOPLE_TEXT.owner.toLowerCase()}` : ROLE_NAMES[person.role];
 }
 
-/** Places a plan has (OC-3): Individual is one person, Family is five. */
+/** Places a plan has (OC-3, STEW-161): Individual is one person, Family is seven. */
 export function maxPlacesFor(plan: Plan): number {
-  return plan === 'individual' ? 1 : 5;
+  return plan === 'individual' ? PLANS.individual.maxPeople : PLANS.family.maxPeople;
 }
 
 export function placesLine(used: number, max: number): string {

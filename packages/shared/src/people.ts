@@ -1,6 +1,7 @@
 import { WEB_BASE_URL } from './auth';
 import type { AppEnv } from './env';
 import { RESET_PIN_PATH, isValidPin, normalizeUsername } from './kid-auth';
+import { placeLimitMessage } from './plans';
 
 // Adding a child (DIP-S5.2 D-1, D-3). Shared by the phone's form and the web route.
 
@@ -132,7 +133,7 @@ export const ADD_CHILD_MESSAGES = {
   usernameTaken: 'That username is already used in your household. If it belongs to someone you removed, restore them from Removed on People.',
   notAllowed: 'Only a parent can add a child.',
   weakPin: 'Choose a different PIN.',
-  noPlaces: 'All 5 places are used',
+  noPlaces: 'All 7 places are used',
   notConfigured: 'Adding a child is not set up yet.',
   failed: "We couldn't add your child. Check your connection and try again.",
 } as const;
@@ -141,7 +142,7 @@ export const ADD_CHILD_MESSAGES = {
 export function addChildMessage(error: AddChildError, hint?: string | null): string {
   switch (error) {
     case 'limit_reached':
-      return hint === 'This plan is for one person' || hint === 'All 5 places are used' ? `${hint}.` : `${ADD_CHILD_MESSAGES.noPlaces}.`;
+      return placeLimitMessage(hint);
     case 'username_taken':
       return ADD_CHILD_MESSAGES.usernameTaken;
     case 'birth_date_out_of_range':

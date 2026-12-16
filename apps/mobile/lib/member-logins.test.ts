@@ -94,8 +94,8 @@ describe('add an adult and reset a password', () => {
   it('puts a taken username on the field and the places message in the banner', async () => {
     const taken = await addAdult(fake(409, { error: 'username_taken' }).fetchFn, 'u', 't', { displayName: 'A', role: 'parent', username: 'abc' });
     expect(taken).toEqual({ ok: false, message: 'That username is already used in your household. If it belongs to someone you removed, restore them from Removed on People.', errors: { username: 'That username is already used in your household. If it belongs to someone you removed, restore them from Removed on People.' } });
-    const full = await addAdult(fake(409, { error: 'limit_reached', hint: 'All 5 places are used' }).fetchFn, 'u', 't', { displayName: 'A', role: 'parent', username: 'abc' });
-    expect(full).toEqual({ ok: false, message: 'All 5 places are used.', errors: {} });
+    const full = await addAdult(fake(409, { error: 'limit_reached', hint: 'A family can have 2 parents' }).fetchFn, 'u', 't', { displayName: 'A', role: 'parent', username: 'abc' });
+    expect(full).toEqual({ ok: false, message: 'A family can have 2 parents.', errors: {} });
     const lost = await addAdult(fake(500, { error: 'added_without_details' }).fetchFn, 'u', 't', { displayName: 'A', role: 'parent', username: 'abc' });
     expect(lost).toEqual({ ok: false, message: ADD_ADULT_TEXT.addedWithoutDetails, errors: {} });
   });

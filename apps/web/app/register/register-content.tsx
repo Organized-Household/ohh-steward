@@ -64,12 +64,12 @@ export const REGISTER_TEXT = {
 } as const;
 
 export const PLAN_POINTS: Readonly<Record<PlanId, string>> = {
-  family: 'Up to 5 people, a budget for each, and a shared household budget',
+  family: 'Up to 7 people, a budget for each, and a shared household budget',
   individual: 'Just you, with one budget',
 };
 
 export const PLAN_INCLUDES: Readonly<Record<PlanId, string>> = {
-  family: 'Household of up to 5',
+  family: 'Household of up to 7',
   individual: 'One person, one budget',
 };
 

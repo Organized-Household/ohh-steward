@@ -132,7 +132,7 @@ describe('add-child route (DIP-S5.2 B-2)', () => {
   it('passes on what prepare refuses, and makes nothing', async () => {
     const cases: [DatabaseRefusal, number, Record<string, unknown>][] = [
       [refuse('not_allowed'), 403, { error: 'not_allowed' }],
-      [refuse('limit_reached', 'All 5 places are used'), 409, { error: 'limit_reached', hint: 'All 5 places are used' }],
+      [refuse('limit_reached', 'All 7 places are used'), 409, { error: 'limit_reached', hint: 'All 7 places are used' }],
       [refuse('username_taken'), 409, { error: 'username_taken' }],
       [refuse('birth_date_out_of_range'), 400, { error: 'birth_date_out_of_range', fields: ['birthMonth'] }],
     ];
@@ -161,9 +161,9 @@ describe('add-child route (DIP-S5.2 B-2)', () => {
   });
 
   it('deletes the sign-in it made when the person is refused (R-2 race)', async () => {
-    const { calls, deps } = fakeDeps({ create: async () => refuse('limit_reached', 'All 5 places are used') });
+    const { calls, deps } = fakeDeps({ create: async () => refuse('limit_reached', 'All 7 places are used') });
     const result = await read(await handleAddChild(post(pinChild), deps));
-    expect([result.status, result.json]).toEqual([409, { error: 'limit_reached', hint: 'All 5 places are used' }]);
+    expect([result.status, result.json]).toEqual([409, { error: 'limit_reached', hint: 'All 7 places are used' }]);
     expect(calls.deleteLogin).toEqual([LOGIN]);
   });
 
