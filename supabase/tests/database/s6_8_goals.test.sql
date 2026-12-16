@@ -14,7 +14,7 @@ begin
   end if;
 end $$;
 
-select plan(61);
+select plan(69);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -508,6 +508,24 @@ select is((select count(*) from public.transactions where budget_id = pg_temp.id
 select is(pg_temp.try_as('Mo', pg_temp.mo_spend_sql(8, 'Comic')), 'ok:1', 'control: then adds an 8 expense');
 select is((select approval_status::text from public.transactions where budget_id = pg_temp.id('MoB') and description = 'Comic'),
   'not_approved', 'control: real spending past the limit (5 + 8) is still marked');
+
+-- Changing a goal's name and target (STEW-158) -----------------------------------------------
+-- The app's Edit goal saves name and target_amount straight to balance_records; the existing
+-- update rule (can_edit_budget) decides who may. These pin it for goals.
+create function pg_temp.change_sql(p_goal text, p_name text, p_target numeric) returns text
+language sql as $$
+  select format('update public.balance_records set name = %L, target_amount = %s where id = %L and kind = %L',
+    p_name, coalesce(p_target::text, 'null'), pg_temp.id(p_goal), 'goal')
+$$;
+select is(pg_temp.try_as('Kit', pg_temp.change_sql('KitGame', 'New game', 80)), 'ok:1', 'edit: a child changes their own goal''s name and target');
+select is((select name || ' ' || target_amount from public.balance_records where id = pg_temp.id('KitGame')), 'New game 80.00',
+  'edit: the new name and target read back');
+select is(pg_temp.try_as('Pat', pg_temp.change_sql('KitGame', 'Game', 70)), 'ok:1', 'edit: a parent changes an under-18 child''s goal');
+select is(pg_temp.try_as('Lee', pg_temp.change_sql('LeeCar', 'Car', 4500)), 'ok:1', 'edit: a grown child changes their own goal');
+select is(pg_temp.try_as('Pat', pg_temp.change_sql('LeeCar', 'Truck', 9000)), 'ok:0', 'edit: a parent can''t change an 18+ child''s goal');
+select is(pg_temp.try_as('Ada', pg_temp.change_sql('KitGame', 'Kite', 20)), 'ok:0', 'edit: an other adult can''t change a child''s goal');
+select is(pg_temp.try_as('Eve', pg_temp.change_sql('KitGame', 'Kite', 20)), 'ok:0', 'edit: nor someone from another household');
+select is(pg_temp.try_as('Kit', pg_temp.change_sql('KitGame', 'Game', null)), '23514', 'edit: a goal can''t lose its target');
 
 select * from finish();
 rollback;

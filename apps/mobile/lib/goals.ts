@@ -54,6 +54,8 @@ export const GOAL_TEXT = {
   noBudget: "Your account doesn't have a budget yet.",
   tryAgain: 'Try again',
   open: (name: string) => `Open ${name}`,
+  edit: 'Edit goal',
+  editTitle: 'Change this goal',
 } as const;
 
 export const GOAL_MESSAGES = {
@@ -68,6 +70,7 @@ export const GOAL_MESSAGES = {
   failed: "Couldn't save. Check your connection and try again.",
   putIn: 'Money put in.',
   takenOut: 'Money taken out.',
+  changed: 'Goal saved.',
 } as const;
 
 export type MoveDirection = 'in' | 'out';
@@ -233,6 +236,16 @@ export interface NewGoalRow {
   target_date: string | null;
 }
 
+export interface GoalChange {
+  name: string;
+  target_amount: number;
+}
+
+export interface UpdateQuery {
+  eq(column: string, value: string): UpdateQuery;
+  select(columns: 'id'): PromiseLike<Result>;
+}
+
 export interface GoalsClient {
   rpc(fn: 'my_budgets'): PromiseLike<Result>;
   rpc(
@@ -242,6 +255,7 @@ export interface GoalsClient {
   from(table: string): {
     select(columns: string): Query;
     insert(values: NewGoalRow): { select(columns: 'id'): PromiseLike<Result> };
+    update(values: GoalChange): UpdateQuery;
   };
 }
 
@@ -509,4 +523,45 @@ export async function moveMoney(
   } catch {
     return { ok: false, message: GOAL_MESSAGES.failed };
   }
+}
+
+export interface GoalEdit {
+  name: string;
+  target: string;
+}
+
+/**
+ * Changes a goal's name and target (STEW-158). The same people who may put money in may
+ * change it: the budget's owner, and a parent for a child under 18 (can_edit_budget, which the
+ * balance_records update rule already enforces). Nothing saved means the database said no.
+ */
+export async function changeGoal(
+  client: GoalsClient,
+  goal: Pick<Goal, 'id'>,
+  canEdit: boolean,
+  input: GoalEdit,
+): Promise<MoveResult> {
+  const nameProblem = accountNameError(input.name);
+  if (nameProblem) return { ok: false, message: nameProblem };
+  const target = targetFrom(input.target);
+  if (!target.ok) return target;
+  if (!canEdit) return { ok: false, message: GOAL_MESSAGES.notAllowed };
+  try {
+    const { data, error } = await client
+      .from('balance_records')
+      .update({ name: input.name.trim(), target_amount: target.value })
+      .eq('id', goal.id)
+      .eq('kind', 'goal')
+      .select('id');
+    if (error) return { ok: false, message: error.code === '42501' ? GOAL_MESSAGES.notAllowed : GOAL_MESSAGES.failed };
+    if (!Array.isArray(data) || data.length === 0) return { ok: false, message: GOAL_MESSAGES.notAllowed };
+    return { ok: true, message: GOAL_MESSAGES.changed };
+  } catch {
+    return { ok: false, message: GOAL_MESSAGES.failed };
+  }
+}
+
+/** The form's starting text for a goal's target: whole amounts without cents, else two places. */
+export function targetText(target: number): string {
+  return Number.isInteger(target) ? String(target) : target.toFixed(2);
 }
