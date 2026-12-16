@@ -1,9 +1,10 @@
 import { sizes } from '@ohh/shared';
 import { Banner, Button, Card, Input, Text, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ChevronLeft, ChevronRight, Heart } from 'lucide-react-native';
+import { Heart } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
+import { CalendarPicker } from '../../components/CalendarPicker';
 import { Chip } from '../../components/Chip';
 import { ShellPage } from '../../components/ShellPage';
 import { ACCOUNTS_PATH } from '../../lib/accounts';
@@ -60,7 +61,6 @@ import {
   saveSplitEntry,
   setEntryDeleted,
   startingInput,
-  stepDate,
   type Direction,
   type FormField,
   type FormInput,
@@ -93,6 +93,7 @@ export default function AddSpending() {
   const [input, setInput] = useState<FormInput | null>(null);
   const [pickingBudget, setPickingBudget] = useState(false);
   const [pickingAccount, setPickingAccount] = useState(false);
+  const [pickingDate, setPickingDate] = useState(false);
   const [fieldError, setFieldError] = useState<{ field: FormField; message: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -446,12 +447,23 @@ export default function AddSpending() {
               value={account?.name ?? ENTRY_TEXT.pickAccount}
               onPress={() => setPickingAccount((open) => !open)}
             />
-            <DateTile
-              date={input.occurredOn}
-              today={ok.today}
-              onStep={(days) => change({ occurredOn: stepDate(input.occurredOn, days, ok.today) })}
+            <Tile
+              label={ENTRY_TEXT.date}
+              value={dateLabel(input.occurredOn, ok.today)}
+              onPress={() => setPickingDate((open) => !open)}
             />
           </View>
+          {pickingDate ? (
+            <CalendarPicker
+              value={input.occurredOn}
+              max={ok.today}
+              today={ok.today}
+              onChange={(picked) => {
+                change({ occurredOn: picked });
+                setPickingDate(false);
+              }}
+            />
+          ) : null}
           {entryAccountGone ? <Text tone="mid">{ENTRY_TEXT.accountRemoved}</Text> : null}
           {fieldError?.field === 'account' ? <Text tone="warn">{fieldError.message}</Text> : null}
           {pickingAccount ? (
@@ -608,43 +620,6 @@ function Tile({ label, value, onPress }: { label: string; value: string; onPress
       </Text>
       <Text variant="label">{value}</Text>
     </Pressable>
-  );
-}
-
-function DateTile({ date, today, onStep }: { date: string; today: string; onStep: (days: number) => void }) {
-  const colors = useThemeColors();
-  const atToday = date >= today;
-  const arrow = (days: number, label: string, disabled: boolean) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={() => onStep(days)}
-      style={{ width: sizes.minTouch, height: sizes.minTouch, alignItems: 'center', justifyContent: 'center' }}
-    >
-      {days < 0 ? (
-        <ChevronLeft size={20} color={colors.ink} />
-      ) : (
-        <ChevronRight size={20} color={disabled ? colors.line : colors.ink} />
-      )}
-    </Pressable>
-  );
-  return (
-    <View style={{ ...TILE, borderColor: colors.line, backgroundColor: colors.card }}>
-      <Text variant="small" tone="mid">
-        {ENTRY_TEXT.date}
-      </Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        {arrow(-1, ENTRY_TEXT.earlier, false)}
-        <View style={{ flex: 1 }}>
-          <Text variant="label" align="center">
-            {dateLabel(date, today)}
-          </Text>
-        </View>
-        {arrow(1, ENTRY_TEXT.later, atToday)}
-      </View>
-    </View>
   );
 }
 
