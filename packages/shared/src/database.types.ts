@@ -698,6 +698,9 @@ isOneToOne: false
 "cancel_purchase_request":
 { Args: { "p_request_id": string }; Returns: Json
                            },
+"change_goal_move":
+{ Args: { "p_amount": number,"p_note": string,"p_occurred_on": string,"p_transfer_id": string }; Returns: string
+                           },
 "create_adult":
 { Args: { "p_actor": string,"p_auth_user_id": string,"p_display_name": string,"p_role": Database["public"]['Enums']["person_role"],"p_username": string }; Returns: string
                            },
@@ -865,6 +868,9 @@ isOneToOne: false
                            },
 "save_split_entry":
 { Args: { "p_amount": number,"p_balance_record_id": string,"p_budget_id"?: string,"p_category_id"?: string,"p_description": string,"p_direction": Database["public"]['Enums']["transaction_direction"],"p_entry_id"?: string,"p_occurred_on": string,"p_parts": Json }; Returns: string
+                           },
+"set_goal_move_deleted":
+{ Args: { "p_deleted": boolean,"p_transfer_id": string }; Returns: string
                            },
 "set_household_color_pair":
 { Args: { "p_pair": string }; Returns: string

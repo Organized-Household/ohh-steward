@@ -57,6 +57,13 @@ export const GOAL_TEXT = {
   open: (name: string) => `Open ${name}`,
   edit: 'Edit goal',
   editTitle: 'Change this goal',
+  entryTitle: 'Change this entry',
+  entryDate: 'Date',
+  noteLabel: 'Note (optional)',
+  deleteEntry: 'Delete',
+  deleting: 'Deleting…',
+  undo: 'Undo',
+  openEntry: (description: string) => `Change ${description}`,
 } as const;
 
 export const GOAL_MESSAGES = {
@@ -73,7 +80,17 @@ export const GOAL_MESSAGES = {
   takenOut: 'Money taken out.',
   changed: 'Goal saved.',
   datePast: 'Pick today or a later date.',
+  entryChanged: 'Entry saved.',
+  entryDeleted: 'Entry deleted.',
+  entryBack: 'Entry brought back.',
+  entryGone: "This entry can't be changed anymore.",
+  entryDate: 'Pick a day from when this goal started up to today.',
+  noteLong: 'Keep the note to 120 characters or fewer.',
+  belowZero: 'That would leave this goal below zero.',
 } as const;
+
+/** The longest note on a goal entry (STEW-167 D-5). */
+export const GOAL_NOTE_MAX = 120;
 
 export type MoveDirection = 'in' | 'out';
 
@@ -103,6 +120,10 @@ export interface GoalEntry {
   occurredOn: string;
   moneyIn: boolean;
   amount: number;
+  /** The move both halves share; null for an entry that isn't a move. */
+  transferId: string | null;
+  /** A Put in or Take out the person may change or delete (STEW-167 D-2): not a leftover move. */
+  editable: boolean;
 }
 
 // --- Rules ---------------------------------------------------------------------------------
@@ -266,6 +287,11 @@ export interface GoalsClient {
     fn: 'move_goal_money',
     args: { p_goal_id: string; p_account_id: string; p_amount: number; p_direction: MoveDirection },
   ): PromiseLike<Result>;
+  rpc(
+    fn: 'change_goal_move',
+    args: { p_transfer_id: string; p_amount: number; p_occurred_on: string; p_note: string | null },
+  ): PromiseLike<Result>;
+  rpc(fn: 'set_goal_move_deleted', args: { p_transfer_id: string; p_deleted: boolean }): PromiseLike<Result>;
   from(table: string): {
     select(columns: string): Query;
     insert(values: NewGoalRow): { select(columns: 'id'): PromiseLike<Result> };
@@ -318,7 +344,31 @@ function toGoalEntry(value: unknown): GoalEntry | null {
   const amount = toAmount(r.amount);
   if (!str(r.id) || typeof r.description !== 'string' || !str(r.occurred_on) || amount === null) return null;
   if (r.direction !== 'income' && r.direction !== 'expense') return null;
-  return { id: r.id, description: r.description, occurredOn: r.occurred_on, moneyIn: r.direction === 'income', amount };
+  const transferId = r.transfer_id === undefined || r.transfer_id === null ? null : str(r.transfer_id) ? r.transfer_id : undefined;
+  if (transferId === undefined) return null;
+  return {
+    id: r.id,
+    description: r.description,
+    occurredOn: r.occurred_on,
+    moneyIn: r.direction === 'income',
+    amount,
+    transferId,
+    editable: transferId !== null,
+  };
+}
+
+/** The transfer ids among these that are leftover moves (STEW-120), which stay fixed (B-2); null if unread. */
+async function loadLeftoverMoves(client: GoalsClient, transferIds: readonly string[]): Promise<Set<string> | null> {
+  const fixed = new Set<string>();
+  if (transferIds.length === 0) return fixed;
+  const { data, error } = await client.from('leftover_moves').select('transfer_id').in('transfer_id', transferIds);
+  if (error || !Array.isArray(data)) return null;
+  for (const row of data as unknown[]) {
+    const id = typeof row === 'object' && row !== null ? (row as Record<string, unknown>).transfer_id : undefined;
+    if (!str(id)) return null;
+    fixed.add(id);
+  }
+  return fixed;
 }
 
 const idsOf = (rows: unknown[]): string[] =>
@@ -384,7 +434,17 @@ export async function loadGoals(client: GoalsClient, budgetId: string | null): P
 }
 
 export type GoalDetail =
-  | { status: 'ok'; goal: Goal; budget: Budget; canEdit: boolean; accounts: MoveAccount[]; history: GoalEntry[]; today: string }
+  | {
+      status: 'ok';
+      goal: Goal;
+      budget: Budget;
+      canEdit: boolean;
+      accounts: MoveAccount[];
+      history: GoalEntry[];
+      today: string;
+      /** The goal's first day in the household's time zone: the earliest day an entry can move to. */
+      firstDay: string;
+    }
   | { status: 'unavailable' }
   | { status: 'error' };
 
@@ -428,15 +488,21 @@ export async function loadGoal(client: GoalsClient, id: string, now: Date = new 
 
     const entries = await client
       .from('transactions')
-      .select('id, description, occurred_on, direction, amount')
+      .select('id, description, occurred_on, direction, amount, transfer_id')
       .eq('balance_record_id', id)
       .is('deleted_at', null)
       .order('occurred_on', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(GOAL_HISTORY_LIMIT);
     if (entries.error || !Array.isArray(entries.data)) return { status: 'error' };
-    const history = readAll(entries.data, toGoalEntry);
-    if (!history) return { status: 'error' };
+    const read = readAll(entries.data, toGoalEntry);
+    if (!read) return { status: 'error' };
+    const fixed = await loadLeftoverMoves(client, [...new Set(read.flatMap((e) => (e.transferId ? [e.transferId] : [])))]);
+    if (!fixed) return { status: 'error' };
+    const history = read.map((e) => (e.transferId && fixed.has(e.transferId) ? { ...e, editable: false } : e));
+    const today = todayIn(timeZone, now);
+    const started = new Date(goal.createdAt);
+    const firstDay = Number.isNaN(started.getTime()) ? today : todayIn(timeZone, started);
 
     return {
       status: 'ok',
@@ -445,7 +511,8 @@ export async function loadGoal(client: GoalsClient, id: string, now: Date = new 
       canEdit: budget.canEdit && budget.archivedAt === null,
       accounts: sortMoveAccounts(accounts),
       history,
-      today: todayIn(timeZone, now),
+      today,
+      firstDay: firstDay > today ? today : firstDay,
     };
   } catch {
     return { status: 'error' };
@@ -597,4 +664,93 @@ export function goalDateProblem(date: string | null, current: string | null, tod
 /** The form's starting text for a goal's target: whole amounts without cents, else two places. */
 export function targetText(target: number): string {
   return Number.isInteger(target) ? String(target) : target.toFixed(2);
+}
+
+// --- Changing or deleting a Put in or Take out (STEW-167) ------------------------------------
+// Both halves of a move stay locked to the phone; change_goal_move() and set_goal_move_deleted()
+// change them together and check who may (D-1, D-3). The phone's checks only spare a round trip.
+
+export interface GoalEntryEdit {
+  amount: string;
+  date: string;
+  note: string;
+}
+
+/** Each refusal of change_goal_move and set_goal_move_deleted in plain words (D-9). */
+export function goalEntryMessage(error: DbError): string {
+  const text = `${error.message ?? ''}`;
+  if (error.code === '42501' || text.includes('not_allowed')) return GOAL_MESSAGES.notAllowed;
+  if (text.includes('goal_balance_too_low')) return GOAL_MESSAGES.belowZero;
+  if (text.includes('move_unavailable')) return GOAL_MESSAGES.entryGone;
+  if (/budget_unavailable|goal_unavailable|account_unavailable/.test(text)) return GOAL_MESSAGES.gone;
+  if (text.includes('amount_invalid')) return GOAL_MESSAGES.amountRange;
+  if (text.includes('date_invalid')) return GOAL_MESSAGES.entryDate;
+  if (text.includes('note_invalid')) return GOAL_MESSAGES.noteLong;
+  return GOAL_MESSAGES.failed;
+}
+
+/**
+ * The note to send (D-5): null keeps the descriptions when the note is the entry's own text,
+ * '' puts back the automatic ones when it was cleared, else the trimmed note for both halves.
+ */
+export function noteToSend(note: string, current: string): string | null {
+  const trimmed = note.trim();
+  if (trimmed === current.trim()) return null;
+  return trimmed;
+}
+
+type EntryChecked = { ok: true; amount: number; date: string; note: string | null } | { ok: false; message: string };
+
+/** The phone's checks on an entry change: the amount rule, a day from the goal's first day to today, a short note. */
+export function goalEntryProblem(entry: Pick<GoalEntry, 'description'>, input: GoalEntryEdit, firstDay: string, today: string): EntryChecked {
+  const amount = amountFrom(input.amount);
+  if (!amount.ok) return amount;
+  if (!isCalendarDate(input.date) || input.date > today || input.date < firstDay) return { ok: false, message: GOAL_MESSAGES.entryDate };
+  if (input.note.trim().length > GOAL_NOTE_MAX) return { ok: false, message: GOAL_MESSAGES.noteLong };
+  return { ok: true, amount: amount.value, date: input.date, note: noteToSend(input.note, entry.description) };
+}
+
+/** Changes the amount, date and note of a Put in or Take out, on both halves together. */
+export async function changeGoalMove(
+  client: GoalsClient,
+  entry: Pick<GoalEntry, 'transferId' | 'editable' | 'description'>,
+  canEdit: boolean,
+  input: GoalEntryEdit,
+  firstDay: string,
+  today: string,
+): Promise<MoveResult> {
+  if (!canEdit) return { ok: false, message: GOAL_MESSAGES.notAllowed };
+  if (!entry.transferId || !entry.editable) return { ok: false, message: GOAL_MESSAGES.entryGone };
+  const checked = goalEntryProblem(entry, input, firstDay, today);
+  if (!checked.ok) return checked;
+  try {
+    const { error } = await client.rpc('change_goal_move', {
+      p_transfer_id: entry.transferId,
+      p_amount: checked.amount,
+      p_occurred_on: checked.date,
+      p_note: checked.note,
+    });
+    if (error) return { ok: false, message: goalEntryMessage(error) };
+    return { ok: true, message: GOAL_MESSAGES.entryChanged };
+  } catch {
+    return { ok: false, message: GOAL_MESSAGES.failed };
+  }
+}
+
+/** Deletes a Put in or Take out (both halves), or brings a deleted one back (Undo). */
+export async function setGoalMoveDeleted(
+  client: GoalsClient,
+  transferId: string | null,
+  canEdit: boolean,
+  deleted: boolean,
+): Promise<MoveResult> {
+  if (!canEdit) return { ok: false, message: GOAL_MESSAGES.notAllowed };
+  if (!transferId) return { ok: false, message: GOAL_MESSAGES.entryGone };
+  try {
+    const { error } = await client.rpc('set_goal_move_deleted', { p_transfer_id: transferId, p_deleted: deleted });
+    if (error) return { ok: false, message: goalEntryMessage(error) };
+    return { ok: true, message: deleted ? GOAL_MESSAGES.entryDeleted : GOAL_MESSAGES.entryBack };
+  } catch {
+    return { ok: false, message: GOAL_MESSAGES.failed };
+  }
 }
