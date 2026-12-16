@@ -9,6 +9,7 @@ import { NotificationsSection } from '../../components/NotificationsSection';
 import { TwoStepSection } from '../../components/TwoStepSection';
 import { LoadProblem } from '../../components/LoadProblem';
 import { NameSection } from '../../components/NameSection';
+import { PasswordSection } from '../../components/PasswordSection';
 import { ShellPage } from '../../components/ShellPage';
 import { DELETE_ACCOUNT_PATH, DELETE_ACCOUNT_TEXT } from '../../lib/delete-account';
 import { settingsDeveloperLinks } from '../../lib/design-sample';
@@ -35,6 +36,7 @@ import { canUseTwoStep } from '../../lib/two-step';
 // DIP-S3.6 D-4: adults see Two-step sign-in under Font; children don't (B-1 (a)).
 // DIP-S11.1 D-4: parents see Notifications under Two-step sign-in (B-3 (a)).
 // DIP-STEW-155 D-5: "Your name" at the top for everyone signed in.
+// DIP-STEW-164 D-6: everyone signed in sees Password (PIN for a child) under Font, above Two-step sign-in.
 export default function Settings() {
   const { config, client, state, idle } = useAuth();
   const [minutes, setMinutes] = useState('');
@@ -163,6 +165,7 @@ export default function Settings() {
       ) : null}
       <ColourSection />
       <FontSection />
+      <PasswordSection />
       {canUseTwoStep(me) ? <TwoStepSection /> : null}
       {canGetNotifications(me) && state.status === 'signed-in' ? <NotificationsSection userId={state.session.user.id} /> : null}
       <Button label={DELETE_ACCOUNT_TEXT.settingsButton} variant="secondary" onPress={() => router.push(DELETE_ACCOUNT_PATH)} />

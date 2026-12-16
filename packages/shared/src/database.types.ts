@@ -792,6 +792,14 @@ isOneToOne: false
 "my_two_step_ok":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"password_change_begin":
+{ Args: { "p_auth_user_id": string }; Returns: {
+              "allowed": boolean,"email": string,"paused_until": string,"person_id": string,"sign_in_type": Database["public"]['Enums']["sign_in_type"]
+            }[]
+                           },
+"password_change_finish":
+{ Args: { "p_keep_session": string,"p_person_id": string }; Returns: undefined
+                           },
 "people_with_two_step":
 { Args: Record<PropertyKey, never>; Returns: {
               "person_id": string
