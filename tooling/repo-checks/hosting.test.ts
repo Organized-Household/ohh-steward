@@ -44,8 +44,8 @@ function runBlocks(yaml: string): string[] {
 
 describe('EAS build profiles (S1.3 AC3)', () => {
   const eas = JSON.parse(read('apps/mobile/eas.json')) as {
-    build: Record<string, { environment?: string; env?: Record<string, string>; distribution?: string; channel?: string }>;
-    submit?: Record<string, { ios?: { ascAppId?: string } }>;
+    build: Record<string, { environment?: string; env?: Record<string, string>; distribution?: string; channel?: string; android?: unknown }>;
+    submit?: Record<string, { ios?: { ascAppId?: string }; android?: { track?: string; releaseStatus?: string } }>;
   };
 
   it('has the three environment profiles, each reading its own environment, plus the TestFlight profile', () => {
@@ -62,7 +62,20 @@ describe('EAS build profiles (S1.3 AC3)', () => {
     expect(testflight?.environment).toBe('preview');
     expect(testflight?.channel).toBe('preview');
     expect(testflight?.env).toEqual({ EXPO_PUBLIC_APP_ENV: 'preview' });
-    expect(eas.submit).toEqual({ testflight: { ios: { ascAppId: '6847394427' } } });
+    expect(eas.submit).toEqual({
+      testflight: {
+        ios: { ascAppId: '6847394427' },
+        android: { track: 'internal', releaseStatus: 'draft' },
+      },
+    });
+  });
+
+  it('sends Android store builds to Play internal testing as a draft, with the key kept on EAS, not in the repo', () => {
+    // Play Console accepts only draft releases until the app's first release is reviewed. The Google
+    // service account key is uploaded to EAS credentials by the owner; no key path in the repo.
+    expect(eas.build.testflight?.android).toBeUndefined();
+    const text = read('apps/mobile/eas.json');
+    expect(text).not.toMatch(/serviceAccountKeyPath|\.json"/);
   });
 
   it('holds no key or URL', () => {
