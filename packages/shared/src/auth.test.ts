@@ -49,7 +49,9 @@ describe('reset request messages (AC3, AC4)', () => {
     expect(AUTH_MESSAGES.resetSent).toMatch(/^If there is an account/);
   });
   it('says to try again later at the limit, and to check the connection when it fails', () => {
-    expect(resetRequestMessage({ status: 429, code: 'over_email_send_rate_limit' })).toBe(AUTH_MESSAGES.tooManyTries);
+    expect(resetRequestMessage({ status: 429, code: 'over_email_send_rate_limit' })).toBe(AUTH_MESSAGES.emailLimit);
+    expect(resetRequestMessage({ status: 429, code: 'over_request_rate_limit' })).toBe(AUTH_MESSAGES.tooManyTries);
+    expect(resetRequestMessage({ status: 429 })).toBe(AUTH_MESSAGES.tooManyTries);
     expect(resetRequestMessage({})).toBe(AUTH_MESSAGES.resetFailed);
     expect(resetRequestMessage({ status: 503 })).toBe(AUTH_MESSAGES.resetFailed);
   });

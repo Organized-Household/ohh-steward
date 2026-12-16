@@ -70,6 +70,13 @@ describe('forgot password (TC-3.1-3, TC-3.1-4)', () => {
       message: AUTH_MESSAGES.tooManyTries,
     });
   });
+  it("says the email can't go yet when Auth's email limit is used up (STEW-165)", async () => {
+    const limited = resetClient({ status: 429, code: 'over_email_send_rate_limit' });
+    expect(await requestPasswordReset(limited, 'rana@example.invalid', REDIRECT)).toEqual({
+      sent: false,
+      message: AUTH_MESSAGES.emailLimit,
+    });
+  });
   it('refuses an invalid email without calling the service', async () => {
     const client = resetClient(null);
     expect(await requestPasswordReset(client, ' ', REDIRECT)).toEqual({ sent: false, message: AUTH_MESSAGES.emailInvalid });
