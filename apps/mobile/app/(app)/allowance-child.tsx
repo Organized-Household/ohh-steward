@@ -4,11 +4,11 @@ import { Redirect, useLocalSearchParams } from 'expo-router';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { CalendarPicker, DateField } from '../../components/CalendarPicker';
 import { Chip } from '../../components/Chip';
 import { ShellPage } from '../../components/ShellPage';
 import { readBudgetParam } from '../../lib/add-spending';
 import {
-  addDays,
   ALLOWANCE_PATH,
   ALLOWANCE_TEXT,
   asAllowanceClient,
@@ -53,6 +53,7 @@ export default function AllowanceChild() {
   const [frequency, setFrequency] = useState<Frequency>('weekly');
   const [day, setDay] = useState(6);
   const [startDate, setStartDate] = useState('');
+  const [pickingStart, setPickingStart] = useState(false);
   const [accountId, setAccountId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -178,12 +179,17 @@ export default function AllowanceChild() {
       )}
 
       <Text variant="label">{ALLOWANCE_TEXT.startsOn}</Text>
-      <Stepper
-        label={longDate(startDate)}
-        canGoEarlier={startDate > earliestStart(ok.today, schedule ? schedule.startDate : null)}
-        canGoLater
-        onStep={(n) => setStartDate((d) => addDays(d, n))}
-      />
+      <DateField label={ALLOWANCE_TEXT.startsOn} shown={longDate(startDate)} open={pickingStart} onToggle={() => setPickingStart((o) => !o)}>
+        <CalendarPicker
+          value={startDate}
+          min={earliestStart(ok.today, schedule ? schedule.startDate : null)}
+          today={ok.today}
+          onChange={(picked) => {
+            setStartDate(picked);
+            setPickingStart(false);
+          }}
+        />
+      </DateField>
 
       <Text variant="label">{ALLOWANCE_TEXT.intoAccount}</Text>
       {ok.accounts.length === 0 ? (

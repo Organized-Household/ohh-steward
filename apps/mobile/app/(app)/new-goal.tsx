@@ -1,9 +1,8 @@
-import { sizes } from '@ohh/shared';
-import { Banner, Button, Input, Text, useThemeColors } from '@ohh/shared/ui';
+import { Banner, Button, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { CalendarPicker, DateField } from '../../components/CalendarPicker';
 import { LoadProblem } from '../../components/LoadProblem';
 import { ShellPage } from '../../components/ShellPage';
 import { ACCOUNT_NAME_MAX } from '../../lib/accounts';
@@ -12,20 +11,18 @@ import {
   addGoal,
   addMonths,
   asGoalsClient,
-  canStepEarlier,
   GOAL_TEXT,
   goalHref,
   goalsHref,
   GOALS_PATH,
   loadNewGoal,
   longDate,
-  stepTargetDate,
   type NewGoalState,
 } from '../../lib/goals';
 import { useAuth } from '../../lib/session';
 
 // New goal (S6.8 AC1; DIP-S6.8 D-2): a name, a target and an optional date. "Add a date" starts a
-// month from today; the arrows step a month at a time and never go before today. Saving adds the
+// month from today and opens a calendar (STEW-162) that never goes before today. Saving adds the
 // goal with nothing in it yet and opens it.
 export default function NewGoal() {
   const { config, client: supabase, state } = useAuth();
@@ -37,6 +34,7 @@ export default function NewGoal() {
   const [name, setName] = useState('');
   const [target, setTarget] = useState('');
   const [date, setDate] = useState<string | null>(null);
+  const [pickingDate, setPickingDate] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // DIP-STEW-139 D-4: New goal gains Try again.
@@ -102,50 +100,29 @@ export default function NewGoal() {
       />
       <Text variant="label">{GOAL_TEXT.dateLabel}</Text>
       {date === null ? (
-        <Button label={GOAL_TEXT.addDate} variant="secondary" onPress={() => setDate(addMonths(ok.today, 1))} />
+        <Button label={GOAL_TEXT.addDate} variant="secondary" onPress={() => {
+            setDate(addMonths(ok.today, 1));
+            setPickingDate(true);
+          }}
+        />
       ) : (
         <View style={{ gap: 8 }}>
-          <DateStepper
-            date={date}
-            canGoEarlier={canStepEarlier(date, ok.today)}
-            onStep={(months) => setDate(stepTargetDate(date, months, ok.today))}
-          />
+          <DateField label={GOAL_TEXT.dateLabel} shown={longDate(date)} open={pickingDate} onToggle={() => setPickingDate((o) => !o)}>
+            <CalendarPicker
+              value={date}
+              min={ok.today}
+              today={ok.today}
+              onChange={(picked) => {
+                setDate(picked);
+                setPickingDate(false);
+              }}
+            />
+          </DateField>
           <Button label={GOAL_TEXT.removeDate} variant="secondary" onPress={() => setDate(null)} />
         </View>
       )}
       {error ? <Banner tone="error" title={error} /> : null}
       <Button label={busy ? GOAL_TEXT.saving : GOAL_TEXT.save} onPress={() => void save()} disabled={busy} />
     </ShellPage>
-  );
-}
-
-function DateStepper({ date, canGoEarlier, onStep }: { date: string; canGoEarlier: boolean; onStep: (months: number) => void }) {
-  const colors = useThemeColors();
-  const arrow = (months: number, label: string, disabled: boolean) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={() => onStep(months)}
-      style={{ width: sizes.minTouch, height: sizes.minTouch, alignItems: 'center', justifyContent: 'center' }}
-    >
-      {months < 0 ? (
-        <ChevronLeft size={22} color={disabled ? colors.line : colors.ink} />
-      ) : (
-        <ChevronRight size={22} color={colors.ink} />
-      )}
-    </Pressable>
-  );
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      {arrow(-1, GOAL_TEXT.earlier, !canGoEarlier)}
-      <View style={{ flex: 1 }}>
-        <Text variant="label" align="center">
-          {longDate(date)}
-        </Text>
-      </View>
-      {arrow(1, GOAL_TEXT.later, false)}
-    </View>
   );
 }
