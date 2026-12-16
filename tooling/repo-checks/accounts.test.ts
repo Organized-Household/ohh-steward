@@ -22,8 +22,11 @@ describe('accounts never set the main spending flag (DIP-S6.7 B-3)', () => {
     expect(row).toBeDefined();
     expect(row).toMatch(/opening_balance/);
     expect(row).not.toMatch(/is_main_spending/);
-    const update = /update\(values: \{([^}]*)\}\)/.exec(lib)?.[1];
-    expect(update).toBe(' archived_at: string | null ');
+    // Archive/restore sends only archived_at; Edit account (STEW-159) sends only name and opening_balance.
+    const update = /update\(values: ([^)]*)\)/.exec(lib)?.[1];
+    expect(update).toBe('{ archived_at: string | null } | AccountChange');
+    const change = /export interface AccountChange \{([^}]*)\}/.exec(lib)?.[1];
+    expect(change?.replace(/\s+/g, ' ').trim()).toBe('name: string; opening_balance: number;');
   });
 
   it('opens Accounts from the Menu at /accounts', () => {

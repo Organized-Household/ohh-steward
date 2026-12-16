@@ -15,6 +15,9 @@ import {
   pickableAccounts,
   sectionTitle,
   setArchived,
+  changeAccount,
+  amountText,
+  type UpdateQuery,
   sortSections,
   splitArchived,
   type Account,
@@ -51,11 +54,15 @@ function fakeDb(answers: Record<string, Answer>) {
     from: (table) => ({
       select: (columns) => (calls.push({ table, op: 'select', args: [columns] }), query(table)),
       insert: (values) => (calls.push({ table, op: 'insert', args: [values] }), reply(`${table}:insert`)),
-      update: (values) => ({
-        eq: (c, v) => ({
-          select: (cols) => (calls.push({ table, op: 'update', args: [values, c, v, cols] }), reply(`${table}:update`)),
-        }),
-      }),
+      update: (values) => {
+        const filters: unknown[] = [];
+        const u: UpdateQuery = {
+          eq: (c, v) => (filters.push(c, v), u),
+          in: (c, v) => (filters.push(c, [...v]), u),
+          select: (cols) => (calls.push({ table, op: 'update', args: [values, ...filters, cols] }), reply(`${table}:update`)),
+        };
+        return u;
+      },
     }),
   };
   return { db, calls };
@@ -366,5 +373,45 @@ describe('archive and restore (D-4, AC2)', () => {
       ok: false,
       message: ACCOUNT_MESSAGES.failed,
     });
+  });
+});
+
+describe('changeAccount (STEW-159)', () => {
+  const edit = { name: '  Chequing ', opening: '120.5' };
+  it('checks the form and who may change it before saving', async () => {
+    const { db, calls } = fakeDb({});
+    expect(await changeAccount(db, { id: 'r1' }, true, { name: ' ', opening: '5' })).toEqual({
+      ok: false,
+      message: ACCOUNT_MESSAGES.emptyName,
+    });
+    expect(await changeAccount(db, { id: 'r1' }, true, { name: 'Jar', opening: '-1' })).toMatchObject({ ok: false });
+    expect(await changeAccount(db, { id: 'r1' }, true, { name: 'Jar', opening: '2000000' })).toEqual({
+      ok: false,
+      message: ACCOUNT_MESSAGES.amountRange,
+    });
+    expect(await changeAccount(db, { id: 'r1' }, false, edit)).toEqual({ ok: false, message: ACCOUNT_MESSAGES.notAllowed });
+    expect(calls.filter((c) => c.op === 'update')).toEqual([]);
+  });
+  it('saves only the trimmed name and the opening balance, on that account only', async () => {
+    const { db, calls } = fakeDb({ 'balance_records:update': { data: [{ id: 'r1' }], error: null } });
+    expect(await changeAccount(db, { id: 'r1' }, true, edit)).toEqual({ ok: true, message: ACCOUNT_MESSAGES.changed });
+    expect(calls.filter((c) => c.op === 'update').map((c) => c.args)).toEqual([
+      [{ name: 'Chequing', opening_balance: 120.5 }, 'id', 'r1', 'kind', ['account', 'savings'], 'id'],
+    ]);
+  });
+  it('lets an empty opening balance mean 0', async () => {
+    const { db, calls } = fakeDb({ 'balance_records:update': { data: [{ id: 'r1' }], error: null } });
+    expect((await changeAccount(db, { id: 'r1' }, true, { name: 'Jar', opening: '' })).ok).toBe(true);
+    expect(calls.find((c) => c.op === 'update')?.args[0]).toEqual({ name: 'Jar', opening_balance: 0 });
+  });
+  it('says no when the database saves nothing or refuses', async () => {
+    const none = fakeDb({ 'balance_records:update': { data: [], error: null } }).db;
+    expect(await changeAccount(none, { id: 'r1' }, true, edit)).toEqual({ ok: false, message: ACCOUNT_MESSAGES.notAllowed });
+    const offline = fakeDb({ 'balance_records:update': 'throw' }).db;
+    expect(await changeAccount(offline, { id: 'r1' }, true, edit)).toEqual({ ok: false, message: ACCOUNT_MESSAGES.failed });
+  });
+  it('starts the form with the amount as typed', () => {
+    expect(amountText(0)).toBe('0');
+    expect(amountText(12.5)).toBe('12.50');
   });
 });

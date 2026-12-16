@@ -13,7 +13,7 @@ begin
   end if;
 end $$;
 
-select plan(43);
+select plan(54);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -249,6 +249,32 @@ select is((select current_balance from public.balance_record_totals where balanc
   'an archived account keeps its balance');
 select is((select count(*) from public.transactions where balance_record_id = pg_temp.id('kit_wallet') and deleted_at is null), 1::bigint,
   'an archived account keeps its entries');
+
+-- 5. Changing an account's name and opening balance (STEW-159) -----------------------------
+-- The app's Edit account saves name and opening_balance straight to balance_records; the existing
+-- update rule (can_edit_budget) decides who may, and the audit trigger records it as before.
+select pg_temp.add_person('Oaks', 'Lee', 'child', (current_date - interval '20 years')::date);
+update public.people set first_signed_in_at = now() where id = pg_temp.id('Lee');
+select ok(pg_temp.add_record('Lee', pg_temp.budget_of('Lee'), 'account', 'Card', 'lee_card', 30) in ('main', 'plain'), 'setup: a grown child adds their own account');
+create function pg_temp.change_sql(p_key text, p_name text, p_opening numeric) returns text
+language sql as $$
+  select format('update public.balance_records set name = %L, opening_balance = %s where id = %L and kind in (''account'', ''savings'')',
+    p_name, p_opening, pg_temp.id(p_key))
+$$;
+select is(pg_temp.try_as('Kit', pg_temp.change_sql('kit_jar', 'Coin jar', 3)), 'ok:1', 'edit: a child changes their own account''s name and opening balance');
+select is((select name || ' ' || opening_balance from public.balance_records where id = pg_temp.id('kit_jar')), 'Coin jar 3.00',
+  'edit: the new name and opening balance read back');
+select is(pg_temp.try_as('Pat', pg_temp.change_sql('kit_wallet', 'Wallet', 20)), 'ok:1', 'edit: a parent changes an under-18 child''s account');
+select is((select current_balance from public.balance_record_totals where balance_record_id = pg_temp.id('kit_wallet')), 30.00::numeric,
+  'edit: the current balance moves with the opening balance (20 plus the 10 entry)');
+select is((select count(*) from public.audit_events where table_name = 'balance_records' and row_id = pg_temp.id('kit_wallet')
+  and actor_person_id = pg_temp.id('Pat') and (after ->> 'opening_balance')::numeric = 20 and (before ->> 'opening_balance')::numeric = 12.50),
+  1::bigint, 'edit: a parent''s change to a child''s account is in the history, before and after');
+select is(pg_temp.try_as('Lee', pg_temp.change_sql('lee_card', 'Debit card', 35)), 'ok:1', 'edit: a grown child changes their own account');
+select is(pg_temp.try_as('Pat', pg_temp.change_sql('lee_card', 'Card', 900)), 'ok:0', 'edit: a parent can''t change an 18+ child''s account');
+select is(pg_temp.try_as('Ada', pg_temp.change_sql('kit_jar', 'Kite', 1)), 'ok:0', 'edit: an other adult can''t change a child''s account');
+select is(pg_temp.try_as('Eve', pg_temp.change_sql('kit_jar', 'Kite', 1)), 'ok:0', 'edit: nor someone from another household');
+select is(pg_temp.try_as('Kit', pg_temp.change_sql('kit_jar', 'Jar', -1)), '23514', 'edit: an opening balance below 0 is refused');
 
 select * from finish();
 rollback;
