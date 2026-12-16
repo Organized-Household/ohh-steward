@@ -241,6 +241,9 @@ export function whatHappened(e: HistoryEvent, names: HistoryNames): string {
     case 'pin_reset':
       return `Reset ${subject}'s PIN`;
     case 'password_set':
+      // DIP-STEW-164 D-8: a change from Preferences says so; the first password stays "set".
+      if (e.after?.pin === 'changed') return `${subject} changed their PIN`;
+      if (e.after?.password === 'changed') return `${subject} changed their password`;
       return `${subject} set their password`;
     case 'password_reset':
       return `Reset ${subject}'s password`;
