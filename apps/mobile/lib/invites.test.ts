@@ -70,6 +70,8 @@ describe('inviteRefusalMessage', () => {
   it('words each refusal for the screen', () => {
     expect(inviteRefusalMessage({ message: 'limit_reached' }, 'a@b.co').message).toBe(INVITE_MESSAGES.limitFamily);
     expect(inviteRefusalMessage({ message: 'limit_reached', hint: 'This plan is for one person' }, 'a@b.co').message).toBe(INVITE_MESSAGES.limitIndividual);
+    expect(inviteRefusalMessage({ message: 'limit_reached', hint: 'A family can have 2 parents' }, 'a@b.co').message).toBe('A family can have 2 parents.');
+    expect(inviteRefusalMessage({ message: 'limit_reached', hint: 'A family can have 5 children' }, 'a@b.co').message).toBe('A family can have 5 children.');
     expect(inviteRefusalMessage({ message: 'not_allowed' }, 'a@b.co').message).toBe(INVITE_MESSAGES.notAllowed);
     expect(inviteRefusalMessage({ message: 'already_member' }, 'a@b.co').errors.email).toBe('a@b.co is already in your household.');
     expect(inviteRefusalMessage({ message: 'details_missing' }, 'a@b.co').errors.birthMonth).toBe(INVITE_MESSAGES.birthMonthInvalid);

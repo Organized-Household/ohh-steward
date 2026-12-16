@@ -161,13 +161,14 @@ $$;
 -- Household a: parent Avery (owner), parent Blake, other adult Casey, child Sam (PIN),
 -- parent Rory (removed). Household b: parent Morgan, child Nell (no sign-in).
 select pg_temp.make_household('a', 'Avery');
+-- Rory is removed before the second parent joins: a family has at most 2 active parents (STEW-161).
+select pg_temp.add_person('a', 'Rory', 'parent', 'email');
+update public.people set status = 'removed' where id = pg_temp.id('Rory');
 select pg_temp.make_household('b', 'Morgan');
 select pg_temp.add_person('a', 'Blake', 'parent', 'email');
 select pg_temp.add_person('a', 'Casey', 'other_adult', 'email');
 select pg_temp.add_person('a', 'Sam', 'child', 'username_pin', 'sam');
 select pg_temp.add_person('b', 'Nell', 'child', 'none');
-select pg_temp.add_person('a', 'Rory', 'parent', 'email');
-update public.people set status = 'removed' where id = pg_temp.id('Rory');
 insert into public.balance_records (household_id, budget_id, kind, name, currency, opening_balance)
   select b.household_id, b.id, 'account', 'Test chequing', b.currency, 100
   from public.budgets b where b.owner_person_id = pg_temp.id('Avery') and b.kind = 'personal';

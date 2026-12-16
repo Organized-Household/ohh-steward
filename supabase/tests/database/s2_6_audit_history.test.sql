@@ -244,15 +244,16 @@ select is(pg_temp.next_event(pg_temp.id('h1')), 1::bigint, 'handing it back writ
 select ok((select actor_person_id is null from t_last), 'a change with nobody signed in records an empty who');
 
 -- Role (the client path is S3.2; written as the test owner with the owner signed in).
-select is(pg_temp.run_signed_in('owner', format('update public.people set role = %L where id = %L', 'parent', pg_temp.id('uncle'))),
-          'ok', 'the other adult is made a parent');
-select is(pg_temp.next_event(pg_temp.id('uncle')), 1::bigint, 'role change: exactly one row');
+-- The second parent is changed, not the uncle: h1 already has 2 parents (STEW-161).
+select is(pg_temp.run_signed_in('owner', format('update public.people set role = %L where id = %L', 'other_adult', pg_temp.id('p2'))),
+          'ok', 'the second parent is made an other adult');
+select is(pg_temp.next_event(pg_temp.id('p2')), 1::bigint, 'role change: exactly one row');
 select ok((select kind = 'role_changed' and table_name = 'people' and actor_person_id = pg_temp.id('owner')
-                  and before = '{"role": "other_adult"}'::jsonb and after = '{"role": "parent"}'::jsonb from t_last),
+                  and before = '{"role": "parent"}'::jsonb and after = '{"role": "other_adult"}'::jsonb from t_last),
           'role change: what, who, old and new role');
-select is(pg_temp.run_signed_in('owner', format('update public.people set role = %L where id = %L', 'other_adult', pg_temp.id('uncle'))),
+select is(pg_temp.run_signed_in('owner', format('update public.people set role = %L where id = %L', 'parent', pg_temp.id('p2'))),
           'ok', 'the role is changed back');
-select is(pg_temp.next_event(pg_temp.id('uncle')), 1::bigint, 'changing it back writes one row');
+select is(pg_temp.next_event(pg_temp.id('p2')), 1::bigint, 'changing it back writes one row');
 
 -- Removal and restore (the client path is S3.4).
 select is(pg_temp.run_signed_in('owner', format('update public.people set status = %L where id = %L', 'removed', pg_temp.id('uncle'))),

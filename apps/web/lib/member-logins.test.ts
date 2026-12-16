@@ -104,7 +104,7 @@ describe('add an adult (D-4)', () => {
 
   it('passes on the database refusals and makes no sign-in', async () => {
     for (const [error, status] of [['not_allowed', 403], ['username_taken', 409], ['limit_reached', 409]] as const) {
-      const { deps, calls } = fakeDeps({ prepareAdd: async () => ({ ok: false, error, hint: 'All 5 places are used' }) });
+      const { deps, calls } = fakeDeps({ prepareAdd: async () => ({ ok: false, error, hint: 'All 7 places are used' }) });
       const result = await read(await handleAddAdult(post('/api/people/add-adult', body, 'parent'), deps, tools));
       expect(result.status).toBe(status);
       expect(result.json.error).toBe(error);

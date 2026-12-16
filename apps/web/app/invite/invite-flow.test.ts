@@ -166,7 +166,9 @@ describe('Set a password', () => {
     const cases: [number, unknown, string][] = [
       [409, { error: 'email_exists' }, 'This email already has a Steward account. Sign in instead.'],
       [409, { error: 'already_in_household' }, 'This email already belongs to a household.'],
-      [409, { error: 'limit_reached', hint: 'All 5 places are used' }, 'All 5 places are used.'],
+      [409, { error: 'limit_reached', hint: 'All 7 places are used' }, 'All 7 places are used.'],
+      [409, { error: 'limit_reached', hint: 'A family can have 2 parents' }, 'A family can have 2 parents.'],
+      [409, { error: 'limit_reached', hint: '<b>other</b>' }, 'All 7 places are used.'],
       [410, { error: 'invite_closed' }, INVITE_MESSAGES.inviteClosed],
       [400, { error: 'weak_password' }, AUTH_MESSAGES.passwordWeak],
       [503, { error: '<b>other</b>' }, INVITE_MESSAGES.failed],

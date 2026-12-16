@@ -5,6 +5,7 @@ import { AUTH_MESSAGES, WEB_BASE_URL, normalizeEmail, passwordTooLong } from './
 import type { AppEnv } from './env';
 import { ADD_CHILD_MESSAGES, MAX_PERSON_NAME } from './people';
 import { normalizeHouseholdCode, normalizeUsername } from './kid-auth';
+import { placeLimitMessage } from './plans';
 
 /** Hidden Supabase Auth address of an adult made by a parent: `<random UUID>@members.ohh-steward.invalid` (D-1). */
 export const HIDDEN_MEMBER_EMAIL_DOMAIN = 'members.ohh-steward.invalid';
@@ -248,7 +249,7 @@ export function checkFirstPasswordForm(form: {
 export function addAdultMessage(error: AddAdultError, hint?: string | null): string {
   switch (error) {
     case 'limit_reached':
-      return hint === 'This plan is for one person' || hint === 'All 5 places are used' ? `${hint}.` : 'All 5 places are used.';
+      return placeLimitMessage(hint);
     case 'username_taken':
       return ADD_CHILD_MESSAGES.usernameTaken;
     case 'not_allowed':

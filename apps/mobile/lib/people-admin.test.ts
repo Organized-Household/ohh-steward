@@ -138,7 +138,8 @@ describe('remove, restore and delete through the route', () => {
   it('maps refusals without a retry', async () => {
     const cases: [number, unknown, string][] = [
       [403, { error: 'not_allowed' }, PEOPLE_ADMIN_MESSAGES.notAllowed],
-      [409, { error: 'limit_reached', hint: 'All 5 places are used' }, PEOPLE_ADMIN_MESSAGES.noPlace('Kit Test', 'All 5 places are used')],
+      [409, { error: 'limit_reached', hint: 'A family can have 2 parents' }, 'There’s no free place for Kit Test. A family can have 2 parents.'],
+      [409, { error: 'limit_reached', hint: '<b>x</b>' }, 'There’s no free place for Kit Test. All 7 places are used.'],
       [409, { error: 'limit_reached' }, PEOPLE_ADMIN_MESSAGES.noPlace('Kit Test', null)],
       [503, { error: 'not_configured' }, PEOPLE_ADMIN_MESSAGES.notConfigured],
       [503, { error: 'unavailable' }, PEOPLE_ADMIN_MESSAGES.failed],

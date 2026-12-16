@@ -106,9 +106,13 @@ insert into t_ids values
   ('h2', pg_temp.make_household('Lindqvist Test Home', 'Oskar Lindqvist', 'Pacific/Pago_Pago'));
 insert into t_ids select 'owner', owner_person_id from public.households where id = pg_temp.id('h1');
 insert into t_ids select 'owner2', owner_person_id from public.households where id = pg_temp.id('h2');
+insert into t_ids values ('p2', pg_temp.add_person(pg_temp.id('h1'), 'Kofi Mensah', 'parent'));
+-- h1 has 3 parents, as a household from before STEW-161 can (B-2 (a)). The limit trigger is off
+-- only while the third parent is set up.
+alter table public.people disable trigger people_limit;
+insert into t_ids values ('p3', pg_temp.add_person(pg_temp.id('h1'), 'Efua Mensah', 'parent'));
+alter table public.people enable trigger people_limit;
 insert into t_ids values
-  ('p2', pg_temp.add_person(pg_temp.id('h1'), 'Kofi Mensah', 'parent')),
-  ('p3', pg_temp.add_person(pg_temp.id('h1'), 'Efua Mensah', 'parent')),
   ('gone', pg_temp.add_person(pg_temp.id('h1'), 'Yaw Mensah', 'parent', null, 'removed')),
   ('kid', pg_temp.add_person(pg_temp.id('h1'), 'Abena Mensah', 'child',
                              (pg_temp.today(pg_temp.id('h1')) - interval '17 years')::date)),

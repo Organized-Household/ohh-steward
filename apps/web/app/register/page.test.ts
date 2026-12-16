@@ -52,7 +52,7 @@ describe('the sign-up page (D-1, D-2)', () => {
     expect(family).toContain('$1.99 /month');
     expect(family).toContain('$54.89 /year');
     expect(family).toContain('Steward Family, yearly');
-    expect(family).toContain('Household of up to 5');
+    expect(family).toContain('Household of up to 7');
     expect(family).toContain('Renews every year. Prices in US dollars.');
     const individual = textOf(render('individual'));
     expect(individual).toContain('$21.89 /year');
@@ -122,7 +122,7 @@ describe('the Individual sign-up says "account", not "household" (DIP-STEW-142)'
 
   it('shows no "household" on the Individual page, apart from the Family option card (D-1)', async () => {
     const html = renderToStaticMarkup(await RegisterPage({ searchParams: Promise.resolve({ plan: 'individual' }) }));
-    const familyCard = 'Up to 5 people, a budget for each, and a shared household budget';
+    const familyCard = 'Up to 7 people, a budget for each, and a shared household budget';
     const text = textOf(html);
     expect(text).toContain(familyCard);
     expect(text.replace(familyCard, '')).not.toMatch(/household/i);

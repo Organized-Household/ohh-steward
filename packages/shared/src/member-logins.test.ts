@@ -106,7 +106,8 @@ describe('messages', () => {
 
   it('uses the database hint for a full household', () => {
     expect(addAdultMessage('limit_reached', 'This plan is for one person')).toBe('This plan is for one person.');
-    expect(addAdultMessage('limit_reached', 'other')).toBe('All 5 places are used.');
+    expect(addAdultMessage('limit_reached', 'A family can have 2 parents')).toBe('A family can have 2 parents.');
+    expect(addAdultMessage('limit_reached', 'other')).toBe('All 7 places are used.');
     expect(addAdultMessage('username_taken')).toBe(
       'That username is already used in your household. If it belongs to someone you removed, restore them from Removed on People.',
     );

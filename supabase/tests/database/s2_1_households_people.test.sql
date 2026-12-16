@@ -160,19 +160,21 @@ select throws_ok(
   '23514', null, 'a display name over 60 characters is refused');
 
 -- ---------------------------------------------------------------------------
--- AC3 / TC-2.1-3: at most 5 active people
+-- AC3 / TC-2.1-3: at most 7 active people (STEW-161)
 -- ---------------------------------------------------------------------------
 create temporary table t_full as select pg_temp.make_household('Full Test Home', 'Alex Full') as id;
+-- 2 parents and 5 other adults: the most a family can hold.
+select pg_temp.add_person((select id from t_full), 'Second Parent', 'parent');
 create temporary table t_full_people as
-  select pg_temp.add_person((select id from t_full), 'Member ' || g) as id from generate_series(1, 4) g;
-select is(pg_temp.active_count((select id from t_full)), 5::bigint, 'the household has 5 active people');
+  select pg_temp.add_person((select id from t_full), 'Member ' || g) as id from generate_series(1, 5) g;
+select is(pg_temp.active_count((select id from t_full)), 7::bigint, 'the household has 7 active people');
 select throws_ok(
-  format($$ select pg_temp.add_person(%L, 'Sixth Person') $$, (select id from t_full)),
-  'P0001', 'limit_reached', 'a sixth active person is refused with limit_reached');
+  format($$ select pg_temp.add_person(%L, 'Eighth Person') $$, (select id from t_full)),
+  'P0001', 'limit_reached', 'an eighth active person is refused with limit_reached');
 select lives_ok(
   format($$ select pg_temp.add_person(%L, 'Former Member', 'other_adult', 'removed') $$, (select id from t_full)),
   'a person added as removed does not take a place');
-select is(pg_temp.active_count((select id from t_full)), 5::bigint, 'still 5 active people');
+select is(pg_temp.active_count((select id from t_full)), 7::bigint, 'still 7 active people');
 
 create temporary table t_m1 as select id from t_full_people limit 1;
 update public.people set status = 'removed' where id = (select id from t_m1);
@@ -181,7 +183,7 @@ select lives_ok(
   'removing a person frees a place');
 select throws_ok(
   format($$ update public.people set status = 'active' where id = %L $$, (select id from t_m1)),
-  'P0001', 'limit_reached', 'restoring a removed person when 5 are active is refused');
+  'P0001', 'limit_reached', 'restoring a removed person when 7 are active is refused');
 
 create temporary table t_m2 as select id from t_full_people offset 1 limit 1;
 update public.people set status = 'archived' where id = (select id from t_m2);
@@ -196,7 +198,7 @@ select lives_ok(
   'soft-deleting a person frees a place');
 select throws_ok(
   format($$ update public.people set deleted_at = null where id = %L $$, (select id from t_m3)),
-  'P0001', 'limit_reached', 'restoring a soft-deleted person when 5 are active is refused');
+  'P0001', 'limit_reached', 'restoring a soft-deleted person when 7 are active is refused');
 
 create temporary table t_m4 as select id from t_full_people offset 3 limit 1;
 select throws_ok(

@@ -198,7 +198,7 @@ describe('accepting with a new password (AC2, B-5)', () => {
 
   it('deletes only the sign-in it made when the accept is refused (R-1)', async () => {
     const refusals: [AcceptOutcome, number, Record<string, unknown>][] = [
-      [{ ok: false, error: 'limit_reached', hint: 'All 5 places are used' }, 409, { error: 'limit_reached', hint: 'All 5 places are used' }],
+      [{ ok: false, error: 'limit_reached', hint: 'All 7 places are used' }, 409, { error: 'limit_reached', hint: 'All 7 places are used' }],
       [{ ok: false, error: 'invite_closed' }, 410, { error: 'invite_closed' }],
       [{ ok: false, error: 'not_allowed' }, 410, { error: 'invite_closed' }],
       [{ ok: false, error: 'already_in_household' }, 409, { error: 'already_in_household' }],

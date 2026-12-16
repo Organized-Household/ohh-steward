@@ -209,10 +209,12 @@ $$;
 -- Oaks: Pat (owner), Sam (parent), Kit (child, 10), Ada (other adult), Zed (parent, to be removed).
 -- Elms: Eve (owner, the only parent), Ned (child, 10). Pines: Ivy (owner), Jo (parent), Mo (child, 12).
 select pg_temp.make_household('Oaks', 'Pat');
+-- Zed is removed before Sam joins: a family has at most 2 active parents (STEW-161).
+select pg_temp.add_person('Oaks', 'Zed', 'parent');
+select is(pg_temp.try_as('Pat', format('select public.remove_person(%L)', pg_temp.id('Zed'))), 'ok:1', 'setup: the owner removes Zed');
 select pg_temp.add_person('Oaks', 'Sam', 'parent');
 select pg_temp.add_person('Oaks', 'Kit', 'child', (current_date - interval '10 years')::date);
 select pg_temp.add_person('Oaks', 'Ada', 'other_adult');
-select pg_temp.add_person('Oaks', 'Zed', 'parent');
 select pg_temp.make_household('Elms', 'Eve');
 select pg_temp.add_person('Elms', 'Ned', 'child', (current_date - interval '10 years')::date);
 select pg_temp.make_household('Pines', 'Ivy');
@@ -229,7 +231,6 @@ select is(pg_temp.try_as('Kit', pg_temp.spend_sql(pg_temp.budget_of('Kit'), 'Kit
 select is(pg_temp.try_as('Sam', pg_temp.spend_sql(pg_temp.budget_of('Kit'), 'Kit_acct', 6)), 'ok:1', 'setup: a parent adds spending in the child''s budget');
 select is(pg_temp.try_as('Sam', pg_temp.spend_sql(pg_temp.household_budget('Oaks'), 'Oaks_acct', 30)), 'ok:1', 'setup: the other parent adds spending in the household budget');
 select is(pg_temp.try_as('Ivy', pg_temp.spend_sql(pg_temp.budget_of('Ivy'), 'Ivy_acct', 9)), 'ok:1', 'setup: the Pines owner adds spending in their own budget');
-select is(pg_temp.try_as('Pat', format('select public.remove_person(%L)', pg_temp.id('Zed'))), 'ok:1', 'setup: the owner removes Zed');
 select is(private.places_used(pg_temp.id('Oaks')), 4, 'Oaks uses 4 places (Zed removed)');
 
 -- Grants -------------------------------------------------------------------------------------

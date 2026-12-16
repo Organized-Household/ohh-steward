@@ -3,7 +3,7 @@
 // database is the real gate: it refuses anyone who may not act, and removed_people() says who may
 // be restored or deleted for good (an adult child, checked by age there). Hiding a button here is
 // convenience only.
-import type { PeopleManageAction } from '@ohh/shared';
+import { placeLimitMessage, type PeopleManageAction } from '@ohh/shared';
 import type { RpcClient } from './idle-settings';
 import type { FetchLike } from './kid-sign-in';
 import { PERSON_ROLES, type PersonRole } from './me';
@@ -43,7 +43,7 @@ export const PEOPLE_ADMIN_MESSAGES = {
   restoredNotUnblocked: 'Restored, but their sign-in wasn’t unblocked. Try again.',
   deletedSignInKept: (name: string) => `${name} is deleted. Their sign-in couldn’t be deleted, but it stays blocked.`,
   notAllowed: 'You can’t do this for this person.',
-  noPlace: (name: string, hint: string | null) => `There’s no free place for ${name}. ${hint ? `${hint}.` : 'All 5 places are used.'}`,
+  noPlace: (name: string, hint: string | null) => `There’s no free place for ${name}. ${placeLimitMessage(hint)}`,
   notConfigured: 'Removing people is not set up yet.',
   failed: 'Couldn’t reach Steward. Check your connection and try again.',
 } as const;

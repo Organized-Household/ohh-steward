@@ -42,6 +42,11 @@ export const ADD_ADULT_TEXT = {
   addedWithoutDetails: 'They were added, but we couldn’t show their login. The account owner can give them a new one with Reset password.',
 } as const;
 
+/** The ?only= value People passes when just one adult role has room; anything else offers both. */
+export function adultRoleOnly(value: unknown): 'parent' | 'other_adult' | null {
+  return value === 'parent' || value === 'other_adult' ? value : null;
+}
+
 export const RESET_PASSWORD_TEXT = {
   button: 'Reset password',
   confirm: (name: string) => `Give ${name} a new temporary password? Their current password stops working at once.`,

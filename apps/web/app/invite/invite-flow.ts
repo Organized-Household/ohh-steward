@@ -9,6 +9,7 @@ import {
   isInviteToken,
   normalizeEmail,
   needsTwoStepCode,
+  placeLimitMessage,
   signInMessage,
   verifyTwoStepCode,
   withEmail,
@@ -101,7 +102,7 @@ function acceptAnswer(status: number, body: Record<string, unknown>, email: stri
     case 'limit_reached':
       return {
         kind: 'ended',
-        message: body.hint === 'This plan is for one person' ? INVITE_MESSAGES.limitIndividual : INVITE_MESSAGES.limitFamily,
+        message: placeLimitMessage(body.hint),
       };
     case 'invite_closed':
       return { kind: 'ended', message: INVITE_MESSAGES.inviteClosed };

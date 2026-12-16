@@ -117,10 +117,15 @@ begin
   perform pg_temp.make_household('b', 'Pat');
   perform pg_temp.add_person('b', 'Quinn', 'child', (current_date - interval '9 years')::date);
   perform pg_temp.make_household('c', 'Olive');
-  perform pg_temp.add_person('c', 'Morgan', 'parent');
-  perform pg_temp.add_person('c', 'Nico', 'parent');
+  -- Rory is removed before the second parent joins: a family has at most 2 active parents (STEW-161).
   perform pg_temp.add_person('c', 'Rory', 'parent');
   update public.people set status = 'removed' where id = pg_temp.id('Rory');
+  perform pg_temp.add_person('c', 'Morgan', 'parent');
+  -- c has 3 parents, as a household from before STEW-161 can (B-2 (a)). The limit trigger is off
+  -- only while Nico is set up.
+  alter table public.people disable trigger people_limit;
+  perform pg_temp.add_person('c', 'Nico', 'parent');
+  alter table public.people enable trigger people_limit;
   perform pg_temp.add_person('c', 'Dana', 'other_adult');
   update public.people set status = 'removed', deleted_at = now() where id = pg_temp.id('Dana');
 end $$;

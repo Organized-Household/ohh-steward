@@ -117,15 +117,17 @@ select throws_ok(
          (select id from t_h), (select id from t_ids where name = 'owner')),
   '23514', null, 'a household budget with an owner is refused');
 
--- Fill the household: owner + 4 = 5 people, + household budget = 6 live budgets.
+-- Fill the household: owner + 6 = 7 people, + household budget = 8 live budgets (STEW-161).
 insert into t_ids values
   ('p2', pg_temp.add_person((select id from t_h), 'Bea Okafor', 'parent')),
   ('p3', pg_temp.add_person((select id from t_h), 'Cal Okafor', 'child')),
   ('p4', pg_temp.add_person((select id from t_h), 'Dee Okafor', 'child')),
-  ('p5', pg_temp.add_person((select id from t_h), 'Eli Okafor'));
-select is(pg_temp.live_budgets((select id from t_h)), 6::bigint, 'with 5 active people there are 6 live budgets');
+  ('p5', pg_temp.add_person((select id from t_h), 'Eli Okafor')),
+  ('pa', pg_temp.add_person((select id from t_h), 'Ivo Okafor', 'child')),
+  ('pb', pg_temp.add_person((select id from t_h), 'Jem Okafor', 'child'));
+select is(pg_temp.live_budgets((select id from t_h)), 8::bigint, 'with 7 active people there are 8 live budgets');
 
--- A removed person joins with an archived budget, which cannot be brought back while 6 are live.
+-- A removed person joins with an archived budget, which cannot be brought back while 8 are live.
 insert into t_ids values ('gone', pg_temp.add_person((select id from t_h), 'Fay Okafor', 'other_adult', 'removed'));
 select ok((select archived_at is not null from public.budgets
            where id = pg_temp.personal_budget((select id from t_ids where name = 'gone'))),
@@ -133,8 +135,8 @@ select ok((select archived_at is not null from public.budgets
 select throws_ok(
   format($$ update public.budgets set archived_at = null where id = %L $$,
          pg_temp.personal_budget((select id from t_ids where name = 'gone'))),
-  'P0001', 'limit_reached', 'a 7th live budget is refused');
-select is(pg_temp.live_budgets((select id from t_h)), 6::bigint, 'still 6 live budgets');
+  'P0001', 'limit_reached', 'a 9th live budget is refused');
+select is(pg_temp.live_budgets((select id from t_h)), 8::bigint, 'still 8 live budgets');
 
 -- The budget follows its person out and back in.
 update public.people set status = 'removed' where id = (select id from t_ids where name = 'p5');
@@ -142,8 +144,8 @@ select ok((select archived_at is not null from public.budgets
            where id = pg_temp.personal_budget((select id from t_ids where name = 'p5'))),
           'removing a person archives their budget');
 insert into t_ids values ('p6', pg_temp.add_person((select id from t_h), 'Gus Okafor'));
-select is(pg_temp.live_budgets((select id from t_h)), 6::bigint,
-          'after a removal a new person can join and the household has 6 live budgets again');
+select is(pg_temp.live_budgets((select id from t_h)), 8::bigint,
+          'after a removal a new person can join and the household has 8 live budgets again');
 update public.people set status = 'archived' where id = (select id from t_ids where name = 'p6');
 select ok((select archived_at is not null from public.budgets
            where id = pg_temp.personal_budget((select id from t_ids where name = 'p6'))),

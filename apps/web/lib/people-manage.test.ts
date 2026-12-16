@@ -118,10 +118,10 @@ describe('people manage route (DIP-S5.5 D-2)', () => {
       status: 403,
       json: { error: 'not_allowed' },
     });
-    const full = fakeDeps({}, { ok: false, error: 'limit_reached', hint: 'All 5 places are used' });
+    const full = fakeDeps({}, { ok: false, error: 'limit_reached', hint: 'All 7 places are used' });
     expect(await read(await handlePeopleManage(post({ action: 'restore', personId: PERSON }), full.deps))).toMatchObject({
       status: 409,
-      json: { error: 'limit_reached', hint: 'All 5 places are used' },
+      json: { error: 'limit_reached', hint: 'All 7 places are used' },
     });
     expect([...refused.calls, ...full.calls].some((c) => /^(block|unblock|deleteSignIn):/.test(c))).toBe(false);
   });

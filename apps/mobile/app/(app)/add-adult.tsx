@@ -1,6 +1,6 @@
 import { addAdultUrl, MAX_PERSON_NAME } from '@ohh/shared';
 import { Banner, Button, Input, Text } from '@ohh/shared/ui';
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Chip } from '../../components/Chip';
@@ -8,7 +8,7 @@ import { LoginCard } from '../../components/LoginCard';
 import { LoadProblem } from '../../components/LoadProblem';
 import { ShellPage } from '../../components/ShellPage';
 import { loadMe } from '../../lib/me';
-import { ADD_ADULT_TEXT, addAdult, checkAddAdultForm, type AddAdultErrors, type AddAdultForm } from '../../lib/member-logins';
+import { ADD_ADULT_TEXT, addAdult, adultRoleOnly, checkAddAdultForm, type AddAdultErrors, type AddAdultForm } from '../../lib/member-logins';
 import { PEOPLE_PATH, PEOPLE_TEXT } from '../../lib/people';
 import { useAuth } from '../../lib/session';
 import type { MemberLogin } from '@ohh/shared';
@@ -21,10 +21,12 @@ type Made = { name: string; login: MemberLogin } | null;
 export default function AddAdult() {
   const { config, client, state } = useAuth();
   const router = useRouter();
+  // People passes ?only= when the family has room for just one of the two roles (DIP-STEW-161).
+  const only = adultRoleOnly(useLocalSearchParams<{ only?: string }>().only);
   // DIP-STEW-139 D-4: a failed "who am I" read is its own state, never read as "not a parent".
   const [isParent, setIsParent] = useState<boolean | 'error' | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [form, setForm] = useState<AddAdultForm>({ displayName: '', role: 'other_adult', username: '' });
+  const [form, setForm] = useState<AddAdultForm>({ displayName: '', role: only ?? 'other_adult', username: '' });
   const [errors, setErrors] = useState<AddAdultErrors>({});
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -112,8 +114,12 @@ export default function AddAdult() {
       />
       <Text variant="label">{ADD_ADULT_TEXT.roleLabel}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Chip label={ADD_ADULT_TEXT.parent} selected={form.role === 'parent'} onPress={() => change({ role: 'parent' })} />
-        <Chip label={ADD_ADULT_TEXT.otherAdult} selected={form.role === 'other_adult'} onPress={() => change({ role: 'other_adult' })} />
+        {only !== 'other_adult' ? (
+          <Chip label={ADD_ADULT_TEXT.parent} selected={form.role === 'parent'} onPress={() => change({ role: 'parent' })} />
+        ) : null}
+        {only !== 'parent' ? (
+          <Chip label={ADD_ADULT_TEXT.otherAdult} selected={form.role === 'other_adult'} onPress={() => change({ role: 'other_adult' })} />
+        ) : null}
       </View>
       <Text tone="mid">{form.role === 'parent' ? ADD_ADULT_TEXT.parentHelp : ADD_ADULT_TEXT.otherAdultHelp}</Text>
       <Input

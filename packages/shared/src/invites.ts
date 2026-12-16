@@ -118,7 +118,7 @@ export function checkInvitePassword(password: unknown): 'missing' | 'too_long' |
 }
 
 export const INVITE_MESSAGES = {
-  limitFamily: 'All 5 places are used.',
+  limitFamily: 'All 7 places are used.',
   limitIndividual: 'This plan is for one person.',
   notAllowed: 'Only a parent can invite people.',
   alreadyMember: '{email} is already in your household.',
