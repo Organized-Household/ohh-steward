@@ -53,7 +53,10 @@ function fakeDb(answers: Record<string, Answer>) {
     rpc: (fn: string) => (calls.push({ table: fn, op: 'rpc', args: [] }), reply(fn)),
     from: (table: string) => ({
       select: (columns: string) => (calls.push({ table, op: 'select', args: [columns] }), query(table)),
-      insert: (row: unknown) => (calls.push({ table, op: 'insert', args: [row] }), reply(`${table}:insert`)),
+      insert: (row: unknown) => {
+        calls.push({ table, op: 'insert', args: [row] });
+        return { select: (c: string) => (calls.push({ table, op: 'select', args: [c] }), reply(`${table}:insert`)) };
+      },
       update: (row: unknown) => {
         calls.push({ table, op: 'update', args: [row] });
         const q = {
@@ -384,6 +387,11 @@ describe('saving', () => {
     const { db, calls } = fakeDb({});
     expect(await addEntry(db, account(), draft)).toEqual({ ok: true });
     expect(calls.find((c) => c.op === 'insert')?.args[0]).toEqual(toInsert(account(), draft));
+  });
+  it('gives back the new entry\'s id for Favourites (STEW-160)', async () => {
+    const { db, calls } = fakeDb({ 'transactions:insert': { data: [{ id: 'e9' }], error: null } });
+    expect(await addEntry(db, account(), draft)).toEqual({ ok: true, id: 'e9' });
+    expect(calls).toContainEqual({ table: 'transactions', op: 'select', args: ['id'] });
   });
   it('shows a refusal in plain words and reloads when something was removed', async () => {
     const { db } = fakeDb({ 'transactions:insert': { data: null, error: { code: '42501' } } });

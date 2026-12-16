@@ -1,13 +1,28 @@
 import { sizes } from '@ohh/shared';
 import { Banner, Button, Card, Input, Text, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Heart } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { Chip } from '../../components/Chip';
 import { ShellPage } from '../../components/ShellPage';
 import { ACCOUNTS_PATH } from '../../lib/accounts';
 import { readBudgetParam, readEntryParam } from '../../lib/add-spending';
+import {
+  asFavouritesClient,
+  FAVOURITE_MESSAGES,
+  FAVOURITE_TEXT,
+  favouriteKey,
+  fillFromFavourite,
+  isFull,
+  loadFavourites,
+  matchKey,
+  pillLabel,
+  pillsFor,
+  removeFavourite,
+  saveFavourite,
+  type Favourite,
+} from '../../lib/favourites';
 import { budgetLabel } from '../../lib/home';
 import { formatMoney } from '../../lib/money';
 import { useAuth } from '../../lib/session';
@@ -57,6 +72,9 @@ import { LoadProblem } from '../../components/LoadProblem';
 // with the budget being looked at; `?entry=<id>` opens one entry to change (B-2). Who added and who
 // changed the entry is recorded by the database, never sent from here. Spending can be split
 // across categories (S11.6; DIP-S11.6 D-7): the parts have to add up to the amount before Save.
+// Favourites (STEW-160; DIP-STEW-160 D-5): pills at the top fill the form with today's date, and a
+// heart beside "What was it" makes the saved entry a favourite. A save from a pill is an ordinary new
+// entry, so a child's daily limit and Ask to buy are unchanged.
 const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
 
 type OkState = Extract<FormState, { status: 'ok' }>;
@@ -65,6 +83,7 @@ export default function AddSpending() {
   const { config, client: supabase, state } = useAuth();
   const client = useMemo(() => (supabase ? asEntryClient(supabase) : null), [supabase]);
   const splitClient = useMemo(() => (supabase ? asSplitClient(supabase) : null), [supabase]);
+  const favClient = useMemo(() => (supabase ? asFavouritesClient(supabase) : null), [supabase]);
   const router = useRouter();
   const params = useLocalSearchParams<{ budget?: string | string[]; entry?: string | string[] }>();
   const budgetParam = readBudgetParam(params.budget);
@@ -82,18 +101,31 @@ export default function AddSpending() {
   const [parts, setParts] = useState<SplitPartInput[] | null>(null);
   const [splitError, setSplitError] = useState<string | null>(null);
   const [askingMoneyIn, setAskingMoneyIn] = useState(false);
+  /** The person's own favourites (null until read, or when they can't be); none when editing. */
+  const [favourites, setFavourites] = useState<Favourite[] | null>(null);
+  const [heartOn, setHeartOn] = useState(false);
+  const [favMessage, setFavMessage] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<Favourite | null>(null);
+  const [savedNote, setSavedNote] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!client) return;
-    const result = await loadForm(client, { budgetId: budgetParam, entryId: entryParam });
+    const [result, favs] = await Promise.all([
+      loadForm(client, { budgetId: budgetParam, entryId: entryParam }),
+      favClient && !entryParam ? loadFavourites(favClient) : Promise.resolve(null),
+    ]);
     setForm(result);
+    setFavourites(favs);
+    setHeartOn(false);
+    setFavMessage(null);
+    setRemoving(null);
     if (result.status !== 'ok') return;
     setBudgetId(result.budget.id);
     setParts(result.parts.length > 0 ? partsFromSaved(result.parts) : null);
     setSplitError(null);
     setAskingMoneyIn(false);
     setInput(startingInput(accountsFor(result.accounts, result.budget.id), result.categories, result.today, result.entry));
-  }, [client, budgetParam, entryParam]);
+  }, [client, favClient, budgetParam, entryParam]);
 
   useEffect(() => {
     if (state.status !== 'signed-in') return;
@@ -138,6 +170,56 @@ export default function AddSpending() {
     setInput((current) => (current ? { ...current, ...next } : current));
     setFieldError(null);
     setMessage(null);
+    setFavMessage(null);
+  }
+
+  const pills = favourites && !ok.entry ? pillsFor(favourites, ok.budgets) : [];
+  // B-2 (b): no heart on a split entry, and none when changing an entry that already exists.
+  const showHeart = !ok.entry && favourites !== null && parts === null;
+
+  // D-5: a pill fills the form (its own budget, today's date) and shows the heart filled.
+  function fillFromPill(favourite: Favourite) {
+    if (!ok.budgets.some((b) => b.id === favourite.budgetId)) return;
+    setBudgetId(favourite.budgetId);
+    setPickingBudget(false);
+    setPickingAccount(false);
+    changeParts(null);
+    setAskingMoneyIn(false);
+    setInput(fillFromFavourite(favourite, accountsFor(ok.accounts, favourite.budgetId), ok.categories, ok.today));
+    setFieldError(null);
+    setMessage(null);
+    setFavMessage(null);
+    setHeartOn(true);
+  }
+
+  function toggleHeart() {
+    if (!input || !favourites) return;
+    if (heartOn) {
+      setHeartOn(false);
+      setFavMessage(null);
+      return;
+    }
+    if (isFull(favourites, input.description, input.categoryId)) {
+      setFavMessage(FAVOURITE_MESSAGES.full);
+      return;
+    }
+    setFavMessage(null);
+    setHeartOn(true);
+  }
+
+  async function confirmRemove() {
+    if (!favClient || !removing || busy) return;
+    const target = removing;
+    setBusy(true);
+    const removed = await removeFavourite(favClient, target.id);
+    setBusy(false);
+    setRemoving(null);
+    if (!removed) {
+      setFavMessage(FAVOURITE_MESSAGES.failed);
+      return;
+    }
+    setFavourites((list) => (list ? list.filter((f) => f.id !== target.id) : list));
+    if (input && matchKey(input.description, input.categoryId) === favouriteKey(target)) setHeartOn(false);
   }
 
   function changeParts(next: SplitPartInput[] | null) {
@@ -212,6 +294,14 @@ export default function AddSpending() {
         : ok.entry
           ? await changeEntry(client, ok.entry.id, checked.draft)
           : await addEntry(client, chosen, checked.draft);
+    if (result.ok && !split && heartOn && favClient && 'id' in result && result.id) {
+      // B-1 (a): the entry is saved either way; if Favourites refuses, say so briefly, then close.
+      const fav = await saveFavourite(favClient, result.id);
+      if (!fav.ok) {
+        setSavedNote(fav.full ? FAVOURITE_MESSAGES.notAdded : fav.message);
+        await new Promise((resolve) => setTimeout(resolve, 1800));
+      }
+    }
     setBusy(false);
     if (result.ok) {
       if (router.canGoBack()) router.back();
@@ -244,6 +334,23 @@ export default function AddSpending() {
 
   return (
     <ShellPage title={title} back="/home">
+      {pills.length > 0 ? (
+        <FavouritePills
+          pills={pills}
+          currencyOf={(f) => ok.budgets.find((b) => b.id === f.budgetId)?.currency ?? budget.currency}
+          onUse={fillFromPill}
+          onRemove={(f) => setRemoving(f)}
+        />
+      ) : null}
+      {removing ? (
+        <Card>
+          <View style={{ gap: 8 }}>
+            <Text>{FAVOURITE_TEXT.removeQuestion(removing.description)}</Text>
+            <Button label={FAVOURITE_TEXT.removeYes} variant="accent" disabled={busy} onPress={() => void confirmRemove()} />
+            <Button label={FAVOURITE_TEXT.keep} variant="secondary" disabled={busy} onPress={() => setRemoving(null)} />
+          </View>
+        </Card>
+      ) : null}
       <View style={{ gap: 8, alignItems: 'flex-start' }}>
         {ok.budgets.length > 1 && !ok.entry ? (
           <Chip
@@ -288,14 +395,20 @@ export default function AddSpending() {
             onChangeText={(amountText) => change({ amountText })}
             error={fieldError?.field === 'amount' ? fieldError.message : undefined}
           />
-          <Input
-            id="entry-description"
-            label={ENTRY_TEXT.whatWasIt}
-            value={input.description}
-            maxLength={DESCRIPTION_MAX}
-            onChangeText={(description) => change({ description })}
-            error={fieldError?.field === 'description' ? fieldError.message : undefined}
-          />
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Input
+                id="entry-description"
+                label={ENTRY_TEXT.whatWasIt}
+                value={input.description}
+                maxLength={DESCRIPTION_MAX}
+                onChangeText={(description) => change({ description })}
+                error={fieldError?.field === 'description' ? fieldError.message : undefined}
+              />
+            </View>
+            {showHeart ? <HeartButton on={heartOn} onPress={toggleHeart} /> : null}
+          </View>
+          {favMessage ? <Text tone="warn">{favMessage}</Text> : null}
 
           {parts ? (
             <SplitParts
@@ -358,6 +471,7 @@ export default function AddSpending() {
           ) : null}
 
           {message ? <Banner tone="error" title={message} /> : null}
+          {savedNote ? <Text tone="mid">{savedNote}</Text> : null}
           <Button label={busy ? ENTRY_TEXT.saving : ENTRY_TEXT.save} disabled={busy} onPress={() => void save()} />
           {ok.entry && !confirmingDelete ? (
             <Button label={ENTRY_TEXT.delete} variant="secondary" disabled={busy} onPress={() => setConfirmingDelete(true)} />
@@ -379,6 +493,70 @@ export default function AddSpending() {
         </>
       )}
     </ShellPage>
+  );
+}
+
+// D-5: one sideways row of pills, most used first. A tap fills the form; a long press asks to remove.
+function FavouritePills({
+  pills,
+  currencyOf,
+  onUse,
+  onRemove,
+}: {
+  pills: Favourite[];
+  currencyOf: (favourite: Favourite) => string;
+  onUse: (favourite: Favourite) => void;
+  onRemove: (favourite: Favourite) => void;
+}) {
+  const colors = useThemeColors();
+  return (
+    <View style={{ gap: 4 }}>
+      <Text variant="small" tone="mid">
+        {FAVOURITE_TEXT.pills}
+      </Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {pills.map((f) => {
+          const label = pillLabel(f, currencyOf(f));
+          return (
+            <Pressable
+              key={f.id}
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              accessibilityHint={FAVOURITE_TEXT.removeQuestion(f.description)}
+              onPress={() => onUse(f)}
+              onLongPress={() => onRemove(f)}
+              style={{
+                minHeight: sizes.minTouch,
+                justifyContent: 'center',
+                paddingHorizontal: 14,
+                borderRadius: sizes.minTouch / 2,
+                borderWidth: 1,
+                borderColor: colors.line,
+                backgroundColor: colors.card,
+              }}
+            >
+              <Text variant="label">{label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
+// D-5: outline when off, filled in the person's main colour when on.
+function HeartButton({ on, onPress }: { on: boolean; onPress: () => void }) {
+  const colors = useThemeColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={on ? FAVOURITE_TEXT.remove : FAVOURITE_TEXT.add}
+      accessibilityState={{ selected: on }}
+      onPress={onPress}
+      style={{ width: sizes.minTouch, height: sizes.minTouch, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Heart size={24} color={on ? colors.dark : colors.ink} fill={on ? colors.dark : 'none'} />
+    </Pressable>
   );
 }
 
