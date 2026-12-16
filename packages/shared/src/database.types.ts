@@ -265,6 +265,44 @@ isOneToOne: false
       referencedColumns: ["household_id","id"]
     }
                   ]
+                },"favourites": {
+                  Row: {
+                    "amount": number,"balance_record_id": string | null,"budget_id": string,"category_id": string | null,"created_at": string,"description": string,"direction": Database["public"]['Enums']["transaction_direction"],"household_id": string,"id": string,"last_used_at": string,"match_key": string | null,"person_id": string,"use_count": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"balance_record_id"?: string | null,"budget_id": string,"category_id"?: string | null,"created_at"?: string,"description": string,"direction": Database["public"]['Enums']["transaction_direction"],"household_id": string,"id"?: string,"last_used_at"?: string,"match_key"?: never,"person_id": string,"use_count"?: number
+                  }
+                  Update: {
+                    "amount"?: number,"balance_record_id"?: string | null,"budget_id"?: string,"category_id"?: string | null,"created_at"?: string,"description"?: string,"direction"?: Database["public"]['Enums']["transaction_direction"],"household_id"?: string,"id"?: string,"last_used_at"?: string,"match_key"?: never,"person_id"?: string,"use_count"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "favourites_budget"
+      columns: ["household_id","budget_id"]
+isOneToOne: false
+      referencedRelation: "budgets"
+      referencedColumns: ["household_id","id"]
+    },{
+      foreignKeyName: "favourites_category_in_household"
+      columns: ["household_id","category_id"]
+isOneToOne: false
+      referencedRelation: "categories"
+      referencedColumns: ["household_id","id"]
+    },{
+      foreignKeyName: "favourites_person"
+      columns: ["household_id","person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["household_id","id"]
+    },{
+      foreignKeyName: "favourites_record_in_budget"
+      columns: ["budget_id","balance_record_id"]
+isOneToOne: false
+      referencedRelation: "balance_records"
+      referencedColumns: ["budget_id","id"]
+    }
+                  ]
                 },"households": {
                   Row: {
                     "billing_period": Database["public"]['Enums']["billing_period"],"color_pair": string,"created_at": string,"id": string,"login_code": string,"name": string,"nickname": string | null,"owner_person_id": string,"parent_visibility": boolean,"plan": Database["public"]['Enums']["plan_kind"],"subscription_status": Database["public"]['Enums']["subscription_status"],"time_zone": string
@@ -804,6 +842,9 @@ isOneToOne: false
                            },
 "restore_person":
 { Args: { "p_person_id": string }; Returns: string
+                           },
+"save_favourite":
+{ Args: { "p_transaction_id": string }; Returns: Json
                            },
 "save_plan":
 { Args: { "p_lines": Json,"p_period_id": string }; Returns: undefined

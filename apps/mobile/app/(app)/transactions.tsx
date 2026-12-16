@@ -1,7 +1,7 @@
 import { sizes } from '@ohh/shared';
 import { Banner, Button, Card, Text, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Heart } from 'lucide-react-native';
 import { useContext, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,17 @@ import { AddSpendingButton } from '../../components/AddSpendingButton';
 import { Chip } from '../../components/Chip';
 import { ShellBottomInsetContext, ShellPage } from '../../components/ShellPage';
 import { addSpendingHref, editEntryHref, readBudgetParam } from '../../lib/add-spending';
+import {
+  asFavouritesClient,
+  canFavouriteEntry,
+  FAVOURITE_MESSAGES,
+  FAVOURITE_TEXT,
+  findMatch,
+  loadFavourites,
+  removeFavourite,
+  saveFavourite,
+  type Favourite,
+} from '../../lib/favourites';
 import {
   accountChips,
   amountLabel,
@@ -37,7 +48,9 @@ import { LoadProblem } from '../../components/LoadProblem';
 // or one, with who added and who changed each entry. A tap opens the entry on the Add spending
 // screen (read-only when the person can only view; Delete lives there). Deleted entries of the month
 // sit at the end with Restore, only for someone who can edit the budget. Savings goal moves (S6.8)
-// are listed but not opened, deleted or restored here.
+// are listed but not opened, deleted or restored here. Favourites (STEW-160; DIP-STEW-160 D-6): a heart
+// on each card the person may favourite adds it at once; a filled heart removes the favourite only,
+// never the entry.
 const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
 
 type OkState = Extract<ListState, { status: 'ok' }>;
@@ -49,6 +62,7 @@ export default function Transactions() {
   const { config, client: supabase, state } = useAuth();
   const client = useMemo(() => (supabase ? asListClient(supabase) : null), [supabase]);
   const entryClient = useMemo(() => (supabase ? asEntryClient(supabase) : null), [supabase]);
+  const favClient = useMemo(() => (supabase ? asFavouritesClient(supabase) : null), [supabase]);
   const router = useRouter();
   const params = useLocalSearchParams<{ budget?: string | string[] }>();
   const [budgetId, setBudgetId] = useState<string | null>(readBudgetParam(params.budget));
@@ -57,6 +71,8 @@ export default function Transactions() {
   const [pickingBudget, setPickingBudget] = useState(false);
   const [restoring, setRestoring] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [favNote, setFavNote] = useState<string | null>(null);
+  const [favBusy, setFavBusy] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   // The Back bar sits at the bottom here (it includes the phone's own bottom space); My budget has none.
   const bottomInset = useContext(ShellBottomInsetContext);
@@ -66,6 +82,11 @@ export default function Transactions() {
   const { data: list, reload: load } = usePageData<ListState>(
     `transactions:${budgetId ?? ''}:${month ?? ''}`,
     async () => (client ? loadList(client, { budgetId, month }) : null),
+    state.status === 'signed-in',
+  );
+  const { data: favourites, reload: loadFavs } = usePageData<Favourite[]>(
+    'favourites',
+    async () => (favClient ? loadFavourites(favClient) : null),
     state.status === 'signed-in',
   );
 
@@ -103,6 +124,25 @@ export default function Transactions() {
   function step(months: number) {
     setMessage(null);
     setMonth(stepMonth(ok.month, months, ok.currentMonth));
+  }
+
+  // D-6: an outline heart adds the entry at once; a filled one removes that favourite only.
+  async function toggleFavourite(entry: ListEntry, current: Favourite | null) {
+    if (!favClient || favBusy) return;
+    setFavBusy(entry.id);
+    setMessage(null);
+    setFavNote(null);
+    if (current) {
+      const removed = await removeFavourite(favClient, current.id);
+      if (removed) setFavNote(FAVOURITE_MESSAGES.removed);
+      else setMessage(FAVOURITE_MESSAGES.failed);
+    } else {
+      const result = await saveFavourite(favClient, entry.id);
+      if (result.ok) setFavNote(FAVOURITE_MESSAGES.added);
+      else setMessage(result.message);
+    }
+    await loadFavs();
+    setFavBusy(null);
   }
 
   async function restore(entry: ListEntry) {
@@ -155,6 +195,7 @@ export default function Transactions() {
       ) : null}
 
       {message ? <Banner tone="error" title={message} /> : null}
+      {favNote ? <Banner title={favNote} /> : null}
 
       {days.length === 0 ? (
         <View style={{ gap: 8 }}>
@@ -174,6 +215,18 @@ export default function Transactions() {
                 state={ok}
                 showAccount={showAccount}
                 onPress={entry.isMove ? undefined : () => router.push(editEntryHref(entry.id))}
+                heart={
+                  favourites && canFavouriteEntry(entry, ok.budget, ok.splitCounts)
+                    ? (() => {
+                        const current = findMatch(favourites, entry.description, entry.categoryId);
+                        return {
+                          on: current !== null,
+                          busy: favBusy === entry.id,
+                          onPress: () => void toggleFavourite(entry, current),
+                        };
+                      })()
+                    : undefined
+                }
               />
             ))}
           </View>
@@ -247,13 +300,16 @@ function EntryRow({
   showAccount,
   onPress,
   action,
+  heart,
 }: {
   entry: ListEntry;
   state: OkState;
   showAccount: boolean;
   onPress?: () => void;
   action?: ReactNode;
+  heart?: { on: boolean; busy: boolean; onPress: () => void };
 }) {
+  const colors = useThemeColors();
   const account = showAccount ? state.accounts.find((a) => a.id === entry.accountId) : undefined;
   // A savings goal move (S6.8 D-4) names its account or goal and can't be opened or deleted here.
   const details = entry.isMove
@@ -284,6 +340,18 @@ function EntryRow({
             </Text>
           ) : null}
         </View>
+        {heart ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${heart.on ? FAVOURITE_TEXT.remove : FAVOURITE_TEXT.add}, ${entry.description}`}
+            accessibilityState={{ selected: heart.on, disabled: heart.busy }}
+            disabled={heart.busy}
+            onPress={heart.onPress}
+            style={{ width: sizes.minTouch, height: sizes.minTouch, alignItems: 'center', justifyContent: 'center', marginTop: -10, marginRight: -10 }}
+          >
+            <Heart size={22} color={heart.on ? colors.dark : colors.mid} fill={heart.on ? colors.dark : 'none'} />
+          </Pressable>
+        ) : null}
       </View>
       {action ? <View style={{ marginTop: 8 }}>{action}</View> : null}
     </Card>

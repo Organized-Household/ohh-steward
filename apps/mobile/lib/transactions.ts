@@ -313,7 +313,7 @@ export interface EntryClient {
   rpc(fn: 'my_budgets'): PromiseLike<Result>;
   from(table: string): {
     select(columns: string): Query;
-    insert(values: NewTransactionRow): PromiseLike<Result>;
+    insert(values: NewTransactionRow): { select(columns: 'id'): PromiseLike<Result> };
     update(values: TransactionChange | DeletedChange): {
       eq(column: 'id', value: string): { select(columns: 'id'): PromiseLike<Result> };
     };
@@ -473,7 +473,8 @@ export async function loadForm(
   }
 }
 
-export type SaveResult = { ok: true } | { ok: false; message: string; reload?: boolean };
+/** A new entry's id comes back so Favourites (STEW-160) can be made from it. */
+export type SaveResult = { ok: true; id?: string } | { ok: false; message: string; reload?: boolean };
 
 const failure = (error: DbError | null | undefined): SaveResult => ({
   ok: false,
@@ -484,8 +485,11 @@ const failure = (error: DbError | null | undefined): SaveResult => ({
 /** Adds a new entry (AC1). */
 export async function addEntry(client: EntryClient, account: EntryAccount, draft: Draft): Promise<SaveResult> {
   try {
-    const { error } = await client.from('transactions').insert(toInsert(account, draft));
-    return error ? failure(error) : { ok: true };
+    const { data, error } = await client.from('transactions').insert(toInsert(account, draft)).select('id');
+    if (error) return failure(error);
+    const row: unknown = Array.isArray(data) ? data[0] : null;
+    const id = typeof row === 'object' && row !== null ? (row as Record<string, unknown>).id : undefined;
+    return typeof id === 'string' ? { ok: true, id } : { ok: true };
   } catch {
     return { ok: false, message: ENTRY_MESSAGES.failed };
   }
