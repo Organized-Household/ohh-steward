@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   addGoal,
@@ -9,6 +10,7 @@ import {
   GOAL_TEXT,
   goalHref,
   goalsHref,
+  savedPercent,
   targetText,
   loadGoal,
   loadGoals,
@@ -141,6 +143,25 @@ describe('rules', () => {
     expect(progress(200, 150)).toEqual({ share: 1, left: 0, reached: true });
     expect(progress(-5, 150).share).toBe(0);
     expect(progress(149.99, 150).reached).toBe(false);
+  });
+  it('shows the saved percent in the ring, rounded down until reached', () => {
+    expect(savedPercent(37.5, 150)).toBe('25%');
+    expect(savedPercent(0, 150)).toBe('0%');
+    expect(savedPercent(149.99, 150)).toBe('99%');
+    expect(savedPercent(150, 150)).toBe('100%');
+    expect(savedPercent(200, 150)).toBe('100%');
+    expect(savedPercent(-5, 150)).toBe('0%');
+    expect(savedPercent(29, 100)).toBe('29%');
+    expect(savedPercent(43.5, 150)).toBe('29%');
+    expect(savedPercent(57, 100)).toBe('57%');
+    expect(savedPercent(14.5, 50)).toBe('29%');
+    expect(savedPercent(10, 0)).toBe('0%');
+  });
+  it('puts the percent in the middle of the Goal screen ring', () => {
+    const screen = readFileSync(new URL('../app/(app)/goal.tsx', import.meta.url), 'utf8');
+    expect(screen).toContain('label={savedPercent(goal.balance, goal.target)}');
+    const ring = readFileSync(new URL('../components/GoalBar.tsx', import.meta.url), 'utf8');
+    expect(ring).toContain('<Text variant="title" align="center">');
   });
   it('says what is left, or that the goal is reached', () => {
     expect(progressLine(goal())).toMatch(/64\.00 to go$/);

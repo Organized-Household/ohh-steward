@@ -16,6 +16,7 @@ import {
   moveMoney,
   progress,
   progressLine,
+  savedPercent,
   targetDateLine,
   targetText,
   type GoalDetail,
@@ -110,7 +111,7 @@ export default function GoalScreen() {
     <ShellPage title={GOAL_TEXT.goalTitle} back={goalsHref(goal.budgetId)} onRefresh={reload}>
       <Card>
         <View style={{ gap: 8, alignItems: 'center' }}>
-          <GoalRing share={p.share} />
+          <GoalRing share={p.share} label={savedPercent(goal.balance, goal.target)} />
           <Text variant="title" level={2} align="center">
             {money(goal.balance)}
           </Text>
