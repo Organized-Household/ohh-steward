@@ -134,6 +134,15 @@ export function progress(balance: number, target: number): { share: number; left
   return { share: reached ? 1 : share, left: reached ? 0 : (cents(target) - cents(balance)) / 100, reached };
 }
 
+/**
+ * The whole percent shown in the middle of the Goal screen's ring. It rounds down, so 99.6% shows as
+ * 99% and only a reached goal shows 100%.
+ */
+export function savedPercent(balance: number, target: number): string {
+  const p = progress(balance, target);
+  return `${p.reached ? 100 : Math.floor(p.share * 100)}%`;
+}
+
 /** The "to go" line, or the AC3 line once the goal is reached. */
 export function progressLine(goal: Pick<Goal, 'balance' | 'target' | 'currency'>): string {
   const p = progress(goal.balance, goal.target);
