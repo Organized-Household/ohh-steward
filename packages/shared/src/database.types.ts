@@ -299,6 +299,12 @@ isOneToOne: false
       foreignKeyName: "favourites_record_in_budget"
       columns: ["budget_id","balance_record_id"]
 isOneToOne: false
+      referencedRelation: "balance_record_totals"
+      referencedColumns: ["budget_id","balance_record_id"]
+    },{
+      foreignKeyName: "favourites_record_in_budget"
+      columns: ["budget_id","balance_record_id"]
+isOneToOne: false
       referencedRelation: "balance_records"
       referencedColumns: ["budget_id","id"]
     }
