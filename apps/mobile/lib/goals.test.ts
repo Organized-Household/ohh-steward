@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addGoal,
+  changeGoal,
   addMonths,
   amountFrom,
   canStepEarlier,
@@ -8,6 +9,7 @@ import {
   GOAL_TEXT,
   goalHref,
   goalsHref,
+  targetText,
   loadGoal,
   loadGoals,
   loadNewGoal,
@@ -58,6 +60,14 @@ function fakeDb(answers: Record<string, Answer>) {
       insert: (values: unknown) => ({
         select: (columns: string) => (calls.push({ table, op: 'insert', args: [values, columns] }), reply(`${table}:insert`)),
       }),
+      update: (values: unknown) => {
+        calls.push({ table, op: 'update', args: [values] });
+        const u = {
+          eq: (c: string, v: string) => (calls.push({ table, op: 'eq', args: [c, v] }), u),
+          select: (columns: string) => (calls.push({ table, op: 'select', args: [columns] }), reply(`${table}:update`)),
+        };
+        return u;
+      },
     }),
   } as unknown as GoalsClient;
   return { db, calls };
@@ -380,5 +390,43 @@ describe('moveMoney (AC2, AC4)', () => {
     expect((await moveMoney(low, goal({ balance: 200 }), 'a1', '100', 'out')).ok).toBe(false);
     const offline = fakeDb({ move_goal_money: 'throw' }).db;
     expect(await moveMoney(offline, goal(), 'a1', '8', 'in')).toEqual({ ok: false, message: GOAL_MESSAGES.failed });
+  });
+});
+
+describe('changeGoal (STEW-158)', () => {
+  const edit = { name: '  Bigger bike ', target: '250.5' };
+  it('checks the form and who may change it before saving', async () => {
+    const { db, calls } = fakeDb({});
+    expect((await changeGoal(db, { id: 'g1' }, true, { name: ' ', target: '150' })).ok).toBe(false);
+    expect(await changeGoal(db, { id: 'g1' }, true, { name: 'Bike', target: '0' })).toEqual({
+      ok: false,
+      message: GOAL_MESSAGES.targetRange,
+    });
+    expect(await changeGoal(db, { id: 'g1' }, false, edit)).toEqual({ ok: false, message: GOAL_MESSAGES.notAllowed });
+    expect(calls.filter((c) => c.op === 'update')).toEqual([]);
+  });
+  it('saves the trimmed name and the new target on that goal only', async () => {
+    const { db, calls } = fakeDb({ 'balance_records:update': { data: [{ id: 'g1' }], error: null } });
+    expect(await changeGoal(db, { id: 'g1' }, true, edit)).toEqual({ ok: true, message: GOAL_MESSAGES.changed });
+    expect(calls).toEqual([
+      { table: 'balance_records', op: 'update', args: [{ name: 'Bigger bike', target_amount: 250.5 }] },
+      { table: 'balance_records', op: 'eq', args: ['id', 'g1'] },
+      { table: 'balance_records', op: 'eq', args: ['kind', 'goal'] },
+      { table: 'balance_records', op: 'select', args: ['id'] },
+    ]);
+  });
+  it('says no when the database saves nothing or refuses', async () => {
+    const none = fakeDb({ 'balance_records:update': { data: [], error: null } }).db;
+    expect(await changeGoal(none, { id: 'g1' }, true, edit)).toEqual({ ok: false, message: GOAL_MESSAGES.notAllowed });
+    const refused = fakeDb({ 'balance_records:update': { data: null, error: { code: '42501' } } }).db;
+    expect(await changeGoal(refused, { id: 'g1' }, true, edit)).toEqual({ ok: false, message: GOAL_MESSAGES.notAllowed });
+    const broken = fakeDb({ 'balance_records:update': { data: null, error: { code: '23514' } } }).db;
+    expect(await changeGoal(broken, { id: 'g1' }, true, edit)).toEqual({ ok: false, message: GOAL_MESSAGES.failed });
+    const offline = fakeDb({ 'balance_records:update': 'throw' }).db;
+    expect(await changeGoal(offline, { id: 'g1' }, true, edit)).toEqual({ ok: false, message: GOAL_MESSAGES.failed });
+  });
+  it('starts the form with the target as typed', () => {
+    expect(targetText(150)).toBe('150');
+    expect(targetText(150.5)).toBe('150.50');
   });
 });

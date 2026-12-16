@@ -5,9 +5,10 @@ import { View } from 'react-native';
 import { Chip } from '../../components/Chip';
 import { GoalRing } from '../../components/GoalBar';
 import { ShellPage } from '../../components/ShellPage';
-import { formatDate } from '../../lib/accounts';
+import { ACCOUNT_NAME_MAX, formatDate } from '../../lib/accounts';
 import {
   asGoalsClient,
+  changeGoal,
   GOAL_TEXT,
   goalsHref,
   GOALS_PATH,
@@ -16,6 +17,7 @@ import {
   progress,
   progressLine,
   targetDateLine,
+  targetText,
   type GoalDetail,
   type MoveDirection,
 } from '../../lib/goals';
@@ -27,7 +29,9 @@ import { LoadProblem } from '../../components/LoadProblem';
 // One savings goal (S6.8 AC2 to AC4; DIP-S6.8 B-2, B-3, D-3): a ring of how much is saved, what's
 // left or that it's reached, the date if there is one, and the latest money in and out. People who
 // may edit the budget can put money in from one of its accounts or take money out to one; the phone
-// refuses a take-out bigger than the goal first, and the database refuses it too.
+// refuses a take-out bigger than the goal first, and the database refuses it too. The same people
+// can change the goal's name and target (Edit goal, STEW-158); the database's update rule is the real gate.
+type Panel = MoveDirection | 'edit';
 type Message = { ok: boolean; text: string } | null;
 
 const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
@@ -37,9 +41,11 @@ export default function GoalScreen() {
   const client = useMemo(() => (supabase ? asGoalsClient(supabase) : null), [supabase]);
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const id = typeof params.id === 'string' ? params.id : '';
-  const [panel, setPanel] = useState<MoveDirection | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
   const [amount, setAmount] = useState('');
   const [accountId, setAccountId] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [target, setTarget] = useState('');
   const [message, setMessage] = useState<Message>(null);
   const [busy, setBusy] = useState(false);
 
@@ -74,10 +80,12 @@ export default function GoalScreen() {
   // The account chosen, else the main spending account, else the first (B-2).
   const chosen = accounts.find((a) => a.id === accountId) ?? accounts[0] ?? null;
 
-  function open(direction: MoveDirection) {
-    setPanel(direction);
+  function open(next: Panel) {
+    setPanel(next);
     setAmount('');
     setAccountId(null);
+    setName(goal.name);
+    setTarget(targetText(goal.target));
     setMessage(null);
   }
 
@@ -85,7 +93,10 @@ export default function GoalScreen() {
     if (!client || busy || !panel) return;
     setBusy(true);
     setMessage(null);
-    const result = await moveMoney(client, goal, chosen?.id ?? null, amount, panel);
+    const result =
+      panel === 'edit'
+        ? await changeGoal(client, goal, canEdit, { name, target })
+        : await moveMoney(client, goal, chosen?.id ?? null, amount, panel);
     if (result.ok) {
       setPanel(null);
       setAmount('');
@@ -123,13 +134,52 @@ export default function GoalScreen() {
       {message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null}
 
       {canEdit && accounts.length === 0 ? <Text tone="mid">{GOAL_TEXT.noAccount}</Text> : null}
-      {canEdit && accounts.length > 0 && panel === null ? (
+      {canEdit && panel === null ? (
         <View style={ROW}>
-          <Button label={GOAL_TEXT.putIn} onPress={() => open('in')} />
-          <Button label={GOAL_TEXT.takeOut} variant="secondary" onPress={() => open('out')} />
+          {accounts.length > 0 ? (
+            <>
+              <Button label={GOAL_TEXT.putIn} onPress={() => open('in')} />
+              <Button label={GOAL_TEXT.takeOut} variant="secondary" onPress={() => open('out')} />
+            </>
+          ) : null}
+          <Button label={GOAL_TEXT.edit} variant="secondary" onPress={() => open('edit')} />
         </View>
       ) : null}
-      {canEdit && panel !== null ? (
+      {canEdit && panel === 'edit' ? (
+        <Card>
+          <View style={{ gap: 12 }}>
+            <Text variant="section" level={2}>
+              {GOAL_TEXT.editTitle}
+            </Text>
+            <Input
+              id="goal-edit-name"
+              label={GOAL_TEXT.nameLabel}
+              maxLength={ACCOUNT_NAME_MAX * 2}
+              value={name}
+              onChangeText={(text) => {
+                setName(text);
+                setMessage(null);
+              }}
+            />
+            <Input
+              id="goal-edit-target"
+              label={GOAL_TEXT.targetLabel(goal.currency)}
+              keyboard="decimal-pad"
+              maxLength={12}
+              value={target}
+              onChangeText={(text) => {
+                setTarget(text);
+                setMessage(null);
+              }}
+            />
+            <View style={ROW}>
+              <Button label={busy ? GOAL_TEXT.saving : GOAL_TEXT.save} onPress={() => void save()} disabled={busy} />
+              <Button label={GOAL_TEXT.cancel} variant="secondary" disabled={busy} onPress={() => setPanel(null)} />
+            </View>
+          </View>
+        </Card>
+      ) : null}
+      {canEdit && (panel === 'in' || panel === 'out') ? (
         <Card>
           <View style={{ gap: 12 }}>
             <Text variant="section" level={2}>
