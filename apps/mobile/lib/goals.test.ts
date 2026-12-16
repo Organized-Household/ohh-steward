@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   addGoal,
   changeGoal,
+  changeGoalMove,
   goalDateProblem,
+  goalEntryMessage,
+  goalEntryProblem,
+  noteToSend,
+  setGoalMoveDeleted,
   addMonths,
   amountFrom,
   canStepEarlier,
@@ -281,9 +286,13 @@ describe('loadGoal', () => {
       error: null,
     },
     transactions: {
-      data: [{ id: 't1', description: 'Put in from Wallet', occurred_on: '2026-12-13', direction: 'income', amount: '86.00' }],
+      data: [
+        { id: 't1', description: 'Put in from Wallet', occurred_on: '2026-12-13', direction: 'income', amount: '86.00', transfer_id: 'x1' },
+        { id: 't2', description: 'Leftover from November', occurred_on: '2026-12-01', direction: 'income', amount: '5.00', transfer_id: 'x2' },
+      ],
       error: null,
     },
+    leftover_moves: { data: [{ transfer_id: 'x2' }], error: null },
     households: { data: [{ id: 'h1', time_zone: 'America/Toronto' }], error: null },
   } as Record<string, Answer>;
   it('reads the goal, where money can come from, and the latest entries (D-3)', async () => {
@@ -296,7 +305,12 @@ describe('loadGoal', () => {
       ['a1', 14],
       ['a2', 5],
     ]);
-    expect(detail.history).toEqual([{ id: 't1', description: 'Put in from Wallet', occurredOn: '2026-12-13', moneyIn: true, amount: 86 }]);
+    expect(detail.history).toEqual([
+      { id: 't1', description: 'Put in from Wallet', occurredOn: '2026-12-13', moneyIn: true, amount: 86, transferId: 'x1', editable: true },
+      { id: 't2', description: 'Leftover from November', occurredOn: '2026-12-01', moneyIn: true, amount: 5, transferId: 'x2', editable: false },
+    ]);
+    expect(detail.firstDay).toBe('2026-12-13');
+    expect(calls).toContainEqual({ table: 'leftover_moves', op: 'in', args: ['transfer_id', ['x1', 'x2']] });
     expect(calls).toContainEqual({ table: 'balance_records', op: 'in', args: ['kind', ['account', 'savings']] });
     expect(calls).toContainEqual({ table: 'transactions', op: 'eq', args: ['balance_record_id', 'g1'] });
     expect(calls).toContainEqual({ table: 'transactions', op: 'limit', args: [20] });
@@ -313,7 +327,15 @@ describe('loadGoal', () => {
     );
     expect((await loadGoal(fakeDb({ ...base, my_budgets: { data: [], error: null } }).db, 'g1')).status).toBe('unavailable');
   });
+  it('leaves an entry that isn’t a move untappable, and asks about leftovers only for moves (STEW-167 D-2)', async () => {
+    const plain = { id: 't3', description: 'Opening', occurred_on: '2026-12-13', direction: 'income', amount: '1.00', transfer_id: null };
+    const { db, calls } = fakeDb({ ...base, transactions: { data: [plain], error: null } });
+    const detail = await loadGoal(db, 'g1');
+    expect(detail.status === 'ok' && detail.history.map((e) => [e.transferId, e.editable])).toEqual([[null, false]]);
+    expect(calls.some((c) => c.table === 'leftover_moves')).toBe(false);
+  });
   it('is an error when anything can’t be read', async () => {
+    expect((await loadGoal(fakeDb({ ...base, leftover_moves: { data: null, error: { code: 'x' } } }).db, 'g1')).status).toBe('error');
     expect((await loadGoal(fakeDb({ ...base, transactions: { data: null, error: { code: 'x' } } }).db, 'g1')).status).toBe('error');
     expect((await loadGoal(fakeDb({ ...base, [`balance_records:${ACCOUNT_COLUMNS}`]: { data: null, error: { code: 'x' } } }).db, 'g1')).status).toBe(
       'error',
@@ -476,5 +498,70 @@ describe('changeGoal (STEW-158, STEW-166)', () => {
   it('starts the form with the target as typed', () => {
     expect(targetText(150)).toBe('150');
     expect(targetText(150.5)).toBe('150.50');
+  });
+});
+
+describe('changing or deleting a goal entry (STEW-167)', () => {
+  const today = '2026-12-16';
+  const firstDay = '2026-12-01';
+  const entry = { transferId: 'x1', editable: true, description: 'Put in from Wallet' };
+  const edit = { amount: '25', date: '2026-12-10', note: 'Put in from Wallet' };
+  it('changes both halves through the database function, keeping the description when the note is unchanged', async () => {
+    const { db, calls } = fakeDb({ change_goal_move: { data: 'x1', error: null } });
+    expect(await changeGoalMove(db, entry, true, edit, firstDay, today)).toEqual({ ok: true, message: GOAL_MESSAGES.entryChanged });
+    expect(calls).toEqual([
+      { table: 'change_goal_move', op: 'rpc', args: [{ p_transfer_id: 'x1', p_amount: 25, p_occurred_on: '2026-12-10', p_note: null }] },
+    ]);
+  });
+  it('sends a new note, or an empty one to put back the automatic text (D-5)', () => {
+    expect(noteToSend(' Put in from Wallet ', 'Put in from Wallet')).toBeNull();
+    expect(noteToSend('  Birthday money ', 'Put in from Wallet')).toBe('Birthday money');
+    expect(noteToSend('   ', 'Birthday money')).toBe('');
+  });
+  it('checks the amount, a day from the goal’s first day to today, and the note before calling', async () => {
+    const { db, calls } = fakeDb({});
+    expect(goalEntryProblem(entry, { ...edit, amount: 'x' }, firstDay, today)).toEqual({ ok: false, message: GOAL_MESSAGES.amountFormat });
+    expect(goalEntryProblem(entry, { ...edit, amount: '0' }, firstDay, today)).toEqual({ ok: false, message: GOAL_MESSAGES.amountRange });
+    expect(goalEntryProblem(entry, { ...edit, date: '2026-12-17' }, firstDay, today)).toEqual({ ok: false, message: GOAL_MESSAGES.entryDate });
+    expect(goalEntryProblem(entry, { ...edit, date: '2026-11-30' }, firstDay, today)).toEqual({ ok: false, message: GOAL_MESSAGES.entryDate });
+    expect(goalEntryProblem(entry, { ...edit, date: '2026-02-30' }, '2026-01-01', today)).toEqual({ ok: false, message: GOAL_MESSAGES.entryDate });
+    expect(goalEntryProblem(entry, { ...edit, note: 'x'.repeat(121) }, firstDay, today)).toEqual({ ok: false, message: GOAL_MESSAGES.noteLong });
+    expect(goalEntryProblem(entry, { ...edit, date: firstDay }, firstDay, today).ok).toBe(true);
+    expect(goalEntryProblem(entry, { ...edit, date: today }, firstDay, today).ok).toBe(true);
+    expect(await changeGoalMove(db, entry, false, edit, firstDay, today)).toEqual({ ok: false, message: GOAL_MESSAGES.notAllowed });
+    expect(await changeGoalMove(db, { ...entry, editable: false }, true, edit, firstDay, today)).toEqual({ ok: false, message: GOAL_MESSAGES.entryGone });
+    expect(await changeGoalMove(db, { ...entry, transferId: null }, true, edit, firstDay, today)).toEqual({ ok: false, message: GOAL_MESSAGES.entryGone });
+    expect(calls).toEqual([]);
+  });
+  it('deletes both halves, and brings them back with Undo', async () => {
+    const { db, calls } = fakeDb({ set_goal_move_deleted: { data: 'x1', error: null } });
+    expect(await setGoalMoveDeleted(db, 'x1', true, true)).toEqual({ ok: true, message: GOAL_MESSAGES.entryDeleted });
+    expect(await setGoalMoveDeleted(db, 'x1', true, false)).toEqual({ ok: true, message: GOAL_MESSAGES.entryBack });
+    expect(calls.map((c) => c.args[0])).toEqual([
+      { p_transfer_id: 'x1', p_deleted: true },
+      { p_transfer_id: 'x1', p_deleted: false },
+    ]);
+    expect(await setGoalMoveDeleted(db, null, true, true)).toEqual({ ok: false, message: GOAL_MESSAGES.entryGone });
+    expect(await setGoalMoveDeleted(db, 'x1', false, true)).toEqual({ ok: false, message: GOAL_MESSAGES.notAllowed });
+    expect(calls).toHaveLength(2);
+  });
+  it('puts each refusal in plain words (D-9)', async () => {
+    const cases: [{ code?: string; message?: string }, string][] = [
+      [{ code: '42501', message: 'not_allowed' }, GOAL_MESSAGES.notAllowed],
+      [{ code: 'P0001', message: 'goal_balance_too_low' }, GOAL_MESSAGES.belowZero],
+      [{ code: 'P0001', message: 'move_unavailable' }, GOAL_MESSAGES.entryGone],
+      [{ code: 'P0001', message: 'budget_unavailable' }, GOAL_MESSAGES.gone],
+      [{ code: 'P0001', message: 'goal_unavailable' }, GOAL_MESSAGES.gone],
+      [{ code: 'P0001', message: 'account_unavailable' }, GOAL_MESSAGES.gone],
+      [{ code: 'P0001', message: 'amount_invalid' }, GOAL_MESSAGES.amountRange],
+      [{ code: 'P0001', message: 'date_invalid' }, GOAL_MESSAGES.entryDate],
+      [{ code: 'P0001', message: 'note_invalid' }, GOAL_MESSAGES.noteLong],
+      [{ code: '08006' }, GOAL_MESSAGES.failed],
+    ];
+    for (const [error, text] of cases) expect(goalEntryMessage(error)).toBe(text);
+    const refused = fakeDb({ set_goal_move_deleted: { data: null, error: { code: 'P0001', message: 'goal_balance_too_low' } } }).db;
+    expect(await setGoalMoveDeleted(refused, 'x1', true, true)).toEqual({ ok: false, message: GOAL_MESSAGES.belowZero });
+    const offline = fakeDb({ change_goal_move: 'throw' }).db;
+    expect(await changeGoalMove(offline, entry, true, edit, firstDay, today)).toEqual({ ok: false, message: GOAL_MESSAGES.failed });
   });
 });

@@ -1,7 +1,7 @@
 import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Chip } from '../../components/Chip';
 import { GoalRing } from '../../components/GoalBar';
 import { CalendarPicker, DateField } from '../../components/CalendarPicker';
@@ -11,6 +11,7 @@ import {
   addMonths,
   asGoalsClient,
   changeGoal,
+  changeGoalMove,
   GOAL_TEXT,
   goalsHref,
   GOALS_PATH,
@@ -20,9 +21,12 @@ import {
   progress,
   progressLine,
   savedPercent,
+  setGoalMoveDeleted,
   targetDateLine,
   targetText,
+  GOAL_NOTE_MAX,
   type GoalDetail,
+  type GoalEntry,
   type MoveDirection,
 } from '../../lib/goals';
 import { formatMoney, formatSigned } from '../../lib/money';
@@ -36,7 +40,9 @@ import { LoadProblem } from '../../components/LoadProblem';
 // refuses a take-out bigger than the goal first, and the database refuses it too. The same people
 // can change the goal's name, target and target date (Edit goal, STEW-158, STEW-166); the database's
 // update rule is the real gate. The date uses New goal's calendar, which never goes before today.
-type Panel = MoveDirection | 'edit';
+// The same people can tap a Put in or Take out under History to change its amount, date or note, or
+// delete it, with Undo after (STEW-167 D-8); leftover moves stay fixed and aren't tappable.
+type Panel = MoveDirection | 'edit' | 'entry';
 type Message = { ok: boolean; text: string } | null;
 
 const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
@@ -53,6 +59,9 @@ export default function GoalScreen() {
   const [target, setTarget] = useState('');
   const [date, setDate] = useState<string | null>(null);
   const [pickingDate, setPickingDate] = useState(false);
+  const [entry, setEntry] = useState<GoalEntry | null>(null);
+  const [note, setNote] = useState('');
+  const [undo, setUndo] = useState<string | null>(null);
   const [message, setMessage] = useState<Message>(null);
   const [busy, setBusy] = useState(false);
 
@@ -81,7 +90,7 @@ export default function GoalScreen() {
     );
   }
 
-  const { goal, accounts, history, canEdit, today } = detail;
+  const { goal, accounts, history, canEdit, today, firstDay } = detail;
   const money = (value: number) => formatMoney(value, goal.currency);
   const p = progress(goal.balance, goal.target);
   // The account chosen, else the main spending account, else the first (B-2).
@@ -95,7 +104,33 @@ export default function GoalScreen() {
     setTarget(targetText(goal.target));
     setDate(goal.targetDate);
     setPickingDate(false);
+    setEntry(null);
     setMessage(null);
+  }
+
+  function openEntry(picked: GoalEntry) {
+    open('entry');
+    setEntry(picked);
+    setAmount(targetText(picked.amount));
+    setDate(picked.occurredOn);
+    setNote(picked.description);
+    setUndo(null);
+  }
+
+  // Delete (and Undo) of the entry being changed, on both halves together.
+  async function setDeleted(transferId: string | null, deleted: boolean) {
+    if (!client || busy) return;
+    setBusy(true);
+    setMessage(null);
+    const result = await setGoalMoveDeleted(client, transferId, canEdit, deleted);
+    if (result.ok) {
+      setPanel(null);
+      setEntry(null);
+      setUndo(deleted ? transferId : null);
+      await reload();
+    }
+    setMessage({ ok: result.ok, text: result.message });
+    setBusy(false);
   }
 
   async function save() {
@@ -105,10 +140,16 @@ export default function GoalScreen() {
     const result =
       panel === 'edit'
         ? await changeGoal(client, goal, canEdit, { name, target, date }, today)
-        : await moveMoney(client, goal, chosen?.id ?? null, amount, panel);
+        : panel === 'entry'
+          ? entry
+            ? await changeGoalMove(client, entry, canEdit, { amount, date: date ?? '', note }, firstDay, today)
+            : { ok: false as const, message: GOAL_TEXT.unavailable }
+          : await moveMoney(client, goal, chosen?.id ?? null, amount, panel);
     if (result.ok) {
       setPanel(null);
+      setEntry(null);
       setAmount('');
+      setUndo(null);
       await reload();
     }
     setMessage({ ok: result.ok, text: result.message });
@@ -141,6 +182,11 @@ export default function GoalScreen() {
       </Card>
 
       {message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null}
+      {canEdit && undo ? (
+        <View style={ROW}>
+          <Button label={GOAL_TEXT.undo} variant="secondary" disabled={busy} onPress={() => void setDeleted(undo, false)} />
+        </View>
+      ) : null}
 
       {canEdit && accounts.length === 0 ? <Text tone="mid">{GOAL_TEXT.noAccount}</Text> : null}
       {canEdit && panel === null ? (
@@ -224,6 +270,69 @@ export default function GoalScreen() {
           </View>
         </Card>
       ) : null}
+      {canEdit && panel === 'entry' && entry ? (
+        <Card>
+          <View style={{ gap: 12 }}>
+            <Text variant="section" level={2}>
+              {GOAL_TEXT.entryTitle}
+            </Text>
+            <Input
+              id="goal-entry-amount"
+              label={GOAL_TEXT.amountLabel(goal.currency)}
+              keyboard="decimal-pad"
+              maxLength={12}
+              value={amount}
+              onChangeText={(text) => {
+                setAmount(text);
+                setMessage(null);
+              }}
+            />
+            {date !== null ? (
+              <DateField label={GOAL_TEXT.entryDate} shown={longDate(date)} open={pickingDate} onToggle={() => setPickingDate((o) => !o)}>
+                <CalendarPicker
+                  value={date}
+                  min={firstDay}
+                  max={today}
+                  today={today}
+                  onChange={(picked) => {
+                    setDate(picked);
+                    setPickingDate(false);
+                    setMessage(null);
+                  }}
+                />
+              </DateField>
+            ) : null}
+            <Input
+              id="goal-entry-note"
+              label={GOAL_TEXT.noteLabel}
+              maxLength={GOAL_NOTE_MAX}
+              value={note}
+              onChangeText={(text) => {
+                setNote(text);
+                setMessage(null);
+              }}
+            />
+            <View style={ROW}>
+              <Button label={busy ? GOAL_TEXT.saving : GOAL_TEXT.save} onPress={() => void save()} disabled={busy} />
+              <Button
+                label={busy ? GOAL_TEXT.deleting : GOAL_TEXT.deleteEntry}
+                variant="secondary"
+                disabled={busy}
+                onPress={() => void setDeleted(entry.transferId, true)}
+              />
+              <Button
+                label={GOAL_TEXT.cancel}
+                variant="secondary"
+                disabled={busy}
+                onPress={() => {
+                  setPanel(null);
+                  setEntry(null);
+                }}
+              />
+            </View>
+          </View>
+        </Card>
+      ) : null}
       {canEdit && (panel === 'in' || panel === 'out') ? (
         <Card>
           <View style={{ gap: 12 }}>
@@ -267,15 +376,30 @@ export default function GoalScreen() {
       </Text>
       <Card>
         <View style={{ gap: 12 }}>
-          {history.map((entry) => (
-            <View key={entry.id} style={{ ...ROW, justifyContent: 'space-between' }}>
-              <View style={{ flexShrink: 1 }}>
-                <Text>{entry.description}</Text>
-                <Text variant="small">{formatDate(entry.occurredOn)}</Text>
+          {history.map((item) => {
+            const row = (
+              <View style={{ ...ROW, justifyContent: 'space-between' }}>
+                <View style={{ flexShrink: 1 }}>
+                  <Text>{item.description}</Text>
+                  <Text variant="small">{formatDate(item.occurredOn)}</Text>
+                </View>
+                <Text tone={item.moneyIn ? 'ink' : 'mid'}>{formatSigned(item.amount, goal.currency, item.moneyIn)}</Text>
               </View>
-              <Text tone={entry.moneyIn ? 'ink' : 'mid'}>{formatSigned(entry.amount, goal.currency, entry.moneyIn)}</Text>
-            </View>
-          ))}
+            );
+            return canEdit && item.editable ? (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={GOAL_TEXT.openEntry(item.description)}
+                disabled={busy}
+                onPress={() => openEntry(item)}
+              >
+                {row}
+              </Pressable>
+            ) : (
+              <View key={item.id}>{row}</View>
+            );
+          })}
           <View>
             <Text>{GOAL_TEXT.started}</Text>
             <Text variant="small">{formatDate(goal.createdAt)}</Text>
