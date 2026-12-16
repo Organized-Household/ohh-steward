@@ -7,6 +7,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { accountNameError, loadBudgets, type Budget } from './accounts';
 import { loadHouseholdId, type HouseholdIdClient } from './categories';
+import { isCalendarDate } from './calendar';
 import { loadTimeZone, pickDefault, sortBudgetsForPicker, todayIn, type HomeClient } from './home';
 import { formatMoney, parseAmount, toAmount } from './money';
 
@@ -71,6 +72,7 @@ export const GOAL_MESSAGES = {
   putIn: 'Money put in.',
   takenOut: 'Money taken out.',
   changed: 'Goal saved.',
+  datePast: 'Pick today or a later date.',
 } as const;
 
 export type MoveDirection = 'in' | 'out';
@@ -250,6 +252,7 @@ export interface NewGoalRow {
 export interface GoalChange {
   name: string;
   target_amount: number;
+  target_date: string | null;
 }
 
 export interface UpdateQuery {
@@ -381,15 +384,19 @@ export async function loadGoals(client: GoalsClient, budgetId: string | null): P
 }
 
 export type GoalDetail =
-  | { status: 'ok'; goal: Goal; budget: Budget; canEdit: boolean; accounts: MoveAccount[]; history: GoalEntry[] }
+  | { status: 'ok'; goal: Goal; budget: Budget; canEdit: boolean; accounts: MoveAccount[]; history: GoalEntry[]; today: string }
   | { status: 'unavailable' }
   | { status: 'error' };
 
-/** One goal, its balance, its latest entries, and where money can come from (B-2). */
-export async function loadGoal(client: GoalsClient, id: string): Promise<GoalDetail> {
+/** One goal, its balance, its latest entries, where money can come from (B-2), and today for Edit goal's calendar. */
+export async function loadGoal(client: GoalsClient, id: string, now: Date = new Date()): Promise<GoalDetail> {
   if (!str(id)) return { status: 'unavailable' };
   try {
-    const budgets = await loadBudgets(client);
+    const [budgets, timeZone] = await Promise.all([
+      loadBudgets(client),
+      // The same Supabase client, seen through the shape home.ts declares.
+      loadTimeZone(client as unknown as HomeClient),
+    ]);
     if (!budgets) return { status: 'error' };
     const found = await client
       .from('balance_records')
@@ -438,6 +445,7 @@ export async function loadGoal(client: GoalsClient, id: string): Promise<GoalDet
       canEdit: budget.canEdit && budget.archivedAt === null,
       accounts: sortMoveAccounts(accounts),
       history,
+      today: todayIn(timeZone, now),
     };
   } catch {
     return { status: 'error' };
@@ -539,28 +547,35 @@ export async function moveMoney(
 export interface GoalEdit {
   name: string;
   target: string;
+  /** The target date as picked ("2027-03-13"), or null for no date. */
+  date: string | null;
 }
 
 /**
- * Changes a goal's name and target (STEW-158). The same people who may put money in may
- * change it: the budget's owner, and a parent for a child under 18 (can_edit_budget, which the
- * balance_records update rule already enforces). Nothing saved means the database said no.
+ * Changes a goal's name, target and target date (STEW-158, STEW-166). The same people who may put
+ * money in may change it: the budget's owner, and a parent for a child under 18 (can_edit_budget,
+ * which the balance_records update rule already enforces). A new date follows New goal's rule:
+ * today or later. A date the goal already has may stay, even once it has passed. Nothing saved
+ * means the database said no.
  */
 export async function changeGoal(
   client: GoalsClient,
-  goal: Pick<Goal, 'id'>,
+  goal: Pick<Goal, 'id' | 'targetDate'>,
   canEdit: boolean,
   input: GoalEdit,
+  today: string,
 ): Promise<MoveResult> {
   const nameProblem = accountNameError(input.name);
   if (nameProblem) return { ok: false, message: nameProblem };
   const target = targetFrom(input.target);
   if (!target.ok) return target;
+  const dateProblem = goalDateProblem(input.date, goal.targetDate, today);
+  if (dateProblem) return { ok: false, message: dateProblem };
   if (!canEdit) return { ok: false, message: GOAL_MESSAGES.notAllowed };
   try {
     const { data, error } = await client
       .from('balance_records')
-      .update({ name: input.name.trim(), target_amount: target.value })
+      .update({ name: input.name.trim(), target_amount: target.value, target_date: input.date })
       .eq('id', goal.id)
       .eq('kind', 'goal')
       .select('id');
@@ -570,6 +585,13 @@ export async function changeGoal(
   } catch {
     return { ok: false, message: GOAL_MESSAGES.failed };
   }
+}
+
+/** Why a goal's date can't be saved, or null: no date, the date it already has, or a real day from today on. */
+export function goalDateProblem(date: string | null, current: string | null, today: string): string | null {
+  if (date === null || date === current) return null;
+  if (!isCalendarDate(date) || date < today) return GOAL_MESSAGES.datePast;
+  return null;
 }
 
 /** The form's starting text for a goal's target: whole amounts without cents, else two places. */

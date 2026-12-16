@@ -4,14 +4,17 @@ import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Chip } from '../../components/Chip';
 import { GoalRing } from '../../components/GoalBar';
+import { CalendarPicker, DateField } from '../../components/CalendarPicker';
 import { ShellPage } from '../../components/ShellPage';
 import { ACCOUNT_NAME_MAX, formatDate } from '../../lib/accounts';
 import {
+  addMonths,
   asGoalsClient,
   changeGoal,
   GOAL_TEXT,
   goalsHref,
   GOALS_PATH,
+  longDate,
   loadGoal,
   moveMoney,
   progress,
@@ -31,7 +34,8 @@ import { LoadProblem } from '../../components/LoadProblem';
 // left or that it's reached, the date if there is one, and the latest money in and out. People who
 // may edit the budget can put money in from one of its accounts or take money out to one; the phone
 // refuses a take-out bigger than the goal first, and the database refuses it too. The same people
-// can change the goal's name and target (Edit goal, STEW-158); the database's update rule is the real gate.
+// can change the goal's name, target and target date (Edit goal, STEW-158, STEW-166); the database's
+// update rule is the real gate. The date uses New goal's calendar, which never goes before today.
 type Panel = MoveDirection | 'edit';
 type Message = { ok: boolean; text: string } | null;
 
@@ -47,6 +51,8 @@ export default function GoalScreen() {
   const [accountId, setAccountId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [target, setTarget] = useState('');
+  const [date, setDate] = useState<string | null>(null);
+  const [pickingDate, setPickingDate] = useState(false);
   const [message, setMessage] = useState<Message>(null);
   const [busy, setBusy] = useState(false);
 
@@ -75,7 +81,7 @@ export default function GoalScreen() {
     );
   }
 
-  const { goal, accounts, history, canEdit } = detail;
+  const { goal, accounts, history, canEdit, today } = detail;
   const money = (value: number) => formatMoney(value, goal.currency);
   const p = progress(goal.balance, goal.target);
   // The account chosen, else the main spending account, else the first (B-2).
@@ -87,6 +93,8 @@ export default function GoalScreen() {
     setAccountId(null);
     setName(goal.name);
     setTarget(targetText(goal.target));
+    setDate(goal.targetDate);
+    setPickingDate(false);
     setMessage(null);
   }
 
@@ -96,7 +104,7 @@ export default function GoalScreen() {
     setMessage(null);
     const result =
       panel === 'edit'
-        ? await changeGoal(client, goal, canEdit, { name, target })
+        ? await changeGoal(client, goal, canEdit, { name, target, date }, today)
         : await moveMoney(client, goal, chosen?.id ?? null, amount, panel);
     if (result.ok) {
       setPanel(null);
@@ -173,6 +181,42 @@ export default function GoalScreen() {
                 setMessage(null);
               }}
             />
+            <Text variant="label">{GOAL_TEXT.dateLabel}</Text>
+            {date === null ? (
+              <Button
+                label={GOAL_TEXT.addDate}
+                variant="secondary"
+                onPress={() => {
+                  setDate(addMonths(today, 1));
+                  setPickingDate(true);
+                  setMessage(null);
+                }}
+              />
+            ) : (
+              <View style={{ gap: 8 }}>
+                <DateField label={GOAL_TEXT.dateLabel} shown={longDate(date)} open={pickingDate} onToggle={() => setPickingDate((o) => !o)}>
+                  <CalendarPicker
+                    value={date}
+                    min={today}
+                    today={today}
+                    onChange={(picked) => {
+                      setDate(picked);
+                      setPickingDate(false);
+                      setMessage(null);
+                    }}
+                  />
+                </DateField>
+                <Button
+                  label={GOAL_TEXT.removeDate}
+                  variant="secondary"
+                  onPress={() => {
+                    setDate(null);
+                    setPickingDate(false);
+                    setMessage(null);
+                  }}
+                />
+              </View>
+            )}
             <View style={ROW}>
               <Button label={busy ? GOAL_TEXT.saving : GOAL_TEXT.save} onPress={() => void save()} disabled={busy} />
               <Button label={GOAL_TEXT.cancel} variant="secondary" disabled={busy} onPress={() => setPanel(null)} />
