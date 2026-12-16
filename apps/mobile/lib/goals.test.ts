@@ -151,6 +151,11 @@ describe('rules', () => {
     expect(savedPercent(150, 150)).toBe('100%');
     expect(savedPercent(200, 150)).toBe('100%');
     expect(savedPercent(-5, 150)).toBe('0%');
+    expect(savedPercent(29, 100)).toBe('29%');
+    expect(savedPercent(43.5, 150)).toBe('29%');
+    expect(savedPercent(57, 100)).toBe('57%');
+    expect(savedPercent(14.5, 50)).toBe('29%');
+    expect(savedPercent(10, 0)).toBe('0%');
   });
   it('puts the percent in the middle of the Goal screen ring', () => {
     const screen = readFileSync(new URL('../app/(app)/goal.tsx', import.meta.url), 'utf8');

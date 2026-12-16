@@ -139,8 +139,10 @@ export function progress(balance: number, target: number): { share: number; left
  * 99% and only a reached goal shows 100%.
  */
 export function savedPercent(balance: number, target: number): string {
-  const p = progress(balance, target);
-  return `${p.reached ? 100 : Math.floor(p.share * 100)}%`;
+  if (progress(balance, target).reached) return '100%';
+  // Whole cents, so 29 of 100 is 29% (0.29 * 100 in floats is 28.999...).
+  const whole = cents(target) > 0 ? Math.floor((cents(balance) * 100) / cents(target)) : 0;
+  return `${Math.min(Math.max(whole, 0), 99)}%`;
 }
 
 /** The "to go" line, or the AC3 line once the goal is reached. */
