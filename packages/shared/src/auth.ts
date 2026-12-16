@@ -24,6 +24,7 @@ export const AUTH_MESSAGES = {
   failed: 'We could not sign you in. Check your connection and try again.',
   resetSent: 'If there is an account for that email, we have sent it a link to reset the password.',
   resetFailed: 'We could not send the link. Check your connection and try again.',
+  emailLimit: "We couldn't send the email right now. Try again in an hour.",
   linkExpired: 'This link has expired or was already used. Ask for a new one in the app.',
   linkInvalid: 'This link is not valid. Ask for a new one in the app.',
   passwordTooLong: 'Use 72 characters or fewer.',
@@ -78,6 +79,8 @@ export function signInMessage(error: AuthErrorLike): AuthMessage {
 // The same message whether or not the account exists; only a limit or no network differs.
 export function resetRequestMessage(error: AuthErrorLike | null): AuthMessage {
   if (error === null) return AUTH_MESSAGES.resetSent;
+  // Auth's hourly limit on emails it sends: no try was wasted, the mail just can't go yet (STEW-165).
+  if (error.code === 'over_email_send_rate_limit') return AUTH_MESSAGES.emailLimit;
   if (rateLimited(error)) return AUTH_MESSAGES.tooManyTries;
   if (error.status !== undefined && error.status >= 400 && error.status < 500) return AUTH_MESSAGES.resetSent;
   return AUTH_MESSAGES.resetFailed;
