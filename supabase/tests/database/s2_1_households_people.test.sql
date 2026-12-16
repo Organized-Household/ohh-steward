@@ -163,8 +163,10 @@ select throws_ok(
 -- AC3 / TC-2.1-3: at most 7 active people (STEW-161)
 -- ---------------------------------------------------------------------------
 create temporary table t_full as select pg_temp.make_household('Full Test Home', 'Alex Full') as id;
+-- 2 parents and 5 other adults: the most a family can hold.
+select pg_temp.add_person((select id from t_full), 'Second Parent', 'parent');
 create temporary table t_full_people as
-  select pg_temp.add_person((select id from t_full), 'Member ' || g) as id from generate_series(1, 6) g;
+  select pg_temp.add_person((select id from t_full), 'Member ' || g) as id from generate_series(1, 5) g;
 select is(pg_temp.active_count((select id from t_full)), 7::bigint, 'the household has 7 active people');
 select throws_ok(
   format($$ select pg_temp.add_person(%L, 'Eighth Person') $$, (select id from t_full)),

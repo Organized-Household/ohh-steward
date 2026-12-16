@@ -123,7 +123,11 @@ $$;
 -- Fixtures ---------------------------------------------------------------------------
 select pg_temp.make_household('h1', 'owner', 'Jo Owner');
 select pg_temp.add_person('h1', 'p2', 'Sam Second', 'parent');
+-- h1 has 3 parents, as a household from before STEW-161 can (B-2 (a)). The limit trigger is off
+-- only while the third parent is set up.
+alter table public.people disable trigger people_limit;
 select pg_temp.add_person('h1', 'p3', 'Ria Third', 'parent');
+alter table public.people enable trigger people_limit;
 select pg_temp.add_person('h1', 'kid', 'Kit Young', 'child', date '2015-06-01');
 select pg_temp.add_person('h1', 'aunt', 'Ada Aunt', 'other_adult');
 select pg_temp.make_household('h2', 'owner2', 'Lee Other');

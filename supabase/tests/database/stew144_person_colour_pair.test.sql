@@ -139,11 +139,12 @@ end $$;
 do $$
 begin
   perform pg_temp.make_household('a', 'Avery');
+  -- Rory is removed before the second parent joins: a family has at most 2 active parents (STEW-161).
+  perform pg_temp.add_person('a', 'Rory', 'parent');
+  update public.people set status = 'removed' where id = pg_temp.id('Rory');
   perform pg_temp.add_person('a', 'Blake', 'parent');
   perform pg_temp.add_person('a', 'Casey', 'other_adult');
   perform pg_temp.add_person('a', 'Sam', 'child', (current_date - interval '11 years')::date);
-  perform pg_temp.add_person('a', 'Rory', 'parent');
-  update public.people set status = 'removed' where id = pg_temp.id('Rory');
   perform pg_temp.add_person('a', 'Jules', 'child', (current_date - interval '19 years')::date);
   perform pg_temp.make_household('b', 'Pat');
   update public.households set color_pair = 'harbour' where id = pg_temp.id('a');

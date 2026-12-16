@@ -132,11 +132,12 @@ end $$;
 -- Setup: household a with parent Avery (owner), parent Blake, other adult Casey, child Sam
 -- (11) and removed parent Rory; household b with parent Pat. Invented names.
 select pg_temp.make_household('a', 'Avery');
+-- Rory is removed before the second parent joins: a family has at most 2 active parents (STEW-161).
+select pg_temp.add_person('a', 'Rory', 'parent');
+update public.people set status = 'removed' where id = pg_temp.id('Rory');
 select pg_temp.add_person('a', 'Blake', 'parent');
 select pg_temp.add_person('a', 'Casey', 'other_adult');
 select pg_temp.add_person('a', 'Sam', 'child', (current_date - interval '11 years')::date);
-select pg_temp.add_person('a', 'Rory', 'parent');
-update public.people set status = 'removed' where id = pg_temp.id('Rory');
 select pg_temp.make_household('b', 'Pat');
 
 -- Shape and the check (D-1) -----------------------------------------------------------

@@ -12,7 +12,7 @@ begin
   end if;
 end $$;
 
-select plan(91);
+select plan(93);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -178,12 +178,16 @@ select pg_temp.add_person('Oaks', 'Ada', 'other_adult');
 select pg_temp.add_person('Oaks', 'Lee', 'child', (current_date - interval '20 years')::date);
 select pg_temp.make_household('Elms', 'Eve');
 select pg_temp.add_person('Elms', 'Fay', 'parent');
+-- Elms has 3 parents, as a household from before STEW-161 can (B-2 (a)). The limit trigger is off
+-- only while Gus is set up; nothing else changes.
+alter table public.people disable trigger people_limit;
 select pg_temp.add_person('Elms', 'Gus', 'parent');
+alter table public.people enable trigger people_limit;
 select pg_temp.add_person('Elms', 'Ned', 'child', (current_date - interval '10 years')::date);
 select pg_temp.add_account('Kit', 'Kit wallet');
 select pg_temp.add_account('Lee', 'Lee wallet');
 
-select is(private.places_used(pg_temp.id('Oaks')), 5, 'Oaks starts with all 5 places used');
+select is(private.places_used(pg_temp.id('Oaks')), 5, 'Oaks starts with 5 places used');
 select is(pg_temp.kid_finds('Oaks', 'kit_oaks'), 1::bigint, 'the child''s username sign-in finds them while active');
 
 -- AC5 (TC-5.5-5): children, other adults and outsiders are refused ------------------------
@@ -241,8 +245,8 @@ select is(pg_temp.value_as('Ned', 'select count(*) from public.removed_people()'
 
 -- AC4 (TC-5.5-4): restore -------------------------------------------------------------------
 insert into public.people (id, household_id, display_name, role, sign_in_type)
-  select gen_random_uuid(), pg_temp.id('Oaks'), n, 'other_adult', 'none' from unnest(array['Mo', 'Jo']) n;
-insert into t_ids select display_name, id from public.people where display_name in ('Mo', 'Jo');
+  select gen_random_uuid(), pg_temp.id('Oaks'), n, 'other_adult', 'none' from unnest(array['Mo', 'Jo', 'Lu', 'Bo']) n;
+insert into t_ids select display_name, id from public.people where display_name in ('Mo', 'Jo', 'Lu', 'Bo');
 select is(pg_temp.restore_as('Pat', 'Kit'), 'P0001', 'restoring with every place used is refused (limit_reached)');
 select is(pg_temp.status('Kit'), 'removed', 'the child stays removed');
 select is(pg_temp.restore_as('Fay', 'Gus'), '42501', 'a parent who is not the owner can''t restore a parent');
@@ -260,6 +264,8 @@ select is(pg_temp.count_as('Kit', format('select count(*) from public.budgets wh
 select is(pg_temp.kid_finds('Oaks', 'kit_oaks'), 1::bigint, 'their username sign-in finds them again');
 select is(pg_temp.restore_as('Pat', 'Kit'), 'ok:1', 'restoring again is allowed (the route''s retry)');
 select is(pg_temp.events('Oaks', 'person_status_changed'), 4::bigint, 'the retry writes no extra history (Kit out, Ada out, Mo out, Kit back)');
+select is(pg_temp.restore_as('Eve', 'Gus'), 'P0001', 'a third parent can''t be restored while 2 are active (STEW-161)');
+select is(pg_temp.remove_as('Eve', 'Fay'), 'ok:1', 'the owner removes the other active parent');
 select is(pg_temp.restore_as('Eve', 'Gus'), 'ok:1', 'the owner restores a removed parent');
 
 -- AC3 (TC-5.5-3): delete a removed adult child for good ---------------------------------------
@@ -288,7 +294,7 @@ select is((select count(*) from public.audit_events where row_id = pg_temp.id('L
 select is((select count(*) from public.audit_events where budget_id = pg_temp.id('Lee_budget') and kind = 'child_budget_edit'), 1::bigint,
   'the parent''s earlier spending entry stays in history, and the delete itself adds no budget-edit entries');
 select is(pg_temp.try_as('Sam', format('select public.delete_removed_person(%L)', pg_temp.id('Lee'))), '42501', 'deleting again is refused');
-select is(private.places_used(pg_temp.id('Oaks')), 3, 'Oaks now uses 3 places (Pat, Sam, Jo)');
+select is(private.places_used(pg_temp.id('Oaks')), 5, 'Oaks now uses 5 places (Pat, Sam, Jo, Lu, Bo)');
 
 -- AC2 (TC-5.5-2): the owner hands off the owner role -------------------------------------------
 select is(pg_temp.hand_off_as('Pat', 'Kit'), '42501', 'the owner can''t hand off to a removed child');

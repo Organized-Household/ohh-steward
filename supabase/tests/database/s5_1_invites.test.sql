@@ -164,6 +164,9 @@ $$;
 -- Elm (family): Ava (owner parent), Pat (parent), Oli (other adult), Kit (child), Ray (removed parent).
 -- Hearth (family): Hal (owner), Dee (other adult, dee@example.invalid). Solo (individual): Sol.
 select is(pg_temp.make_household('Elm', 'Ava')::text is not null, true, 'setup: Elm household');
+-- Ray is removed before Pat joins: a family has at most 2 active parents (STEW-161).
+select is(pg_temp.add_person('Elm', 'Ray', 'parent') is not null, true, 'setup: Ray');
+update public.people set status = 'removed' where id = pg_temp.id('Ray');
 select is(pg_temp.add_person('Elm', 'Pat', 'parent') is not null, true, 'setup: Pat');
 select is(pg_temp.add_person('Elm', 'Oli', 'other_adult', null, 'oli@example.invalid') is not null, true, 'setup: Oli');
 select is(pg_temp.add_person('Elm', 'Kit', 'child', date '2014-03-02') is not null, true, 'setup: Kit');
@@ -191,8 +194,6 @@ select is(pg_temp.invite('Oli', 'Bea', 'parent', null, 'bea@example.invalid'), '
           'AC4: an other adult is refused');
 select is(pg_temp.invite('Kit', 'Bea', 'parent', null, 'bea@example.invalid'), 'error:42501:not_allowed',
           'AC4: a child is refused');
-select is(pg_temp.add_person('Elm', 'Ray', 'parent') is not null, true, 'setup: Ray');
-update public.people set status = 'removed' where id = pg_temp.id('Ray');
 select is(pg_temp.invite('Ray', 'Bea', 'parent', null, 'bea@example.invalid'), 'error:42501:not_allowed',
           'AC4: a removed parent is refused');
 select is(pg_temp.invite('Ava', 'Bea', 'other_adult', null, ' BEA@example.invalid ', 'bea'), 'ok', 'AC1: a parent invites Bea');

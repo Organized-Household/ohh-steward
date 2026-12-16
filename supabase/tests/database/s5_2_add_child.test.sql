@@ -247,6 +247,8 @@ select is(pg_temp.create(pg_temp.id('Ava'), 'Ivy', date '2018-01-01', 'none', nu
           'error:P0001:limit_reached:A family can have 5 children', 'R-2: create refuses once the last place is gone');
 select is(pg_temp.prepare('Ava', 'Ivy', date '2018-01-01', 'none'), 'error:P0001:limit_reached:A family can have 5 children',
           'AC: with 5 children and other adults prepare refuses too');
+-- Gil only filled a place for the checks above.
+update public.people set status = 'removed' where id = pg_temp.id('Gil');
 select is(pg_temp.prepare('Hal', 'Sam', date '2018-01-01', 'username_pin', 'sam'), pg_temp.id('Hal')::text,
           'R-2: prepare sees username sam free');
 select is(pg_temp.add_person('Hearth', 'Sammy', 'child', date '2015-03-01', 'sam') is not null, true,

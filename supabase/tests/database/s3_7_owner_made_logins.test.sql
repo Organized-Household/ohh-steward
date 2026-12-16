@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(83);
+select plan(84);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -165,14 +165,14 @@ $$;
 
 -- Setup -----------------------------------------------------------------------------
 -- Household a: parent Avery (owner), parent Blake, other adult Casey, child Sam.
--- Household b: parent Morgan. Household c: parent Quinn (owner) with six more people (7, full: STEW-161).
+-- Household b: parent Morgan. Household c: parent Quinn (owner) with a second parent and five other adults (7, full: STEW-161).
 select pg_temp.make_household('a', 'Avery');
 select pg_temp.make_household('b', 'Morgan');
 select pg_temp.make_household('c', 'Quinn');
 select pg_temp.add_person('a', 'Blake', 'parent', 'email');
 select pg_temp.add_person('a', 'Casey', 'other_adult', 'email');
 select pg_temp.add_person('a', 'Sam', 'child', 'username_pin', 'sam', 'kids.ohh-steward.invalid');
-select pg_temp.add_person('c', 'C1', 'other_adult', 'none');
+select pg_temp.add_person('c', 'C1', 'parent', 'none');
 select pg_temp.add_person('c', 'C2', 'other_adult', 'none');
 select pg_temp.add_person('c', 'C3', 'other_adult', 'none');
 select pg_temp.add_person('c', 'C4', 'other_adult', 'none');
@@ -213,7 +213,9 @@ select is((select count(*) from information_schema.columns
 
 -- 2. Who may add an adult (B-2, D-3) ----------------------------------------------------
 select is(pg_temp.add_as('Avery', 'Test Auntie', 'other_adult', 'test_auntie'), 'ok', 'the owner may add an adult');
-select is(pg_temp.add_as('Blake', 'Test Auntie', 'parent', 'test_auntie'), 'ok', 'another parent may add an adult');
+select is(pg_temp.add_as('Blake', 'Test Auntie', 'other_adult', 'test_auntie'), 'ok', 'another parent may add an adult');
+select is(pg_temp.add_as('Blake', 'Test Auntie', 'parent', 'test_auntie'), 'P0001 limit_reached',
+          'a third parent is refused: Avery and Blake are the 2 parents (STEW-161)');
 select is(pg_temp.add_as('Casey', 'Test Auntie', 'other_adult', 'test_auntie'), '42501 not_allowed', 'an other adult is refused');
 select is(pg_temp.add_as('Sam', 'Test Auntie', 'other_adult', 'test_auntie'), '42501 not_allowed', 'a child is refused');
 update public.people set status = 'removed' where id = pg_temp.id('Blake');

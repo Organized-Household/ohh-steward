@@ -147,9 +147,10 @@ language sql as $$ select count(*) from public.notices where kind = 'over_daily_
 
 -- Fixtures ----------------------------------------------------------------------------------
 select pg_temp.make_household('h1', 'dad');
-select pg_temp.add_person('h1', 'mom', 'parent', null);
+-- exparent is removed before the second parent joins: a family has at most 2 active parents (STEW-161).
 select pg_temp.add_person('h1', 'exparent', 'parent', null);
 update public.people set status = 'removed' where id = pg_temp.id('exparent');
+select pg_temp.add_person('h1', 'mom', 'parent', null);
 select pg_temp.add_person('h1', 'aunt', 'other_adult', null);
 select pg_temp.add_child('h1', 'kid', (current_date - interval '12 years')::date);
 select pg_temp.add_child('h1', 'sam', (current_date - interval '17 years')::date);
