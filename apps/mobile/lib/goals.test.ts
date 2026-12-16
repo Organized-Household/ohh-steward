@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addGoal,
   changeGoal,
+  goalDateProblem,
   addMonths,
   amountFrom,
   canStepEarlier,
@@ -283,13 +284,14 @@ describe('loadGoal', () => {
       data: [{ id: 't1', description: 'Put in from Wallet', occurred_on: '2026-12-13', direction: 'income', amount: '86.00' }],
       error: null,
     },
+    households: { data: [{ id: 'h1', time_zone: 'America/Toronto' }], error: null },
   } as Record<string, Answer>;
   it('reads the goal, where money can come from, and the latest entries (D-3)', async () => {
     const { db, calls } = fakeDb(base);
-    const detail = await loadGoal(db, 'g1');
+    const detail = await loadGoal(db, 'g1', new Date('2026-12-14T03:00:00Z'));
     expect(detail.status).toBe('ok');
     if (detail.status !== 'ok') return;
-    expect([detail.goal.balance, detail.goal.targetDate, detail.canEdit]).toEqual([86, '2027-03-13', true]);
+    expect([detail.goal.balance, detail.goal.targetDate, detail.canEdit, detail.today]).toEqual([86, '2027-03-13', true, '2026-12-13']);
     expect(detail.accounts.map((a) => [a.id, a.balance])).toEqual([
       ['a1', 14],
       ['a2', 5],
@@ -414,37 +416,62 @@ describe('moveMoney (AC2, AC4)', () => {
   });
 });
 
-describe('changeGoal (STEW-158)', () => {
-  const edit = { name: '  Bigger bike ', target: '250.5' };
+describe('changeGoal (STEW-158, STEW-166)', () => {
+  const today = '2026-12-16';
+  const goal = { id: 'g1', targetDate: '2027-03-13' };
+  const edit = { name: '  Bigger bike ', target: '250.5', date: '2027-03-13' };
   it('checks the form and who may change it before saving', async () => {
     const { db, calls } = fakeDb({});
-    expect((await changeGoal(db, { id: 'g1' }, true, { name: ' ', target: '150' })).ok).toBe(false);
-    expect(await changeGoal(db, { id: 'g1' }, true, { name: 'Bike', target: '0' })).toEqual({
+    expect((await changeGoal(db, goal, true, { ...edit, name: ' ' }, today)).ok).toBe(false);
+    expect(await changeGoal(db, goal, true, { ...edit, target: '0' }, today)).toEqual({
       ok: false,
       message: GOAL_MESSAGES.targetRange,
     });
-    expect(await changeGoal(db, { id: 'g1' }, false, edit)).toEqual({ ok: false, message: GOAL_MESSAGES.notAllowed });
+    expect(await changeGoal(db, goal, true, { ...edit, date: '2026-12-15' }, today)).toEqual({
+      ok: false,
+      message: GOAL_MESSAGES.datePast,
+    });
+    expect(await changeGoal(db, goal, false, edit, today)).toEqual({ ok: false, message: GOAL_MESSAGES.notAllowed });
     expect(calls.filter((c) => c.op === 'update')).toEqual([]);
   });
-  it('saves the trimmed name and the new target on that goal only', async () => {
+  it('saves the trimmed name, the new target and the date on that goal only', async () => {
     const { db, calls } = fakeDb({ 'balance_records:update': { data: [{ id: 'g1' }], error: null } });
-    expect(await changeGoal(db, { id: 'g1' }, true, edit)).toEqual({ ok: true, message: GOAL_MESSAGES.changed });
+    expect(await changeGoal(db, goal, true, { ...edit, date: '2027-06-01' }, today)).toEqual({ ok: true, message: GOAL_MESSAGES.changed });
     expect(calls).toEqual([
-      { table: 'balance_records', op: 'update', args: [{ name: 'Bigger bike', target_amount: 250.5 }] },
+      { table: 'balance_records', op: 'update', args: [{ name: 'Bigger bike', target_amount: 250.5, target_date: '2027-06-01' }] },
       { table: 'balance_records', op: 'eq', args: ['id', 'g1'] },
       { table: 'balance_records', op: 'eq', args: ['kind', 'goal'] },
       { table: 'balance_records', op: 'select', args: ['id'] },
     ]);
   });
+  it('can clear the date, set one on a goal without one, or keep one that has passed', async () => {
+    const saved = { 'balance_records:update': { data: [{ id: 'g1' }], error: null } } as Record<string, Answer>;
+    const cleared = fakeDb(saved);
+    expect((await changeGoal(cleared.db, goal, true, { ...edit, date: null }, today)).ok).toBe(true);
+    expect(cleared.calls[0]?.args[0]).toMatchObject({ target_date: null });
+    const set = fakeDb(saved);
+    expect((await changeGoal(set.db, { id: 'g1', targetDate: null }, true, { ...edit, date: today }, today)).ok).toBe(true);
+    expect(set.calls[0]?.args[0]).toMatchObject({ target_date: today });
+    const kept = fakeDb(saved);
+    expect((await changeGoal(kept.db, { id: 'g1', targetDate: '2026-11-30' }, true, { ...edit, date: '2026-11-30' }, today)).ok).toBe(true);
+  });
+  it('allows no date, the current date, or a real day from today on', () => {
+    expect(goalDateProblem(null, '2026-01-01', today)).toBeNull();
+    expect(goalDateProblem('2026-01-01', '2026-01-01', today)).toBeNull();
+    expect(goalDateProblem(today, null, today)).toBeNull();
+    expect(goalDateProblem('2026-12-15', null, today)).toBe(GOAL_MESSAGES.datePast);
+    expect(goalDateProblem('2027-02-30', null, today)).toBe(GOAL_MESSAGES.datePast);
+    expect(goalDateProblem('soon', null, today)).toBe(GOAL_MESSAGES.datePast);
+  });
   it('says no when the database saves nothing or refuses', async () => {
     const none = fakeDb({ 'balance_records:update': { data: [], error: null } }).db;
-    expect(await changeGoal(none, { id: 'g1' }, true, edit)).toEqual({ ok: false, message: GOAL_MESSAGES.notAllowed });
+    expect(await changeGoal(none, goal, true, edit, today)).toEqual({ ok: false, message: GOAL_MESSAGES.notAllowed });
     const refused = fakeDb({ 'balance_records:update': { data: null, error: { code: '42501' } } }).db;
-    expect(await changeGoal(refused, { id: 'g1' }, true, edit)).toEqual({ ok: false, message: GOAL_MESSAGES.notAllowed });
+    expect(await changeGoal(refused, goal, true, edit, today)).toEqual({ ok: false, message: GOAL_MESSAGES.notAllowed });
     const broken = fakeDb({ 'balance_records:update': { data: null, error: { code: '23514' } } }).db;
-    expect(await changeGoal(broken, { id: 'g1' }, true, edit)).toEqual({ ok: false, message: GOAL_MESSAGES.failed });
+    expect(await changeGoal(broken, goal, true, edit, today)).toEqual({ ok: false, message: GOAL_MESSAGES.failed });
     const offline = fakeDb({ 'balance_records:update': 'throw' }).db;
-    expect(await changeGoal(offline, { id: 'g1' }, true, edit)).toEqual({ ok: false, message: GOAL_MESSAGES.failed });
+    expect(await changeGoal(offline, goal, true, edit, today)).toEqual({ ok: false, message: GOAL_MESSAGES.failed });
   });
   it('starts the form with the target as typed', () => {
     expect(targetText(150)).toBe('150');

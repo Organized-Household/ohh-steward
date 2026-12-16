@@ -14,7 +14,7 @@ begin
   end if;
 end $$;
 
-select plan(69);
+select plan(74);
 
 -- Helpers ---------------------------------------------------------------------------
 create temporary table t_ids (name text primary key, id uuid);
@@ -526,6 +526,20 @@ select is(pg_temp.try_as('Pat', pg_temp.change_sql('LeeCar', 'Truck', 9000)), 'o
 select is(pg_temp.try_as('Ada', pg_temp.change_sql('KitGame', 'Kite', 20)), 'ok:0', 'edit: an other adult can''t change a child''s goal');
 select is(pg_temp.try_as('Eve', pg_temp.change_sql('KitGame', 'Kite', 20)), 'ok:0', 'edit: nor someone from another household');
 select is(pg_temp.try_as('Kit', pg_temp.change_sql('KitGame', 'Game', null)), '23514', 'edit: a goal can''t lose its target');
+
+-- Changing a goal's target date (STEW-166) ----------------------------------------------------
+-- Edit goal also saves target_date through the same update rule: set, change or clear it.
+create function pg_temp.date_sql(p_goal text, p_date date) returns text
+language sql as $$
+  select format('update public.balance_records set target_date = %s where id = %L and kind = %L',
+    coalesce(quote_literal(p_date::text), 'null'), pg_temp.id(p_goal), 'goal')
+$$;
+select is(pg_temp.try_as('Kit', pg_temp.date_sql('KitGame', '2027-06-01')), 'ok:1', 'edit date: a child sets their own goal''s date');
+select is((select target_date::text from public.balance_records where id = pg_temp.id('KitGame')), '2027-06-01',
+  'edit date: the new date reads back');
+select is(pg_temp.try_as('Pat', pg_temp.date_sql('KitGame', null)), 'ok:1', 'edit date: a parent clears an under-18 child''s goal date');
+select is(pg_temp.try_as('Pat', pg_temp.date_sql('LeeCar', '2027-01-01')), 'ok:0', 'edit date: a parent can''t change an 18+ child''s goal date');
+select is(pg_temp.try_as('Eve', pg_temp.date_sql('KitGame', '2027-01-01')), 'ok:0', 'edit date: nor someone from another household');
 
 select * from finish();
 rollback;
