@@ -1,7 +1,7 @@
 import { sizes } from '@ohh/shared';
 import { Banner, Button, Card, Input, Text, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Heart } from 'lucide-react-native';
+import { Heart, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { CalendarPicker } from '../../components/CalendarPicker';
@@ -529,26 +529,40 @@ function FavouritePills({
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {pills.map((f) => {
           const label = pillLabel(f, currencyOf(f));
+          // STEW-170: an x at the right end of each pill asks to remove that favourite.
           return (
-            <Pressable
+            <View
               key={f.id}
-              accessibilityRole="button"
-              accessibilityLabel={label}
-              accessibilityHint={FAVOURITE_TEXT.removeQuestion(f.description)}
-              onPress={() => onUse(f)}
-              onLongPress={() => onRemove(f)}
               style={{
                 minHeight: sizes.minTouch,
-                justifyContent: 'center',
-                paddingHorizontal: 14,
+                flexDirection: 'row',
+                alignItems: 'center',
                 borderRadius: sizes.minTouch / 2,
                 borderWidth: 1,
                 borderColor: colors.line,
                 backgroundColor: colors.card,
               }}
             >
-              <Text variant="label">{label}</Text>
-            </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                accessibilityHint={FAVOURITE_TEXT.removeQuestion(f.description)}
+                onPress={() => onUse(f)}
+                onLongPress={() => onRemove(f)}
+                style={{ minHeight: sizes.minTouch, justifyContent: 'center', paddingLeft: 14, paddingRight: 6 }}
+              >
+                <Text variant="label">{label}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${FAVOURITE_TEXT.remove}, ${f.description}`}
+                onPress={() => onRemove(f)}
+                hitSlop={8}
+                style={{ minHeight: sizes.minTouch, justifyContent: 'center', paddingLeft: 4, paddingRight: 12 }}
+              >
+                <X size={16} color={colors.mid} />
+              </Pressable>
+            </View>
           );
         })}
       </ScrollView>
