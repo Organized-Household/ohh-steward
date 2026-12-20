@@ -1,8 +1,9 @@
-import { Banner, Button, Input, Text } from '@ohh/shared/ui';
+import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { AccountCard } from '../../components/AccountCard';
+import { Chip } from '../../components/Chip';
 import { ShellPage } from '../../components/ShellPage';
 import {
   ACCOUNT_KINDS,
@@ -10,11 +11,18 @@ import {
   ACCOUNT_TEXT,
   asAccountsClient,
   addAccount,
+  groupAccounts,
   KIND_LABELS,
   loadAccounts,
+  pickSection,
+  type Account,
   type AccountKind,
+  type GoalRow,
   type Section,
 } from '../../lib/accounts';
+import { budgetLabel } from '../../lib/home';
+import { goalHref } from '../../lib/goals';
+import { formatMoney } from '../../lib/money';
 import { loadHouseholdId } from '../../lib/categories';
 import { useAuth } from '../../lib/session';
 import { usePageData } from '../../lib/use-page-data';
@@ -23,6 +31,8 @@ import { LoadProblem } from '../../components/LoadProblem';
 // Accounts (S6.7 AC1–AC3; DIP-S6.7 D-2, D-3). One section per budget the person may view, their own
 // first. Add account shows only where my_budgets() says the person may edit; the database refuses
 // anything else anyway. Archived accounts sit in a collapsed row at the end of each section.
+// STEW-172 (owner, Dec 18): one budget at a time, picked with the budget pills (wrapping, as STEW-171),
+// the person's own first; its accounts grouped as Spending, Holding (STEW-168) and Savings goals.
 type Message = { ok: boolean; text: string } | null;
 
 const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
@@ -37,6 +47,8 @@ export default function Accounts() {
   const [kind, setKind] = useState<AccountKind>('account');
   const [opening, setOpening] = useState('');
   const [openArchived, setOpenArchived] = useState<ReadonlySet<string>>(new Set());
+  const [budgetId, setBudgetId] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
   const [message, setMessage] = useState<Message>(null);
   const [busy, setBusy] = useState(false);
 
@@ -106,22 +118,54 @@ export default function Accounts() {
   const banner = message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null;
   const open = (id: string) => router.push({ pathname: '/account', params: { id } });
 
+  const current = pickSection(sections, budgetId);
+  const shown = current ? [current] : [];
+
   return (
     <ShellPage title={ACCOUNT_TEXT.title} back="/home" onRefresh={reload}>
+      {current && sections.length > 1 ? (
+        <View style={{ gap: 8, alignItems: 'flex-start' }}>
+          <Chip
+            label={`${budgetLabel(current.budget)} ⌄`}
+            accessibilityLabel={`${ACCOUNT_TEXT.chooseBudget}, ${budgetLabel(current.budget)}`}
+            selected={false}
+            onPress={() => setPicking((o) => !o)}
+          />
+          {picking ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignSelf: 'stretch' }}>
+              {sections.map((s) => (
+                <Chip
+                  key={s.budget.id}
+                  label={budgetLabel(s.budget)}
+                  selected={s.budget.id === current.budget.id}
+                  onPress={() => {
+                    setBudgetId(s.budget.id);
+                    setPicking(false);
+                    setAddingTo(null);
+                    setMessage(null);
+                  }}
+                />
+              ))}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
       {addingTo === null ? banner : null}
-      {sections.map((section) => {
+      {shown.map((section) => {
         const { budget } = section;
         const adding = addingTo === budget.id;
         const showArchived = openArchived.has(budget.id);
         return (
           <View key={budget.id} style={{ gap: 12 }}>
-            <Text variant="section" level={2}>
-              {section.title}
-            </Text>
-            {section.live.length === 0 ? <Text tone="mid">{ACCOUNT_TEXT.empty}</Text> : null}
-            {section.live.map((account) => (
-              <AccountCard key={account.id} account={account} onPress={() => open(account.id)} />
-            ))}
+            {section.live.length === 0 && section.goals.length === 0 ? <Text tone="mid">{ACCOUNT_TEXT.empty}</Text> : null}
+            <AccountGroup title={ACCOUNT_TEXT.groups.account} accounts={groupAccounts(section.live).account} onOpen={open} />
+            <AccountGroup
+              title={ACCOUNT_TEXT.groups.savings}
+              hint={ACCOUNT_TEXT.holdingHint}
+              accounts={groupAccounts(section.live).savings}
+              onOpen={open}
+            />
+            <GoalGroup goals={section.goals} onOpen={(id) => router.push(goalHref(id))} />
             {adding ? (
               <View style={{ gap: 12 }}>
                 <Input
@@ -188,5 +232,46 @@ export default function Accounts() {
         );
       })}
     </ShellPage>
+  );
+}
+
+/** STEW-172: one group of a budget's accounts under its heading; nothing when the group is empty. */
+function AccountGroup({ title, hint, accounts, onOpen }: { title: string; hint?: string; accounts: Account[]; onOpen: (id: string) => void }) {
+  if (accounts.length === 0) return null;
+  return (
+    <View style={{ gap: 8 }}>
+      <Text variant="section" level={2}>
+        {title}
+      </Text>
+      {hint ? <Text tone="mid">{hint}</Text> : null}
+      {accounts.map((account) => (
+        <AccountCard key={account.id} account={account} onPress={() => onOpen(account.id)} />
+      ))}
+    </View>
+  );
+}
+
+/** STEW-172: the budget's savings goals, each opening on the Goal screen. */
+function GoalGroup({ goals, onOpen }: { goals: GoalRow[]; onOpen: (id: string) => void }) {
+  if (goals.length === 0) return null;
+  return (
+    <View style={{ gap: 8 }}>
+      <Text variant="section" level={2}>
+        {ACCOUNT_TEXT.groups.goal}
+      </Text>
+      {goals.map((goal) => {
+        const line = ACCOUNT_TEXT.goalLine(formatMoney(goal.balance, goal.currency), formatMoney(goal.target, goal.currency));
+        return (
+          <Pressable key={goal.id} accessibilityRole="button" accessibilityLabel={`${goal.name}, ${line}`} onPress={() => onOpen(goal.id)}>
+            <Card>
+              <Text variant="lead" tone="ink">
+                {goal.name}
+              </Text>
+              <Text tone="mid">{line}</Text>
+            </Card>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }

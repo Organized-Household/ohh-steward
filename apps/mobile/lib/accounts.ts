@@ -18,7 +18,8 @@ export type AccountKind = (typeof ACCOUNT_KINDS)[number];
 
 export const KIND_LABELS: Readonly<Record<AccountKind, string>> = {
   account: 'Spending',
-  savings: 'Savings',
+  // STEW-168 B-2 (a), STEW-172: savings records are holding accounts (Wardrobe, Car maintenance).
+  savings: 'Holding',
 };
 
 export const ACCOUNTS_PATH = '/accounts';
@@ -35,6 +36,11 @@ export const ACCOUNT_TEXT = {
   openingLabel: (currency: string) => `Opening balance (${currency})`,
   openingPlaceholder: '0.00',
   empty: 'No accounts yet.',
+  // STEW-172: one budget at a time, its accounts grouped by kind.
+  chooseBudget: 'Choose budget',
+  groups: { account: 'Spending', savings: 'Holding', goal: 'Savings goals' },
+  holdingHint: 'Money set aside for something that comes up, like Wardrobe or car maintenance.',
+  goalLine: (balance: string, target: string) => `${balance} of ${target}`,
   spendingMoney: 'Spending money',
   archivedRow: (n: number) => `Archived (${n})`,
   archivedBadge: 'Archived',
@@ -109,6 +115,28 @@ export interface Section {
   title: string;
   live: Account[];
   archived: Account[];
+  /** STEW-172: the budget's live savings goals, by name; each opens on the Goal screen. */
+  goals: GoalRow[];
+}
+
+/** A live savings goal as the Accounts screen lists it (STEW-172). */
+export interface GoalRow {
+  id: string;
+  budgetId: string;
+  name: string;
+  currency: string;
+  balance: number;
+  target: number;
+}
+
+/** STEW-172: the budget shown (the one picked if still listed, else the first: the person's own). */
+export function pickSection(sections: readonly Section[], budgetId: string | null): Section | null {
+  return sections.find((s) => s.budget.id === budgetId) ?? sections[0] ?? null;
+}
+
+/** STEW-172: a section's live accounts split into Spending and Holding, each in the section's order. */
+export function groupAccounts(live: readonly Account[]): { account: Account[]; savings: Account[] } {
+  return { account: live.filter((a) => a.kind === 'account'), savings: live.filter((a) => a.kind === 'savings') };
 }
 
 /** Trimmed name; why it can't be saved, or null when it can. */
@@ -166,11 +194,14 @@ export function pickableAccounts<T extends { kind: string; archivedAt: string | 
   );
 }
 
-export function buildSections(budgets: readonly Budget[], accounts: readonly Account[]): Section[] {
+export function buildSections(budgets: readonly Budget[], accounts: readonly Account[], goals: readonly GoalRow[] = []): Section[] {
   return sortSections(budgets).map((budget) => ({
     budget,
     title: sectionTitle(budget),
     ...splitArchived(accounts.filter((a) => a.budgetId === budget.id)),
+    goals: goals
+      .filter((g) => g.budgetId === budget.id)
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.name.localeCompare(b.name)),
   }));
 }
 
@@ -295,7 +326,18 @@ function toEntry(value: unknown): Entry | null {
   return { id: r.id, description: r.description, occurredOn: r.occurred_on, moneyIn: r.direction === 'income', amount };
 }
 
-const RECORD_COLUMNS = 'id, household_id, budget_id, kind, name, currency, opening_balance, is_main_spending, archived_at, deleted_at';
+const RECORD_COLUMNS = 'id, household_id, budget_id, kind, name, currency, opening_balance, is_main_spending, archived_at, deleted_at, target_amount';
+
+/** STEW-172: a live goal row from the same read, or 'skip' for anything else; null when it can't be read. */
+function toGoalRow(value: unknown, totals: ReadonlyMap<string, number>): GoalRow | null | 'skip' {
+  if (typeof value !== 'object' || value === null) return null;
+  const r = value as Record<string, unknown>;
+  if (r.kind !== 'goal' || r.archived_at !== null || r.deleted_at !== null) return 'skip';
+  const opening = toAmount(r.opening_balance);
+  const target = toAmount(r.target_amount);
+  if (!str(r.id) || !str(r.budget_id) || typeof r.name !== 'string' || !str(r.currency) || opening === null || target === null) return null;
+  return { id: r.id, budgetId: r.budget_id, name: r.name, currency: r.currency.trim(), balance: totals.get(r.id) ?? opening, target };
+}
 
 /** The budgets my_budgets() returns for the caller; null when the answer can't be read. Also used by S6.5. */
 export async function loadBudgets(client: Pick<AccountsClient, 'rpc'>): Promise<Budget[] | null> {
@@ -347,7 +389,7 @@ export async function loadAccounts(client: AccountsClient): Promise<Section[] | 
       .from('balance_records')
       .select(RECORD_COLUMNS)
       .in('budget_id', ids)
-      .in('kind', ACCOUNT_KINDS)
+      .in('kind', [...ACCOUNT_KINDS, 'goal'])
       .is('deleted_at', null);
     if (error || !Array.isArray(data)) return null;
     const recordIds: string[] = [];
@@ -358,7 +400,13 @@ export async function loadAccounts(client: AccountsClient): Promise<Section[] | 
     const totals = await loadTotals(client, recordIds);
     if (!totals) return null;
     const accounts = readAccounts(data, totals);
-    return accounts ? buildSections(budgets, accounts) : null;
+    const goals: GoalRow[] = [];
+    for (const row of data as unknown[]) {
+      const goal = toGoalRow(row, totals);
+      if (goal === null) return null;
+      if (goal !== 'skip') goals.push(goal);
+    }
+    return accounts ? buildSections(budgets, accounts, goals) : null;
   } catch {
     return null;
   }
