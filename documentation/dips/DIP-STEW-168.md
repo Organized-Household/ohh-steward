@@ -84,3 +84,16 @@ Not in this story: a regular set-aside ("move $50 to Wardrobe every month"), whi
   moves still fixed; every move's halves match; grants and security definer.
 - Phone unit tests for the Move money panel, the label, and the Transactions edit panel.
   `database.types.ts` updated.
+
+## Build notes
+
+1. `private.lock_goal_move` is replaced by `private.lock_move` (either side may be any of the three
+   kinds); `private.check_move_goals` and `private.move_texts` hold the goal check and the automatic
+   words. The STEW-167 pgTAP now names `lock_move` in its grant and owner checks.
+2. A move's earliest day: the goal's first day when one side is a goal (as STEW-167), otherwise the
+   newer account's. The phone's calendar on Transactions stops only at today; the database answers
+   `date_invalid` for an earlier day.
+3. Transactions reads `leftover_moves.transfer_id` (already granted, STEW-167) so leftover moves
+   stay untappable; a deleted move shows Restore there, which is the Undo.
+4. Reviewer addition: pgTAP shows a child's spending paid from a Holding account is marked over the
+   daily limit, while the moves into it are not.

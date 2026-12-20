@@ -1,11 +1,12 @@
 import { sizes } from '@ohh/shared';
-import { Banner, Button, Card, Text, useThemeColors } from '@ohh/shared/ui';
+import { Banner, Button, Card, Input, Text, useThemeColors } from '@ohh/shared/ui';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronLeft, ChevronRight, Heart } from 'lucide-react-native';
 import { useContext, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddSpendingButton } from '../../components/AddSpendingButton';
+import { CalendarPicker, DateField } from '../../components/CalendarPicker';
 import { Chip } from '../../components/Chip';
 import { ShellBottomInsetContext, ShellPage } from '../../components/ShellPage';
 import { addSpendingHref, editEntryHref, readBudgetParam } from '../../lib/add-spending';
@@ -43,6 +44,7 @@ import { budgetLabel } from '../../lib/home';
 import { useAuth } from '../../lib/session';
 import { usePageData } from '../../lib/use-page-data';
 import { asEntryClient, setEntryDeleted } from '../../lib/transactions';
+import { asGoalsClient, changeGoalMove, GOAL_NOTE_MAX, GOAL_TEXT, longDate, setGoalMoveDeleted, targetText } from '../../lib/goals';
 import { LoadProblem } from '../../components/LoadProblem';
 
 // Transactions (S6.4; DIP-S6.4 B-1 to B-4, D-1 to D-7). One budget, one calendar month, all accounts
@@ -53,6 +55,8 @@ import { LoadProblem } from '../../components/LoadProblem';
 // on each card the person may favourite adds it at once; a filled heart removes the favourite only,
 // never the entry.
 const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
+/** STEW-168: a move's date isn't limited here beyond today; the database checks its first day. */
+const MOVE_EARLIEST = '1900-01-01';
 
 type OkState = Extract<ListState, { status: 'ok' }>;
 
@@ -74,6 +78,14 @@ export default function Transactions() {
   const [message, setMessage] = useState<string | null>(null);
   const [favNote, setFavNote] = useState<string | null>(null);
   const [favouritesOnly, setFavouritesOnly] = useState(false);
+  // STEW-168 D-6: a move (Put in, Take out, Move money) opens here to change or delete both halves.
+  const goalsClient = useMemo(() => (supabase ? asGoalsClient(supabase) : null), [supabase]);
+  const [moveEntry, setMoveEntry] = useState<ListEntry | null>(null);
+  const [moveAmount, setMoveAmount] = useState('');
+  const [moveDate, setMoveDate] = useState('');
+  const [moveNote, setMoveNote] = useState('');
+  const [pickingMoveDate, setPickingMoveDate] = useState(false);
+  const [moveBusy, setMoveBusy] = useState(false);
   const [favBusy, setFavBusy] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   // The Back bar sits at the bottom here (it includes the phone's own bottom space); My budget has none.
@@ -150,6 +162,51 @@ export default function Transactions() {
     setFavBusy(null);
   }
 
+  function openMove(entry: ListEntry) {
+    setMoveEntry(entry);
+    setMoveAmount(targetText(entry.amount));
+    setMoveDate(entry.occurredOn);
+    setMoveNote(entry.description);
+    setPickingMoveDate(false);
+    setMessage(null);
+  }
+
+  async function saveMove() {
+    if (!goalsClient || !moveEntry || moveBusy) return;
+    setMoveBusy(true);
+    setMessage(null);
+    // The database checks the first day (a goal's, or the newer account's); the phone only stops future days.
+    const result = await changeGoalMove(
+      goalsClient,
+      { transferId: moveEntry.transferId ?? null, editable: moveEntry.movable === true, description: moveEntry.description },
+      canEdit,
+      { amount: moveAmount, date: moveDate, note: moveNote },
+      MOVE_EARLIEST,
+      ok.today,
+    );
+    setMoveBusy(false);
+    if (!result.ok) {
+      setMessage(result.message);
+      return;
+    }
+    setMoveEntry(null);
+    await load();
+  }
+
+  async function setMoveDeleted(entry: ListEntry, deleted: boolean) {
+    if (!goalsClient || moveBusy) return;
+    setMoveBusy(true);
+    setMessage(null);
+    const result = await setGoalMoveDeleted(goalsClient, entry.transferId ?? null, canEdit, deleted);
+    setMoveBusy(false);
+    if (!result.ok) {
+      setMessage(result.message);
+      return;
+    }
+    setMoveEntry(null);
+    await load();
+  }
+
   async function restore(entry: ListEntry) {
     if (!entryClient || restoring) return;
     setRestoring(entry.id);
@@ -213,7 +270,7 @@ export default function Transactions() {
         </View>
       ) : null}
 
-      {message ? <Banner tone="error" title={message} /> : null}
+      {message && moveEntry === null ? <Banner tone="error" title={message} /> : null}
       {favNote ? <Banner title={favNote} /> : null}
 
       {days.length === 0 ? (
@@ -228,12 +285,18 @@ export default function Transactions() {
           <View key={day.day} style={{ gap: 8 }}>
             <Text variant="section">{day.label}</Text>
             {day.entries.map((entry) => (
+              <View key={entry.id} style={{ gap: 8 }}>
               <EntryRow
-                key={entry.id}
                 entry={entry}
                 state={ok}
                 showAccount={showAccount}
-                onPress={entry.isMove ? undefined : () => router.push(editEntryHref(entry.id))}
+                onPress={
+                  entry.isMove
+                    ? canEdit && entry.movable
+                      ? () => openMove(entry)
+                      : undefined
+                    : () => router.push(editEntryHref(entry.id))
+                }
                 heart={
                   favourites && canFavouriteEntry(entry, ok.budget, ok.splitCounts)
                     ? (() => {
@@ -247,6 +310,65 @@ export default function Transactions() {
                     : undefined
                 }
               />
+              {moveEntry?.id === entry.id ? (
+                <Card>
+                  <View style={{ gap: 12 }}>
+                    <Text variant="section" level={2}>
+                      {GOAL_TEXT.entryTitle}
+                    </Text>
+                    <Input
+                      id="move-entry-amount"
+                      label={GOAL_TEXT.amountLabel(ok.budget.currency)}
+                      keyboard="decimal-pad"
+                      maxLength={12}
+                      value={moveAmount}
+                      onChangeText={(text) => {
+                        setMoveAmount(text);
+                        setMessage(null);
+                      }}
+                    />
+                    <DateField
+                      label={GOAL_TEXT.entryDate}
+                      shown={longDate(moveDate)}
+                      open={pickingMoveDate}
+                      onToggle={() => setPickingMoveDate((o) => !o)}
+                    >
+                      <CalendarPicker
+                        value={moveDate}
+                        max={ok.today}
+                        today={ok.today}
+                        onChange={(picked) => {
+                          setMoveDate(picked);
+                          setPickingMoveDate(false);
+                          setMessage(null);
+                        }}
+                      />
+                    </DateField>
+                    <Input
+                      id="move-entry-note"
+                      label={GOAL_TEXT.noteLabel}
+                      maxLength={GOAL_NOTE_MAX}
+                      value={moveNote}
+                      onChangeText={(text) => {
+                        setMoveNote(text);
+                        setMessage(null);
+                      }}
+                    />
+                    {message ? <Banner tone="error" title={message} /> : null}
+                    <View style={ROW}>
+                      <Button label={moveBusy ? GOAL_TEXT.saving : GOAL_TEXT.save} onPress={() => void saveMove()} disabled={moveBusy} />
+                      <Button
+                        label={moveBusy ? GOAL_TEXT.deleting : GOAL_TEXT.deleteEntry}
+                        variant="secondary"
+                        disabled={moveBusy}
+                        onPress={() => void setMoveDeleted(entry, true)}
+                      />
+                      <Button label={GOAL_TEXT.cancel} variant="secondary" disabled={moveBusy} onPress={() => setMoveEntry(null)} />
+                    </View>
+                  </View>
+                </Card>
+              ) : null}
+              </View>
             ))}
           </View>
         ))
@@ -263,7 +385,16 @@ export default function Transactions() {
               state={ok}
               showAccount={showAccount}
               action={
-                entry.isMove ? undefined : (
+                entry.isMove ? (
+                  canEdit && entry.movable ? (
+                    <Button
+                      label={LIST_TEXT.restore}
+                      variant="secondary"
+                      disabled={moveBusy}
+                      onPress={() => void setMoveDeleted(entry, false)}
+                    />
+                  ) : undefined
+                ) : (
                 <Button
                   label={restoring === entry.id ? LIST_TEXT.restoring : LIST_TEXT.restore}
                   variant="secondary"

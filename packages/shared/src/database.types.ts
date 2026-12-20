@@ -779,6 +779,9 @@ isOneToOne: false
 "move_goal_money":
 { Args: { "p_account_id": string,"p_amount": number,"p_direction": string,"p_goal_id": string }; Returns: string
                            },
+"move_money":
+{ Args: { "p_amount": number,"p_from": string,"p_to": string }; Returns: string
+                           },
 "move_leftover":
 { Args: { "p_amount": number,"p_period_id": string,"p_to_id": string }; Returns: string
                            },
