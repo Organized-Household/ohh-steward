@@ -675,3 +675,19 @@
     gap: 1.75rem;
   }
 }
+
+/* STEW-175: while testing is free (FREE_TEST in home-content.tsx). */
+.freeTest {
+  padding: 0.625rem 1.25rem;
+  background: var(--ohh-dark);
+  color: var(--ohh-card);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.freeTestPrices {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+  color: var(--ohh-dark);
+}

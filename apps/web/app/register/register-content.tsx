@@ -14,7 +14,7 @@ import {
   type StoreLinks,
 } from '@ohh/shared';
 import { Input } from '@ohh/shared/ui';
-import { StoreButton } from '../home-content';
+import { FreeTestBanner, StoreButton } from '../home-content';
 import { BrandEmblem } from '../brand-emblem';
 import homeStyles from '../home.module.css';
 import {
@@ -155,6 +155,7 @@ export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; 
 
   return (
     <div className={styles.page} style={fontVariables}>
+      <FreeTestBanner />
       <header className={styles.wrap}>
         <nav className={styles.nav} aria-label="Main">
           <Link href="/" className={styles.brand} aria-label="Steward home">

@@ -8,6 +8,33 @@ import { BrandEmblem } from './brand-emblem';
 
 export const REGISTER_PATH = '/register';
 
+/**
+ * STEW-175 (owner, Dec 20: testers are invited before payment exists): while true, the pages say
+ * testing is free. Set it to false at launch and the testing wording goes away everywhere.
+ */
+export const FREE_TEST = true;
+
+export const FREE_TEST_TEXT = {
+  banner: "Free while we test. No card needed, and you won't be charged.",
+  pricesLine: 'These are the prices after launch. Testers use it free.',
+  join: 'Join the free test',
+} as const;
+
+/** The plan button's words: "Join the free test" while FREE_TEST, else the plan's own. */
+export function planButtonText(plan: Plan['id'], freeTest: boolean = FREE_TEST): string {
+  return freeTest ? FREE_TEST_TEXT.join : PLAN_TEXT[plan].choose;
+}
+
+/** STEW-175: the banner at the top of the home and register pages, only while FREE_TEST. */
+export function FreeTestBanner({ freeTest = FREE_TEST }: { freeTest?: boolean }) {
+  if (!freeTest) return null;
+  return (
+    <div className={styles.freeTest} role="note">
+      {FREE_TEST_TEXT.banner}
+    </div>
+  );
+}
+
 export const HOME_TEXT = {
   pill: 'A family budget app',
   heroTitle: 'Every budget in your home,',
@@ -148,7 +175,7 @@ function PlanCard({ plan, featured }: { plan: Plan; featured: boolean }) {
       <p className={styles.planYearly}>{yearlyLine(plan)}</p>
       <p className={styles.planWho}>{text.who}</p>
       <a href={registerHref(plan.id)} className={featured ? styles.button : styles.buttonSecondary}>
-        {text.choose}
+        {planButtonText(plan.id)}
       </a>
     </div>
   );
@@ -180,6 +207,7 @@ export function HomeContent({ storeLinks }: { storeLinks: StoreLinks }) {
 
   return (
     <div className={styles.page} style={fontVariables}>
+      <FreeTestBanner />
       <header className={styles.wrap}>
         <nav className={styles.nav} aria-label="Main">
           <a href="#top" className={styles.brand} aria-label="Steward home">
@@ -280,6 +308,7 @@ export function HomeContent({ storeLinks }: { storeLinks: StoreLinks }) {
         <section id="pricing" className={styles.pricingBand}>
           <div className={`${styles.wrap} ${styles.pricing}`}>
             <h2 className={`${styles.display} ${styles.sectionTitle}`}>{HOME_TEXT.pricingTitle}</h2>
+            {FREE_TEST ? <p className={styles.freeTestPrices}>{FREE_TEST_TEXT.pricesLine}</p> : null}
             <p className={styles.sectionLead}>{HOME_TEXT.pricingLead}</p>
             <div className={styles.plans}>
               <PlanCard plan={PLANS.family} featured />
