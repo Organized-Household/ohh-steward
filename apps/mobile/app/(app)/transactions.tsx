@@ -176,11 +176,14 @@ export default function Transactions() {
         ) : (
           <Text tone="mid">{budgetLabel(ok.budget)}</Text>
         )}
-        {pickingBudget
-          ? ok.budgets.map((b) => (
+        {/* STEW-171: the budgets wrap across the screen instead of stacking. */}
+        {pickingBudget ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignSelf: 'stretch' }}>
+            {ok.budgets.map((b) => (
               <Chip key={b.id} label={budgetLabel(b)} selected={b.id === ok.budget.id} onPress={() => pickBudget(b.id)} />
-            ))
-          : null}
+            ))}
+          </View>
+        ) : null}
       </View>
 
       <MonthStepper state={ok} onStep={step} />
