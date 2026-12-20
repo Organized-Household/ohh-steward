@@ -17,6 +17,7 @@ import { loadMe, type PersonRole } from '../../lib/me';
 import { hiddenForPlan } from '../../lib/menu';
 import { ADD_ADULT_SCREEN_PATH, ADD_ADULT_TEXT, canResetPassword, RESET_PASSWORD_TEXT, resetMemberPassword } from '../../lib/member-logins';
 import { canRename, loadMyName, NAME_MAX, RENAME_TEXT, renamePerson } from '../../lib/rename';
+import { birthEntry, canChangeBirthMonth, CHILD_BIRTH_MESSAGES, CHILD_BIRTH_TEXT, changeChildBirthMonth } from '../../lib/child-birth';
 import { handOffOwner, loadRemoved, managePerson, PEOPLE_ADMIN_TEXT, type AdminResult, type RemovedPerson } from '../../lib/people-admin';
 import {
   ADD_CHILD_SCREEN_PATH,
@@ -48,6 +49,9 @@ import { LoadProblem } from '../../components/LoadProblem';
 // S3.7 (DIP-S3.7 B-1, B-2, D-5): Add an adult replaces Invite an adult, and the owner gets Reset
 // password on another adult with a username login; the new temporary password shows once.
 // STEW-155 (DIP-STEW-155 D-4): Edit name on each row the viewer may rename; the database decides.
+// STEW-174 (DIP-STEW-174 D-7): on a child's row, Edit also has empty Month and Year boxes; filled,
+// Save changes the birth month after the name. If the name saves and the month doesn't, the panel
+// stays open with the boxes as typed and says why, so the parent can try again.
 type Message = { ok: boolean; text: string } | null;
 type Retry = { action: PeopleManageAction; person: { id: string; displayName: string } } | null;
 
@@ -88,6 +92,8 @@ export default function People() {
   const [newLogin, setNewLogin] = useState<{ personId: string; name: string; login: MemberLogin } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
+  const [birthYear, setBirthYear] = useState('');
+  const [birthMonth, setBirthMonth] = useState('');
 
   // STEW-156: the last read of the page shows at once; it reads again quietly each time the screen comes
   // into view, so a child just added shows here. A failed list keeps what is shown.
@@ -209,22 +215,43 @@ export default function People() {
   function startRename(person: PersonRow) {
     setRenaming(person.id);
     setNewName(person.displayName);
+    setBirthYear('');
+    setBirthMonth('');
     setResetting(null);
     setMessage(null);
   }
 
   async function saveName(person: PersonRow) {
     if (busy) return;
+    const birth = canChangeBirthMonth(viewerRole, person) ? birthEntry(birthYear, birthMonth) : ({ change: false } as const);
+    if (birth.change === null) {
+      setMessage({ ok: false, text: birth.message });
+      return;
+    }
     setBusy(true);
     setMessage(null);
     const result = await renamePerson(rpc, person.id, newName);
-    setBusy(false);
-    if (result.ok) {
-      setRenaming(null);
-      setList({ ...ok, people: ok.people.map((p) => (p.id === person.id ? { ...p, displayName: result.name } : p)) });
-      if (person.id === renameViewer?.personId) refreshShell();
+    if (!result.ok) {
+      setBusy(false);
+      setMessage({ ok: false, text: result.message });
+      return;
     }
-    setMessage({ ok: result.ok, text: result.message });
+    setList({ ...ok, people: ok.people.map((p) => (p.id === person.id ? { ...p, displayName: result.name } : p)) });
+    if (person.id === renameViewer?.personId) refreshShell();
+    if (birth.change) {
+      const saved = await changeChildBirthMonth(rpc, person.id, birth.value);
+      setBusy(false);
+      if (!saved.ok) {
+        setMessage({ ok: false, text: CHILD_BIRTH_MESSAGES.nameOnly(saved.message) });
+        return;
+      }
+      setRenaming(null);
+      setMessage({ ok: true, text: CHILD_BIRTH_MESSAGES.savedBoth });
+      return;
+    }
+    setBusy(false);
+    setRenaming(null);
+    setMessage({ ok: true, text: result.message });
   }
 
   async function cancel(invite: OpenInvite) {
@@ -285,7 +312,8 @@ export default function People() {
   return (
     <ShellPage title={PEOPLE_TEXT.title} back="/home" onRefresh={load}>
       <Text tone="mid">{placesLine(used, ok.maxPlaces)}</Text>
-      {message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null}
+      {/* STEW-174: an error while a row's Edit is open shows under that row's boxes instead. */}
+      {message && (message.ok || renaming === null) ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null}
       {retry ? (
         <Button label={adminBusy ? PEOPLE_ADMIN_TEXT.working : PEOPLE_ADMIN_TEXT.tryAgain} onPress={() => void manage(retry.action, retry.person)} disabled={adminBusy} />
       ) : null}
@@ -308,11 +336,56 @@ export default function People() {
                       setMessage(null);
                     }}
                   />
-                  <Button label={busy ? RENAME_TEXT.saving : RENAME_TEXT.save} onPress={() => void saveName(person)} disabled={busy} />
+                  {canChangeBirthMonth(viewerRole, person) ? (
+                    <View style={{ gap: 8 }}>
+                      <Text variant="label">{CHILD_BIRTH_TEXT.label}</Text>
+                      <Text variant="small" tone="mid">
+                        {CHILD_BIRTH_TEXT.hint}
+                      </Text>
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <View style={{ flex: 1 }}>
+                          <Input
+                            id={`birth-month-${person.id}`}
+                            label={CHILD_BIRTH_TEXT.month}
+                            keyboard="number-pad"
+                            maxLength={2}
+                            value={birthMonth}
+                            onChangeText={(text) => {
+                              setBirthMonth(text);
+                              setMessage(null);
+                            }}
+                          />
+                        </View>
+                        <View style={{ flex: 2 }}>
+                          <Input
+                            id={`birth-year-${person.id}`}
+                            label={CHILD_BIRTH_TEXT.year}
+                            keyboard="number-pad"
+                            maxLength={4}
+                            value={birthYear}
+                            onChangeText={(text) => {
+                              setBirthYear(text);
+                              setMessage(null);
+                            }}
+                          />
+                        </View>
+                      </View>
+                    </View>
+                  ) : null}
+                  {message && !message.ok ? <Banner tone="error" title={message.text} /> : null}
+                  <Button
+                    label={busy ? RENAME_TEXT.saving : canChangeBirthMonth(viewerRole, person) ? CHILD_BIRTH_TEXT.save : RENAME_TEXT.save}
+                    onPress={() => void saveName(person)}
+                    disabled={busy}
+                  />
                   <Button label={RENAME_TEXT.cancel} variant="secondary" onPress={() => setRenaming(null)} disabled={busy} />
                 </View>
               ) : (
-                <Button label={RENAME_TEXT.editName} variant="secondary" onPress={() => startRename(person)} />
+                <Button
+                  label={canChangeBirthMonth(viewerRole, person) ? CHILD_BIRTH_TEXT.edit : RENAME_TEXT.editName}
+                  variant="secondary"
+                  onPress={() => startRename(person)}
+                />
               )
             ) : null}
             {person.username ? <Text tone="mid">{PEOPLE_TEXT.usernameLine(person.username)}</Text> : null}
