@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Category } from './categories';
+import type { Category, CategoryTableClient } from './categories';
 import {
+  addCategoryForRow,
   REVIEW_COLUMNS,
   REVIEW_TEXT,
   approveAllIds,
@@ -214,5 +215,44 @@ describe('the screen (source checks)', () => {
     const list = readFileSync(resolve(__dirname, '../components/ImportReview.tsx'), 'utf8');
     expect(list).toContain('approveAllIds');
     expect(list).not.toMatch(/\.from\(|\.rpc\(/);
+  });
+});
+
+describe('a new category from a review row (STEW-169)', () => {
+  function categoryClient(rows: { id: string; name: string; kind: string }[], insertError: unknown = null) {
+    const insert = vi.fn().mockResolvedValue({ error: insertError });
+    const is = vi.fn().mockResolvedValue({ data: rows, error: null });
+    const select = vi.fn(() => ({ is }));
+    const from = vi.fn(() => ({ insert, select }));
+    return { client: { from } as unknown as CategoryTableClient, insert };
+  }
+  const existing: Category[] = [{ id: 'c-food', name: 'Food', kind: 'expense' }];
+
+  it('adds a category of the row’s type and picks it on the row', async () => {
+    const cats = categoryClient([...existing, { id: 'c-gift', name: 'Gifts in', kind: 'income' }]);
+    const review = fakeClient();
+    const result = await addCategoryForRow(cats.client, review.client, 'hh-1', '  Gifts in ', { id: 'r1', direction: 'income' }, existing);
+    expect(result).toMatchObject({ ok: true, categoryId: 'c-gift' });
+    expect(cats.insert).toHaveBeenCalledWith([{ household_id: 'hh-1', name: 'Gifts in', kind: 'income' }]);
+    expect(review.update).toHaveBeenCalledWith({ category_id: 'c-gift' });
+  });
+  it('makes a Money out category for a spent row', async () => {
+    const cats = categoryClient([...existing, { id: 'c-car', name: 'Car', kind: 'expense' }]);
+    await addCategoryForRow(cats.client, fakeClient().client, 'hh-1', 'Car', { id: 'r1', direction: 'expense' }, existing);
+    expect(cats.insert).toHaveBeenCalledWith([{ household_id: 'hh-1', name: 'Car' }]);
+  });
+  it('keeps the category rules: no duplicate, no empty name, nothing without a household', async () => {
+    const cats = categoryClient(existing);
+    expect((await addCategoryForRow(cats.client, fakeClient().client, 'hh-1', 'food', { id: 'r1', direction: 'expense' }, existing)).ok).toBe(false);
+    expect((await addCategoryForRow(cats.client, fakeClient().client, 'hh-1', '  ', { id: 'r1', direction: 'expense' }, existing)).ok).toBe(false);
+    expect(await addCategoryForRow(cats.client, fakeClient().client, null, 'Car', { id: 'r1', direction: 'expense' }, existing)).toEqual({
+      ok: false,
+      message: ENTRY_MESSAGES.failed,
+    });
+    expect(cats.insert).not.toHaveBeenCalled();
+  });
+  it('names the new category by the row’s type', () => {
+    expect(REVIEW_TEXT.newCategoryLabel(true)).toBe('New Money in category');
+    expect(REVIEW_TEXT.newCategoryLabel(false)).toBe('New Money out category');
   });
 });

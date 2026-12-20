@@ -85,7 +85,8 @@ export function normalizeName(name: string): string {
 }
 
 /** The key two names share when they count as the same category (case and outer spaces ignored). */
-function sameNameKey(name: string): string {
+/** Names that differ only in case and spacing are the same name. */
+export function sameNameKey(name: string): string {
   return normalizeName(name).toLowerCase();
 }
 

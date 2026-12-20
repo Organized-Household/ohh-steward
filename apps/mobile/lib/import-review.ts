@@ -5,7 +5,7 @@
  * category for the next import. Approve all leaves rows that look like copies (B-3 (a)).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Category } from './categories';
+import { addCategories, loadCategories, sameNameKey, type Category, type CategoryTableClient } from './categories';
 import { formatSigned } from './money';
 import { ENTRY_MESSAGES, messageFor, type Direction } from './transactions';
 
@@ -26,6 +26,10 @@ export const REVIEW_TEXT = {
   empty: 'Nothing waiting for review.',
   noCategory: 'No category',
   pickCategory: 'Pick a category',
+  // STEW-169 (owner, Dec 18): add a category without leaving the review list.
+  newCategory: 'New category',
+  newCategoryLabel: (incoming: boolean) => (incoming ? 'New Money in category' : 'New Money out category'),
+  addCategory: 'Add',
   copy: 'Looks like a copy',
   approve: 'Approve',
   remove: 'Remove',
@@ -206,4 +210,31 @@ export async function approveRows(client: ReviewClient, ids: readonly string[]):
   } catch {
     return { ok: false, message: ENTRY_MESSAGES.failed };
   }
+}
+
+export type NewCategoryResult = { ok: true; categoryId: string; categories: Category[] } | { ok: false; message: string };
+
+/**
+ * STEW-169: adds a category from a review row and puts the row in it. Its type follows the row:
+ * money in makes a Money in category, spending a Money out one. The usual category rules apply
+ * (name, no duplicate, parents only: the database refuses anyone else).
+ */
+export async function addCategoryForRow(
+  categoryClient: CategoryTableClient,
+  reviewClient: ReviewClient,
+  householdId: string | null,
+  typed: string,
+  row: Pick<ReviewRow, 'id' | 'direction'>,
+  categories: readonly Category[],
+): Promise<NewCategoryResult> {
+  if (!householdId) return { ok: false, message: ENTRY_MESSAGES.failed };
+  const added = await addCategories(categoryClient, householdId, [typed], categories, false, row.direction === 'income' ? 'income' : 'expense');
+  if (!added.ok) return { ok: false, message: added.message };
+  const fresh = await loadCategories(categoryClient);
+  const key = sameNameKey(typed);
+  const made = fresh?.find((c) => sameNameKey(c.name) === key);
+  if (!fresh || !made) return { ok: false, message: ENTRY_MESSAGES.failed };
+  const picked = await setRowCategory(reviewClient, row.id, made.id);
+  if (!picked.ok) return { ok: false, message: picked.message };
+  return { ok: true, categoryId: made.id, categories: fresh };
 }

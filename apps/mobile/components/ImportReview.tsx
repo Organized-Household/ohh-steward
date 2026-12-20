@@ -2,7 +2,7 @@
 // category chip that opens the household's categories, plus Approve and Remove; then Approve all
 // (copies left for a one-by-one decision, B-3 (a)) and Remove all. The Import screen loads the list
 // and does the saving (lib/import-review.ts); this component only shows it.
-import { Badge, Banner, Button, Card, Text } from '@ohh/shared/ui';
+import { Badge, Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { Category } from '../lib/categories';
@@ -26,6 +26,8 @@ export interface ImportReviewProps {
   message: string | null;
   error: string | null;
   onPickCategory: (row: ReviewRow, categoryId: string | null) => void;
+  /** STEW-169: adds a category of the row's type and picks it; true when it worked. */
+  onAddCategory?: (row: ReviewRow, name: string) => Promise<boolean>;
   onApprove: (ids: string[]) => void;
   onRemove: (ids: string[]) => void;
 }
@@ -38,10 +40,13 @@ export function ImportReview({
   message,
   error,
   onPickCategory,
+  onAddCategory,
   onApprove,
   onRemove,
 }: ImportReviewProps) {
   const [openRow, setOpenRow] = useState<string | null>(null);
+  const [newName, setNewName] = useState('');
+  const [adding, setAdding] = useState(false);
   const toApprove = approveAllIds(rows);
 
   return (
@@ -95,6 +100,34 @@ export function ImportReview({
                     onPickCategory(row, null);
                   }}
                 />
+                {onAddCategory ? (
+                  <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end', alignSelf: 'stretch' }}>
+                    <View style={{ flex: 1 }}>
+                      <Input
+                        id={`new-category-${row.id}`}
+                        label={REVIEW_TEXT.newCategoryLabel(row.direction === 'income')}
+                        maxLength={60}
+                        value={newName}
+                        onChangeText={setNewName}
+                      />
+                    </View>
+                    <Button
+                      label={REVIEW_TEXT.addCategory}
+                      variant="secondary"
+                      disabled={busy || adding || newName.trim() === ''}
+                      onPress={() => {
+                        setAdding(true);
+                        void onAddCategory(row, newName).then((done) => {
+                          setAdding(false);
+                          if (done) {
+                            setNewName('');
+                            setOpenRow(null);
+                          }
+                        });
+                      }}
+                    />
+                  </View>
+                ) : null}
               </View>
             ) : null}
             <View style={{ flexDirection: 'row', gap: 8 }}>
