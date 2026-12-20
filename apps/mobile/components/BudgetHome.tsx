@@ -351,16 +351,19 @@ function BudgetPicker({
       <View style={{ alignItems: 'flex-start' }}>
         <Chip label={label} accessibilityLabel={`${HOME_TEXT.chooseBudget}, ${label}`} onPress={onToggle} light />
       </View>
-      {open
-        ? budgets.map((b) => (
+      {/* STEW-171: the budgets wrap across the screen instead of stacking. */}
+      {open ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignSelf: 'stretch' }}>
+          {budgets.map((b) => (
             <Button
               key={b.id}
               label={budgetLabel(b)}
               variant={b.id === shownId ? 'primary' : 'secondary'}
               onPress={() => onPick(b.id)}
             />
-          ))
-        : null}
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }

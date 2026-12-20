@@ -79,11 +79,14 @@ export default function Goals() {
         ) : (
           <Text tone="mid">{budgetLabel(ok.budget)}</Text>
         )}
-        {picking
-          ? ok.budgets.map((b) => (
+        {/* STEW-171: the budgets wrap across the screen instead of stacking. */}
+        {picking ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignSelf: 'stretch' }}>
+            {ok.budgets.map((b) => (
               <Chip key={b.id} label={budgetLabel(b)} selected={b.id === ok.budget.id} onPress={() => pickBudget(b.id)} />
-            ))
-          : null}
+            ))}
+          </View>
+        ) : null}
       </View>
 
       {ok.goals.length === 0 ? <Text tone="mid">{GOAL_TEXT.empty}</Text> : null}
