@@ -200,6 +200,7 @@ describe('plain words (D-4)', () => {
     [{ kind: 'password_reset', rowId: 'p-dad' }, "Reset Sami's password"],
     [{ kind: 'two_step_removed', rowId: 'p-dad' }, 'Turned off two-step sign-in for Sami'],
     [{ kind: 'name_changed', rowId: 'p-kid', before: null, after: {} }, "Changed Lina's name"],
+    [{ kind: 'birth_month_changed', rowId: 'p-kid', before: null, after: {} }, "Changed Lina's birth month"],
     [{ kind: 'something_new' }, 'Made a change'],
   ];
   for (const [over, words] of cases) {
