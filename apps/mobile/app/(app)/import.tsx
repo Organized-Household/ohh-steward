@@ -24,8 +24,10 @@ import {
   removeRows,
   REVIEW_TEXT,
   setRowCategory,
+  addCategoryForRow,
   type ReviewRow,
 } from '../../lib/import-review';
+import type { CategoryTableClient } from '../../lib/categories';
 import { useAuth } from '../../lib/session';
 import {
   accountsFor,
@@ -174,6 +176,21 @@ export default function Import() {
     }
   }
 
+  // STEW-169: a new category from a review row, of the row's type, picked on the row at once.
+  async function addCategory(row: ReviewRow, name: string): Promise<boolean> {
+    if (!supabase || !reviewClient) return false;
+    setReviewError(null);
+    const householdId = ok.accounts[0]?.householdId ?? null;
+    const result = await addCategoryForRow(supabase as unknown as CategoryTableClient, reviewClient, householdId, name, row, ok.categories);
+    if (!result.ok) {
+      setReviewError(result.message);
+      return false;
+    }
+    setForm({ ...ok, categories: result.categories });
+    setReview((rows) => rows?.map((r) => (r.id === row.id ? { ...r, categoryId: result.categoryId } : r)) ?? rows);
+    return true;
+  }
+
   async function approve(ids: string[]) {
     if (!reviewClient || busy || ids.length === 0) return;
     const first = review?.find((r) => r.id === ids[0]);
@@ -268,6 +285,7 @@ export default function Import() {
           message={reviewMessage}
           error={reviewError}
           onPickCategory={(row, id) => void pickCategory(row, id)}
+          onAddCategory={addCategory}
           onApprove={(ids) => void approve(ids)}
           onRemove={(ids) => void remove(ids)}
         />
