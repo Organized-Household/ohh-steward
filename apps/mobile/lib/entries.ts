@@ -59,8 +59,12 @@ export interface ListEntry {
   notApproved: boolean;
   /** An expense a parent made by approving a child's request (S7.5): its creator is that parent. */
   fromRequest: boolean;
-  /** One half of money moved between an account and a savings goal (S6.8): shown, never opened. */
+  /** One half of money moved between two accounts or an account and a goal (S6.8, STEW-168). */
   isMove: boolean;
+  /** STEW-168: the move both halves share; null for anything else. */
+  transferId?: string | null;
+  /** STEW-168 D-6: a move the list can open to change or delete (not a leftover move, B-2 of STEW-167). */
+  movable?: boolean;
 }
 
 /** An account or savings record the filter can offer (B-3); archived ones stay so old entries can be found. */
@@ -272,7 +276,23 @@ export function toListEntry(value: unknown): ListEntry | null {
     notApproved: r.approval_status === 'not_approved',
     fromRequest: r.source === 'request',
     isMove: str(r.transfer_id),
+    transferId: str(r.transfer_id) ? r.transfer_id : null,
+    movable: str(r.transfer_id),
   };
+}
+
+/** STEW-168: the transfer ids among these that are leftover moves (STEW-120), which stay fixed; null if unread. */
+async function loadLeftoverIds(client: ListClient, transferIds: readonly string[]): Promise<Set<string> | null> {
+  const fixed = new Set<string>();
+  if (transferIds.length === 0) return fixed;
+  const { data, error } = await client.from('leftover_moves').select('transfer_id').in('transfer_id', transferIds);
+  if (error || !Array.isArray(data)) return null;
+  for (const row of data as unknown[]) {
+    const id = typeof row === 'object' && row !== null ? (row as Record<string, unknown>).transfer_id : undefined;
+    if (!str(id)) return null;
+    fixed.add(id);
+  }
+  return fixed;
 }
 
 /** A savings goal's id and name (S6.8), so a move's goal half can say which goal it went to. */
@@ -389,6 +409,9 @@ export async function loadList(
       if (!entry) return { status: 'error' };
       entries.push(entry);
     }
+    const leftovers = await loadLeftoverIds(client, [...new Set(entries.flatMap((e) => (e.transferId ? [e.transferId] : [])))]);
+    if (!leftovers) return { status: 'error' };
+    for (const e of entries) if (e.transferId && leftovers.has(e.transferId)) e.movable = false;
     // Only spending with no category of its own can be split (DIP-S11.6 D-8).
     const maybeSplit = entries.filter((e) => e.categoryId === null && e.direction === 'expense' && !e.isMove);
     const parts = await loadParts(client as unknown as SplitClient, maybeSplit.map((e) => e.id));
