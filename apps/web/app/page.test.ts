@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import HomePage, { metadata } from './page';
-import { HOME_TEXT, HomeContent, KID_POINTS, PRIVACY_ROWS, STEPS } from './home-content';
+import { FREE_TEST_TEXT, HOME_TEXT, HomeContent, KID_POINTS, planButtonText, PRIVACY_ROWS, STEPS } from './home-content';
 
 const render = (links = { appStore: '', googlePlay: '' }) =>
   renderToStaticMarkup(createElement(HomeContent, { storeLinks: links }));
@@ -146,5 +146,26 @@ describe('no daily use on the web (S4.1 AC4)', () => {
     for (const href of hrefs) expect(href).toMatch(/^(#[a-z]+|\/register(\?plan=(family|individual))?)$/);
     expect(hrefs).toContain('/register?plan=family');
     expect(hrefs).toContain('/register?plan=individual');
+  });
+});
+
+describe('free test wording (STEW-175)', () => {
+  it('says testing is free on the plan buttons, and the plans keep their own words for launch', () => {
+    expect(planButtonText('family', true)).toBe('Join the free test');
+    expect(planButtonText('individual', true)).toBe('Join the free test');
+    expect(planButtonText('family', false)).toBe('Choose Family');
+    expect(planButtonText('individual', false)).toBe('Choose Individual');
+  });
+  it('has the banner and the line over the prices, with prices still shown', () => {
+    expect(FREE_TEST_TEXT.banner).toBe("Free while we test. No card needed, and you won't be charged.");
+    expect(FREE_TEST_TEXT.pricesLine).toBe('These are the prices after launch. Testers use it free.');
+    const text = textOf(render());
+    expect(text).toContain(FREE_TEST_TEXT.banner);
+    expect(text).toContain(FREE_TEST_TEXT.pricesLine);
+    expect(text).toContain('Join the free test');
+    expect(text).not.toContain('Choose Family');
+    expect(text).toMatch(/\$4\.99/);
+    const register = readFileSync(new URL('./register/register-content.tsx', import.meta.url), 'utf8');
+    expect(register).toMatch(/<FreeTestBanner \/>/);
   });
 });
