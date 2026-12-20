@@ -14,6 +14,18 @@ export interface Insets {
 
 export const FOOTER_GAP = 4;
 
+/**
+ * STEW-173 (owner, Dec 18: "push the footer at the very bottom of the screen"): how far the footer and
+ * the Back bar reach down into the phone's home-bar space. They keep only what is left after this,
+ * so on an iPhone (34 points) they sit 14 points from the bottom instead of 34, clear of the home bar.
+ */
+export const HOME_BAR_TUCK = 20;
+
+/** The bottom space the footer and the Back bar keep, out of the phone's home-bar space (STEW-173). */
+export function keptBottom(bottomSafeArea: number): number {
+  return Math.max(0, bottomSafeArea - HOME_BAR_TUCK);
+}
+
 export type FooterLayout =
   | { show: false; screenInsets: Insets }
   | { show: true; label: string; screenInsets: Insets; paddingTop: number; paddingBottom: number };
@@ -25,6 +37,6 @@ export function footerLayout(label: string | null, insets: Insets): FooterLayout
     label,
     screenInsets: { ...insets, bottom: 0 },
     paddingTop: FOOTER_GAP,
-    paddingBottom: insets.bottom + FOOTER_GAP,
+    paddingBottom: Math.max(FOOTER_GAP, keptBottom(insets.bottom)),
   };
 }

@@ -5,8 +5,10 @@
 // STEW-148 (owner, Dec 14: "can we make the <- Back row the same height as the Menu/Page Name row? ...
 // remove the line above ... make it a point or 2 smaller"): the row is as slim as row 2, with no
 // hairline and text 2 points smaller; hitSlop above and below keeps the touch area at least 44 tall.
-// The phone's home-bar space under it stays (Apple's rule), and is its only extra height.
+// The phone's home-bar space under it stays, less STEW-173's tuck (owner, Dec 18: "The <- Back button
+// should be lowered too"), so the bar still sits clear of the home bar.
 import { MENU_COMPACT_HIT_SLOP, TITLE_ROW_MIN_HEIGHT, TITLE_ROW_TEXT } from '@ohh/shared/ui';
+import { keptBottom } from './footer';
 
 export const BACK_TEXT = {
   /** The word on the bar, and what screen readers say. */
@@ -24,7 +26,7 @@ export const BACK_ICON_SIZE = 20;
 
 /** D-1: the bar's height before it has been measured: the row and the home-bar space (no hairline since STEW-148). */
 export function estimatedFooterHeight(bottomSafeArea: number): number {
-  return BACK_ROW_MIN_HEIGHT + Math.max(0, bottomSafeArea);
+  return BACK_ROW_MIN_HEIGHT + keptBottom(bottomSafeArea);
 }
 
 /** D-2, D-5, B-3 a: the bar shows on a page with Back, never on My budget, and hides while the keyboard is up. */
