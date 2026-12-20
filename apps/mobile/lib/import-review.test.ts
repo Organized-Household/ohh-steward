@@ -219,25 +219,25 @@ describe('the screen (source checks)', () => {
 });
 
 describe('a new category from a review row (STEW-169)', () => {
-  function categoryClient(rows: { id: string; name: string; kind: string }[], insertError: unknown = null) {
+  function categoryClient(rows: readonly Category[], insertError: unknown = null) {
     const insert = vi.fn().mockResolvedValue({ error: insertError });
     const is = vi.fn().mockResolvedValue({ data: rows, error: null });
     const select = vi.fn(() => ({ is }));
     const from = vi.fn(() => ({ insert, select }));
     return { client: { from } as unknown as CategoryTableClient, insert };
   }
-  const existing: Category[] = [{ id: 'c-food', name: 'Food', kind: 'expense' }];
+  const existing: Category[] = [{ id: 'c-food', name: 'Food' }];
 
   it('adds a category of the row’s type and picks it on the row', async () => {
     const cats = categoryClient([...existing, { id: 'c-gift', name: 'Gifts in', kind: 'income' }]);
     const review = fakeClient();
-    const result = await addCategoryForRow(cats.client, review.client, 'hh-1', '  Gifts in ', { id: 'r1', direction: 'income' }, existing);
+    const result = await addCategoryForRow(cats.client, review.client, 'hh-1', '  Gifts in ', { id: 'r1', direction: 'income' as const }, existing);
     expect(result).toMatchObject({ ok: true, categoryId: 'c-gift' });
     expect(cats.insert).toHaveBeenCalledWith([{ household_id: 'hh-1', name: 'Gifts in', kind: 'income' }]);
     expect(review.update).toHaveBeenCalledWith({ category_id: 'c-gift' });
   });
   it('makes a Money out category for a spent row', async () => {
-    const cats = categoryClient([...existing, { id: 'c-car', name: 'Car', kind: 'expense' }]);
+    const cats = categoryClient([...existing, { id: 'c-car', name: 'Car' }]);
     await addCategoryForRow(cats.client, fakeClient().client, 'hh-1', 'Car', { id: 'r1', direction: 'expense' }, existing);
     expect(cats.insert).toHaveBeenCalledWith([{ household_id: 'hh-1', name: 'Car' }]);
   });
