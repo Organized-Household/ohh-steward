@@ -16,6 +16,7 @@ import {
   FAVOURITE_TEXT,
   findMatch,
   loadFavourites,
+  onlyFavourites,
   removeFavourite,
   saveFavourite,
   type Favourite,
@@ -72,6 +73,7 @@ export default function Transactions() {
   const [restoring, setRestoring] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [favNote, setFavNote] = useState<string | null>(null);
+  const [favouritesOnly, setFavouritesOnly] = useState(false);
   const [favBusy, setFavBusy] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   // The Back bar sits at the bottom here (it includes the phone's own bottom space); My budget has none.
@@ -110,7 +112,10 @@ export default function Transactions() {
   const ok = list;
   const canEdit = ok.budget.canEdit && ok.budget.archivedAt === null;
   const chosenAccount = ok.accounts.some((a) => a.id === accountId) ? accountId : null;
-  const { live, deleted } = splitDeleted(filterByAccount(ok.entries, chosenAccount), canEdit);
+  // STEW-170: with Favourites ticked, only entries matching a favourite show, so a heart is easy to undo.
+  const favOnly = favouritesOnly && favourites !== null;
+  const accountEntries = filterByAccount(ok.entries, chosenAccount);
+  const { live, deleted } = splitDeleted(favOnly ? onlyFavourites(accountEntries, favourites) : accountEntries, canEdit);
   const days = groupByDay(live, ok.today);
   const showAccount = chosenAccount === null && ok.accounts.length > 1;
 
@@ -166,16 +171,27 @@ export default function Transactions() {
     >
 
       <View style={{ gap: 8, alignItems: 'flex-start' }}>
-        {ok.budgets.length > 1 ? (
-          <Chip
-            label={`${budgetLabel(ok.budget)} ⌄`}
-            accessibilityLabel={`${LIST_TEXT.chooseBudget}, ${budgetLabel(ok.budget)}`}
-            selected={false}
-            onPress={() => setPickingBudget((open) => !open)}
-          />
-        ) : (
-          <Text tone="mid">{budgetLabel(ok.budget)}</Text>
-        )}
+        <View style={ROW}>
+          {ok.budgets.length > 1 ? (
+            <Chip
+              label={`${budgetLabel(ok.budget)} ⌄`}
+              accessibilityLabel={`${LIST_TEXT.chooseBudget}, ${budgetLabel(ok.budget)}`}
+              selected={false}
+              onPress={() => setPickingBudget((open) => !open)}
+            />
+          ) : (
+            <Text tone="mid">{budgetLabel(ok.budget)}</Text>
+          )}
+          {/* STEW-170: beside the budget, a toggle that shows only entries matching a favourite. */}
+          {favourites && (favourites.length > 0 || favouritesOnly) ? (
+            <Chip
+              label={`${favouritesOnly ? '♥' : '♡'} ${FAVOURITE_TEXT.onlyFavourites}`}
+              accessibilityLabel={FAVOURITE_TEXT.onlyFavouritesLabel(favouritesOnly)}
+              selected={favouritesOnly}
+              onPress={() => setFavouritesOnly((on) => !on)}
+            />
+          ) : null}
+        </View>
         {/* STEW-171: the budgets wrap across the screen instead of stacking. */}
         {pickingBudget ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignSelf: 'stretch' }}>
@@ -202,7 +218,7 @@ export default function Transactions() {
 
       {days.length === 0 ? (
         <View style={{ gap: 8 }}>
-          <Text tone="mid">{LIST_TEXT.empty(monthName(ok.month))}</Text>
+          <Text tone="mid">{favOnly ? FAVOURITE_TEXT.noneThisMonth(monthName(ok.month)) : LIST_TEXT.empty(monthName(ok.month))}</Text>
           {canEdit ? (
             <Button label={LIST_TEXT.addSpending} variant="secondary" onPress={() => router.push(addSpendingHref(ok.budget.id))} />
           ) : null}
