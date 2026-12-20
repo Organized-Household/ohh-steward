@@ -13,6 +13,10 @@ export const FAVOURITES_MAX = 8;
 
 export const FAVOURITE_TEXT = {
   pills: 'Favourites',
+  /** STEW-170: the Transactions filter that shows only entries matching a favourite. */
+  onlyFavourites: 'Favourites',
+  onlyFavouritesLabel: (on: boolean) => (on ? 'Showing favourites only. Show all entries' : 'Show favourites only'),
+  noneThisMonth: (month: string) => `No entries from your favourites in ${month}.`,
   add: 'Add to Favourites',
   remove: 'Remove from Favourites',
   removeQuestion: (name: string) => `Remove ${name} from Favourites?`,
@@ -89,6 +93,15 @@ export function pillsFor(list: readonly Favourite[], budgets: readonly Budget[])
 export function findMatch(list: readonly Favourite[], description: string, categoryId: string | null): Favourite | null {
   const key = matchKey(description, categoryId);
   return list.find((f) => favouriteKey(f) === key) ?? null;
+}
+
+/** STEW-170: the entries that match one of the person's favourites (a filled heart), in their order. */
+export function onlyFavourites<T extends { description: string; categoryId: string | null }>(
+  entries: readonly T[],
+  list: readonly Favourite[],
+): T[] {
+  const keys = new Set(list.map(favouriteKey));
+  return entries.filter((e) => keys.has(matchKey(e.description, e.categoryId)));
 }
 
 /** True when turning the heart on can't work: 8 already, and none with this name and category. */
