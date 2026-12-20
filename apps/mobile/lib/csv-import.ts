@@ -15,8 +15,15 @@ import {
   type EntryAccount,
 } from './transactions';
 
-/** The template's columns, in order (B-2; STEW-140 D-1: no category column, categories are picked in review). */
-export const TEMPLATE_COLUMNS = ['date', 'description', 'amount', 'type'] as const;
+/**
+ * The template's columns, in order (B-2; STEW-140 D-1: no category column, categories are picked in
+ * review). STEW-169 (owner, Dec 18): no type column; the amount's sign says which way the money went,
+ * as banks write it: "-" is spent, no sign or "+" is money in.
+ */
+export const TEMPLATE_COLUMNS = ['date', 'description', 'amount'] as const;
+
+/** The first template, with a type column (S11.7). Files written to it are still read. */
+export const LEGACY_COLUMNS = ['date', 'description', 'amount', 'type'] as const;
 
 /** The words the type column takes, in any capital letters. */
 export const TYPE_WORDS: Readonly<Record<string, Direction>> = { spent: 'expense', in: 'income' };
@@ -30,8 +37,8 @@ export const IMPORT_BYTES_MAX = 100 * 1024;
 /** The template file's text: the header and two invented rows (also in documentation/). */
 export const TEMPLATE_TEXT = [
   TEMPLATE_COLUMNS.join(','),
-  '2026-12-01,Groceries,54.20,spent',
-  '2026-12-02,"Birthday money, from Grandma",20.00,in',
+  '2026-12-01,Groceries,-54.20',
+  '2026-12-02,"Birthday money, from Grandma",20.00',
 ].join('\n');
 
 export const IMPORT_TEXT = {
@@ -65,6 +72,7 @@ export const FILE_MESSAGES = {
 /** Why one row is refused (B-3). */
 export const ROW_REASONS = {
   fieldCount: `It doesn’t have ${TEMPLATE_COLUMNS.length} columns.`,
+  fieldCountLegacy: `It doesn’t have ${LEGACY_COLUMNS.length} columns.`,
   quotes: 'Its quotes don’t match the template.',
   formula: 'It starts a field with = + - @ or a tab, which could be a formula.',
   digits: 'It looks like an account or card number.',
@@ -72,6 +80,7 @@ export const ROW_REASONS = {
   futureDate: 'The date is after today.',
   description: `The description must be 1 to ${DESCRIPTION_MAX} characters.`,
   amount: 'The amount must be a number like 54.20, with no sign, symbol or commas.',
+  signedAmount: 'The amount must be a number like -54.20 for spending or 20.00 for money in, with no symbol or commas.',
   amountRange: `The amount must be more than 0 and at most ${AMOUNT_MAX.toLocaleString('en-US')}.`,
   type: 'The type must be spent or in.',
 } as const;
@@ -217,21 +226,64 @@ export function readTemplateAmount(text: string): { ok: true; value: number } | 
   return { ok: true, value };
 }
 
-function checkRow(record: RawRecord, today: string): { draft: ImportDraft } | { refused: RefusedRow } {
-  const refuse = (reason: string) => ({ refused: { line: record.line, reason } });
-  if (record.fields.length !== TEMPLATE_COLUMNS.length) return refuse(ROW_REASONS.fieldCount);
-  if (record.badQuotes) return refuse(ROW_REASONS.quotes);
-  if (record.fields.some((f) => looksLikeFormula(f.raw))) return refuse(ROW_REASONS.formula);
+/** STEW-169: a bank's signed amount: "-" is spent, no sign or "+" is money in; at most 2 decimals. */
+const SIGNED_AMOUNT = /^[+-]?\d+(\.\d{1,2})?$/;
+export function readSignedAmount(
+  text: string,
+): { ok: true; value: number; direction: Direction } | { ok: false; reason: string } {
+  if (!SIGNED_AMOUNT.test(text)) return { ok: false, reason: ROW_REASONS.signedAmount };
+  const unsigned = readTemplateAmount(text.replace(/^[+-]/, ''));
+  if (!unsigned.ok) return unsigned;
+  return { ok: true, value: unsigned.value, direction: text.startsWith('-') ? 'expense' : 'income' };
+}
 
-  const [date = '', description = '', amountText = '', typeText = ''] = record.fields.map((f) => f.raw.trim());
+/**
+ * STEW-169: a description with commas and no quotes, as banks write it, spills into extra fields.
+ * The date is always first and the amount (and type) always last, so the fields between them are
+ * joined back with commas. Only unquoted fields are joined; anything else keeps the count check.
+ */
+function joinDescription(record: RawRecord, columns: number): RawRecord['fields'] | null {
+  const fields = record.fields;
+  if (fields.length === columns) return fields;
+  if (fields.length < columns) return null;
+  const tail = columns - 2;
+  const middle = fields.slice(1, fields.length - tail);
+  if (middle.some((f) => f.quoted)) return null;
+  // A whole number just before the amount may be an amount split by a decimal comma ("12,50"):
+  // refuse rather than guess, so 12,50 is never read as 50.
+  if (/^\s*[+-]?\d+\s*$/.test(middle[middle.length - 1]!.raw)) return null;
+  return [fields[0]!, { raw: middle.map((f) => f.raw).join(','), quoted: false }, ...fields.slice(fields.length - tail)];
+}
+
+function checkRow(record: RawRecord, today: string, legacy: boolean): { draft: ImportDraft } | { refused: RefusedRow } {
+  const refuse = (reason: string) => ({ refused: { line: record.line, reason } });
+  const columns = legacy ? LEGACY_COLUMNS.length : TEMPLATE_COLUMNS.length;
+  const fields = joinDescription(record, columns);
+  if (!fields) return refuse(legacy ? ROW_REASONS.fieldCountLegacy : ROW_REASONS.fieldCount);
+  if (record.badQuotes) return refuse(ROW_REASONS.quotes);
+  // A signed amount isn't a formula (STEW-169): it is read as a number and never stored as text.
+  if (fields.some((f, i) => looksLikeFormula(f.raw) && !(i === 2 && !legacy && SIGNED_AMOUNT.test(f.raw.trim())))) {
+    return refuse(ROW_REASONS.formula);
+  }
+
+  const [date = '', description = '', amountText = '', typeText = ''] = fields.map((f) => f.raw.trim());
   if (looksLikeAccountNumber(description)) return refuse(ROW_REASONS.digits);
   if (!isRealDate(date)) return refuse(ROW_REASONS.date);
   if (date > today) return refuse(ROW_REASONS.futureDate);
   if (description.length < 1 || description.length > DESCRIPTION_MAX) return refuse(ROW_REASONS.description);
-  const amount = readTemplateAmount(amountText);
-  if (!amount.ok) return refuse(amount.reason);
-  const direction = TYPE_WORDS[typeText.toLowerCase()];
-  if (!direction) return refuse(ROW_REASONS.type);
+  let direction: Direction | undefined;
+  let amount: { ok: true; value: number } | { ok: false; reason: string };
+  if (legacy) {
+    amount = readTemplateAmount(amountText);
+    if (!amount.ok) return refuse(amount.reason);
+    direction = TYPE_WORDS[typeText.toLowerCase()];
+    if (!direction) return refuse(ROW_REASONS.type);
+  } else {
+    const signed = readSignedAmount(amountText);
+    if (!signed.ok) return refuse(signed.reason);
+    amount = signed;
+    direction = signed.direction;
+  }
   return {
     draft: {
       line: record.line,
@@ -257,16 +309,16 @@ export function readImportFile(text: string, today: string): ImportRead {
   const [header, ...data] = rows;
   if (!header) return { ok: false, message: FILE_MESSAGES.empty };
   const names = header.fields.map((f) => f.raw.trim().toLowerCase());
-  if (names.length !== TEMPLATE_COLUMNS.length || names.some((n, i) => n !== TEMPLATE_COLUMNS[i])) {
-    return { ok: false, message: FILE_MESSAGES.header };
-  }
+  const matches = (columns: readonly string[]) => names.length === columns.length && names.every((n, i) => n === columns[i]);
+  const legacy = matches(LEGACY_COLUMNS);
+  if (!legacy && !matches(TEMPLATE_COLUMNS)) return { ok: false, message: FILE_MESSAGES.header };
   if (data.length === 0) return { ok: false, message: FILE_MESSAGES.empty };
   if (data.length > IMPORT_ROWS_MAX) return { ok: false, message: FILE_MESSAGES.tooManyRows };
 
   const drafts: ImportDraft[] = [];
   const refused: RefusedRow[] = [];
   for (const record of data) {
-    const result = checkRow(record, today);
+    const result = checkRow(record, today, legacy);
     if ('draft' in result) drafts.push(result.draft);
     else refused.push(result.refused);
   }

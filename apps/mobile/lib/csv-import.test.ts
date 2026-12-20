@@ -7,6 +7,8 @@ import {
   LIST_FULL,
   IMPORT_ROWS_MAX,
   ROW_REASONS,
+  LEGACY_COLUMNS,
+  readSignedAmount,
   TEMPLATE_COLUMNS,
   TEMPLATE_TEXT,
   addLabel,
@@ -29,7 +31,8 @@ import { formatMoney } from './money';
 import { ENTRY_MESSAGES, type EntryAccount } from './transactions';
 
 const TODAY = '2026-12-14';
-const HEADER = TEMPLATE_COLUMNS.join(',');
+// Most rows here use the first template (with a type column), which is still read (STEW-169).
+const HEADER = LEGACY_COLUMNS.join(',');
 
 const ACCOUNT: EntryAccount = {
   id: 'acct-main',
@@ -235,7 +238,7 @@ describe('TC-11.7-2: refusing a row, with its reason', () => {
   it.each(['1.234', '"1,234.00"', '$5', '5 CAD', '1e3', '.5', '5.', 'ten', '', '12,50'])('refuses the amount %j', (amount) => {
     const result = read(file(`2026-12-01,A,${amount},spent`));
     expect(result.drafts).toEqual([]);
-    expect([ROW_REASONS.amount, ROW_REASONS.fieldCount]).toContain(result.refused[0]!.reason);
+    expect([ROW_REASONS.amount, ROW_REASONS.fieldCountLegacy]).toContain(result.refused[0]!.reason);
   });
 
   it('gives the amount reason for a comma-thousands amount in quotes', () => {
@@ -253,9 +256,12 @@ describe('TC-11.7-2: refusing a row, with its reason', () => {
   });
 
   it('refuses a wrong field count', () => {
-    expect(reasonFor('2026-12-01,A,1')).toBe(ROW_REASONS.fieldCount);
-    expect(reasonFor('2026-12-01,A,1,spent,Food')).toBe(ROW_REASONS.fieldCount);
-    expect(reasonFor('2026-12-01,Pizza, Friday,1,spent')).toBe(ROW_REASONS.fieldCount);
+    expect(reasonFor('2026-12-01,A,1')).toBe(ROW_REASONS.fieldCountLegacy);
+    expect(reasonFor('2026-12-01,A,1,spent,Food')).toBe(ROW_REASONS.fieldCountLegacy);
+  });
+
+  it('joins a description with commas and no quotes (STEW-169)', () => {
+    expect(read(file('2026-12-01,Pizza, Friday,1,spent')).drafts.map((d) => d.description)).toEqual(['Pizza, Friday']);
   });
 
   it('refuses a row whose quotes don’t match the template', () => {
@@ -468,5 +474,38 @@ describe('the phone side and the screen (source checks)', () => {
     expect(text).toMatch(/async function add\(\)[\s\S]*importEntries\(/);
     expect(text).not.toMatch(/\.from\(/);
     expect(text).not.toMatch(/\.insert\(/);
+  });
+});
+
+describe('signed amounts, as banks write them (STEW-169)', () => {
+  const signed = (rows: string) => readImportFile(`${TEMPLATE_COLUMNS.join(',')}\n${rows}`, TODAY);
+  it('reads the new template: "-" is spent, no sign or "+" is money in', () => {
+    const result = signed('2026-12-01,Groceries,-54.20\n2026-12-02,Pay,1200\n2026-12-03,Refund,+5.5');
+    expect(result.ok && result.drafts.map((d) => [d.description, d.direction, d.amount])).toEqual([
+      ['Groceries', 'expense', 54.2],
+      ['Pay', 'income', 1200],
+      ['Refund', 'income', 5.5],
+    ]);
+  });
+  it('the template file is the new one', () => {
+    expect(TEMPLATE_COLUMNS).toEqual(['date', 'description', 'amount']);
+    expect(LEGACY_COLUMNS).toEqual(['date', 'description', 'amount', 'type']);
+    const result = readImportFile(TEMPLATE_TEXT, TODAY);
+    expect(result.ok && result.drafts.map((d) => d.direction)).toEqual(['expense', 'income']);
+  });
+  it('joins an unquoted description with commas, and never reads 12,50 as 50', () => {
+    const result = signed('2026-12-01,Coffee, Main St, Toronto,-4.50\n2026-12-01,Lunch,12,50');
+    expect(result.ok && result.drafts.map((d) => [d.description, d.amount])).toEqual([['Coffee, Main St, Toronto', 4.5]]);
+    expect(result.ok && result.refused.map((r) => r.reason)).toEqual([ROW_REASONS.fieldCount]);
+  });
+  it('refuses an amount that isn’t a plain signed number, and still refuses formulas elsewhere', () => {
+    for (const amount of ['--5', '-$5', '-1,000.00', '- 5', '-5.123', '=5', '@5']) {
+      expect(readSignedAmount(amount).ok).toBe(false);
+    }
+    expect(signed('2026-12-01,-cmd,-5').ok && signed('2026-12-01,-cmd,-5')).toMatchObject({ refused: [{ reason: ROW_REASONS.formula }] });
+    expect(signed('2026-12-01,A,-0')).toMatchObject({ refused: [{ reason: ROW_REASONS.amountRange }] });
+  });
+  it('still reads files written to the first template', () => {
+    expect(readImportFile(`${LEGACY_COLUMNS.join(',')}\n2026-12-01,A,1,spent`, TODAY)).toMatchObject({ ok: true, drafts: [{ direction: 'expense' }] });
   });
 });
