@@ -23,6 +23,7 @@ import {
 import { budgetLabel } from '../../lib/home';
 import { goalHref } from '../../lib/goals';
 import { formatMoney } from '../../lib/money';
+import { MOVE_TEXT, moveBetween, toChoices, type MoveClient, type MovePlace } from '../../lib/move-money';
 import { loadHouseholdId } from '../../lib/categories';
 import { useAuth } from '../../lib/session';
 import { usePageData } from '../../lib/use-page-data';
@@ -49,6 +50,11 @@ export default function Accounts() {
   const [openArchived, setOpenArchived] = useState<ReadonlySet<string>>(new Set());
   const [budgetId, setBudgetId] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  // STEW-168 D-6: Move money between two of the shown budget's accounts, holding accounts or goals.
+  const [moving, setMoving] = useState(false);
+  const [moveFrom, setMoveFrom] = useState<string | null>(null);
+  const [moveTo, setMoveTo] = useState<string | null>(null);
+  const [moveAmount, setMoveAmount] = useState('');
   const [message, setMessage] = useState<Message>(null);
   const [busy, setBusy] = useState(false);
 
@@ -120,6 +126,31 @@ export default function Accounts() {
 
   const current = pickSection(sections, budgetId);
   const shown = current ? [current] : [];
+  const places: MovePlace[] = current
+    ? [...current.live.map((a) => ({ id: a.id, name: a.name })), ...current.goals.map((g) => ({ id: g.id, name: g.name }))]
+    : [];
+
+  function startMoving() {
+    setMoving(true);
+    setMoveFrom(null);
+    setMoveTo(null);
+    setMoveAmount('');
+    setAddingTo(null);
+    setMessage(null);
+  }
+
+  async function saveMove() {
+    if (!supabase || busy) return;
+    setBusy(true);
+    setMessage(null);
+    const result = await moveBetween(supabase as unknown as MoveClient, moveFrom, moveTo, moveAmount);
+    if (result.ok) {
+      setMoving(false);
+      await reload();
+    }
+    setMessage({ ok: result.ok, text: result.message });
+    setBusy(false);
+  }
 
   return (
     <ShellPage title={ACCOUNT_TEXT.title} back="/home" onRefresh={reload}>
@@ -141,6 +172,7 @@ export default function Accounts() {
                   onPress={() => {
                     setBudgetId(s.budget.id);
                     setPicking(false);
+                    setMoving(false);
                     setAddingTo(null);
                     setMessage(null);
                   }}
@@ -150,7 +182,73 @@ export default function Accounts() {
           ) : null}
         </View>
       ) : null}
-      {addingTo === null ? banner : null}
+      {addingTo === null && !moving ? banner : null}
+      {current && current.budget.canEdit && places.length > 1 && !moving ? (
+        <Button label={MOVE_TEXT.open} variant="secondary" disabled={busy} onPress={startMoving} />
+      ) : null}
+      {current && moving ? (
+        <Card>
+          <View style={{ gap: 12 }}>
+            <Text variant="section" level={2}>
+              {MOVE_TEXT.title}
+            </Text>
+            <Text tone="mid">{MOVE_TEXT.hint}</Text>
+            <Text variant="label">{MOVE_TEXT.from}</Text>
+            <View style={ROW}>
+              {places.map((p) => (
+                <Chip
+                  key={p.id}
+                  label={p.name}
+                  selected={moveFrom === p.id}
+                  onPress={() => {
+                    setMoveFrom(p.id);
+                    if (moveTo === p.id) setMoveTo(null);
+                    setMessage(null);
+                  }}
+                />
+              ))}
+            </View>
+            <Text variant="label">{MOVE_TEXT.to}</Text>
+            <View style={ROW}>
+              {toChoices(places, moveFrom).map((p) => (
+                <Chip
+                  key={p.id}
+                  label={p.name}
+                  selected={moveTo === p.id}
+                  onPress={() => {
+                    setMoveTo(p.id);
+                    setMessage(null);
+                  }}
+                />
+              ))}
+            </View>
+            <Input
+              id="move-money-amount"
+              label={MOVE_TEXT.amount(current.budget.currency)}
+              keyboard="decimal-pad"
+              maxLength={12}
+              value={moveAmount}
+              onChangeText={(text) => {
+                setMoveAmount(text);
+                setMessage(null);
+              }}
+            />
+            {banner}
+            <View style={ROW}>
+              <Button label={busy ? MOVE_TEXT.saving : MOVE_TEXT.save} onPress={() => void saveMove()} disabled={busy} />
+              <Button
+                label={MOVE_TEXT.cancel}
+                variant="secondary"
+                disabled={busy}
+                onPress={() => {
+                  setMoving(false);
+                  setMessage(null);
+                }}
+              />
+            </View>
+          </View>
+        </Card>
+      ) : null}
       {shown.map((section) => {
         const { budget } = section;
         const adding = addingTo === budget.id;
