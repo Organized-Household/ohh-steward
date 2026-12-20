@@ -9,6 +9,7 @@ import { ArrowLeft } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Keyboard, Platform, Pressable, Text as RNText, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { keptBottom } from '../lib/footer';
 import { BACK_HIT_SLOP, BACK_ICON_SIZE, BACK_ROW_MIN_HEIGHT, BACK_TEXT, BACK_TEXT_LINE_HEIGHT, BACK_TEXT_SIZE, keyboardEvents } from '../lib/back-footer';
 
 export function BackFooter({ onPress, onLayout }: { onPress: () => void; onLayout?: (event: LayoutChangeEvent) => void }) {
@@ -18,7 +19,7 @@ export function BackFooter({ onPress, onLayout }: { onPress: () => void; onLayou
   return (
     <View
       onLayout={onLayout}
-      style={{ paddingBottom: insets.bottom }}
+      style={{ paddingBottom: keptBottom(insets.bottom) }}
     >
       <View
         pointerEvents="none"

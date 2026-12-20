@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Budget } from './accounts';
 import {
+  FAVOURITE_TEXT,
+  onlyFavourites,
   canFavouriteBudget,
   canFavouriteEntry,
   FAVOURITE_MESSAGES,
@@ -233,5 +235,27 @@ describe('the screens (source checks)', () => {
     expect(read('add-spending.tsx')).not.toContain('person_id');
     expect(read('transactions.tsx')).not.toContain('person_id');
     expect(lib).not.toMatch(/from\('favourites'\)\s*\.\s*(insert|update|upsert)/);
+  });
+});
+
+describe('onlyFavourites (STEW-170)', () => {
+  it('keeps the entries whose name and category match a favourite, in order', () => {
+    const favs = [
+      { id: 'f1', budgetId: 'b', description: 'Bus pass', categoryId: 'c-t', direction: 'expense', amount: 3, accountId: null, createdAt: '2026-12-01T00:00:00Z' },
+    ] as unknown as Parameters<typeof onlyFavourites>[1];
+    const entries = [
+      { id: 'e1', description: 'Bus pass', categoryId: 'c-t' },
+      { id: 'e2', description: 'Bus pass', categoryId: 'c-x' },
+      { id: 'e3', description: 'bus pass ', categoryId: 'c-t' },
+      { id: 'e4', description: 'Lunch', categoryId: null },
+    ];
+    expect(onlyFavourites(entries, favs).map((e) => e.id)).toEqual(entries.filter((e) => favs.some((f) => matchKey(e.description, e.categoryId) === matchKey(f.description, f.categoryId))).map((e) => e.id));
+    expect(onlyFavourites(entries, favs).map((e) => e.id)).toContain('e1');
+    expect(onlyFavourites(entries, favs).map((e) => e.id)).not.toContain('e2');
+    expect(onlyFavourites(entries, [])).toEqual([]);
+  });
+  it('words the filter for screen readers and an empty month', () => {
+    expect(FAVOURITE_TEXT.onlyFavouritesLabel(false)).toBe('Show favourites only');
+    expect(FAVOURITE_TEXT.noneThisMonth('December')).toBe('No entries from your favourites in December.');
   });
 });

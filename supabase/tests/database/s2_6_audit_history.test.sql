@@ -213,8 +213,8 @@ select is((select array_agg(column_name::text order by ordinal_position) from in
   array['id', 'household_id', 'budget_id', 'actor_person_id', 'kind', 'table_name', 'row_id', 'before', 'after', 'created_at'],
   'audit_events has who, what, when, old and new value, and household');
 select enum_has_labels('public', 'audit_kind',
-  array['visibility_changed', 'owner_changed', 'role_changed', 'person_status_changed', 'child_budget_edit', 'request_decided', 'pin_reset', 'password_set', 'password_reset', 'two_step_removed', 'name_changed'],
-  'audit_kind lists the eleven kinds (S3.2 added pin_reset, S3.7 password_set and password_reset, S3.6 two_step_removed, STEW-155 name_changed)');
+  array['visibility_changed', 'owner_changed', 'role_changed', 'person_status_changed', 'child_budget_edit', 'request_decided', 'pin_reset', 'password_set', 'password_reset', 'two_step_removed', 'name_changed', 'birth_month_changed'],
+  'audit_kind lists the twelve kinds (S3.2 added pin_reset, S3.7 password_set and password_reset, S3.6 two_step_removed, STEW-155 name_changed, STEW-174 birth_month_changed)');
 
 -- Visibility.
 select is(pg_temp.try_as('owner', format('update public.households set parent_visibility = false where id = %L', pg_temp.id('h1'))),

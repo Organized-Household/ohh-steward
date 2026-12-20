@@ -313,10 +313,10 @@ select ok(not has_function_privilege('anon', 'public.change_goal_move(uuid, nume
 select ok(not has_function_privilege('anon', 'public.set_goal_move_deleted(uuid, boolean)', 'execute'), 'grants: anon can''t delete a move');
 select ok(has_function_privilege('authenticated', 'public.change_goal_move(uuid, numeric, date, text)', 'execute'), 'grants: signed-in people can call change');
 select ok(has_function_privilege('authenticated', 'public.set_goal_move_deleted(uuid, boolean)', 'execute'), 'grants: and delete');
-select ok(not has_function_privilege('authenticated', 'private.lock_goal_move(uuid)', 'execute'), 'grants: the lock helper is private');
+select ok(not has_function_privilege('authenticated', 'private.lock_move(uuid)', 'execute'), 'grants: the lock helper is private (lock_move since STEW-168)');
 select ok(not has_function_privilege('authenticated', 'private.goal_balance_after(uuid, numeric, numeric)', 'execute'), 'grants: and the balance helper');
 select is((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where n.nspname in ('public', 'private') and p.proname in ('change_goal_move', 'set_goal_move_deleted', 'lock_goal_move', 'goal_balance_after')
+  where n.nspname in ('public', 'private') and p.proname in ('change_goal_move', 'set_goal_move_deleted', 'lock_move', 'goal_balance_after')
   and p.prosecdef and p.proconfig @> array['search_path=""']), 4::bigint, 'all four run as owner with an empty search_path');
 
 select * from finish();

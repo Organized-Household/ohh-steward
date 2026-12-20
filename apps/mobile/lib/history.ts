@@ -249,6 +249,9 @@ export function whatHappened(e: HistoryEvent, names: HistoryNames): string {
       return `Reset ${subject}'s password`;
     case 'name_changed':
       return `Changed ${subject}'s name`;
+    case 'birth_month_changed':
+      // STEW-174 D-6: History keeps no month, only that it changed.
+      return `Changed ${subject}'s birth month`;
     case 'two_step_removed':
       return `Turned off two-step sign-in for ${subject}`;
     default:

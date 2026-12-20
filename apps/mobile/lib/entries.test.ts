@@ -72,6 +72,8 @@ const entry = (over: Partial<ListEntry> = {}): ListEntry => ({
   notApproved: false,
   fromRequest: false,
   isMove: false,
+  transferId: null,
+  movable: false,
   ...over,
 });
 const entryRow = (over: Record<string, unknown> = {}) => ({
@@ -212,6 +214,10 @@ describe('reading rows', () => {
     expect(toListEntry(entryRow({ transfer_id: undefined }))?.isMove).toBe(false);
     expect(toListEntry(entryRow({ transfer_id: 5 }))).toBeNull();
   });
+  it('opens a move to change or delete it (STEW-168 D-6)', () => {
+    expect(toListEntry(entryRow({ transfer_id: 't1' }))).toMatchObject({ transferId: 't1', movable: true });
+    expect(toListEntry(entryRow({ transfer_id: null }))).toMatchObject({ transferId: null, movable: false });
+  });
   it('turns away rows of an unexpected shape', () => {
     expect(toListEntry(entryRow({ direction: 'sideways' }))).toBeNull();
     expect(toListEntry(entryRow({ amount: 'x' }))).toBeNull();
@@ -272,6 +278,21 @@ describe('loadList', () => {
     expect(calls).toContainEqual({ table: 'transactions', op: 'gte', args: ['occurred_on', '2026-12-01'] });
     expect(calls).toContainEqual({ table: 'transactions', op: 'lte', args: ['occurred_on', '2026-12-31'] });
     expect(calls).toContainEqual({ table: 'transactions', op: 'limit', args: [ENTRIES_LIMIT] });
+  });
+  it('keeps leftover moves fixed and lets other moves open (STEW-168 D-6)', async () => {
+    const { db, calls } = fakeDb({
+      ...base,
+      transactions: { data: [entryRow({ id: 'm1', transfer_id: 't1' }), entryRow({ id: 'm2', transfer_id: 't2' })], error: null },
+      leftover_moves: { data: [{ transfer_id: 't2' }], error: null },
+    });
+    const list = await loadList(db, { budgetId: null, month: null }, now);
+    expect(list.status === 'ok' && list.entries.map((e) => [e.id, e.movable])).toEqual([
+      ['m1', true],
+      ['m2', false],
+    ]);
+    expect(calls).toContainEqual({ table: 'leftover_moves', op: 'in', args: ['transfer_id', ['t1', 't2']] });
+    const broken = fakeDb({ ...base, transactions: { data: [entryRow({ transfer_id: 't1' })], error: null }, leftover_moves: { data: null, error: { code: 'x' } } });
+    expect((await loadList(broken.db, { budgetId: null, month: null }, now)).status).toBe('error');
   });
   it('opens a budget the person can only view, and an earlier month', async () => {
     const { db, calls } = fakeDb(base);
