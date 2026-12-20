@@ -4,6 +4,8 @@ import {
   ACCOUNT_TEXT,
   accountNameError,
   addAccount,
+  groupAccounts,
+  pickSection,
   buildSections,
   HISTORY_LIMIT,
   isSpendingMoney,
@@ -138,7 +140,7 @@ describe('form checks (D-3, D-6)', () => {
   });
 
   it('holds the fixed words', () => {
-    expect(KIND_LABELS).toEqual({ account: 'Spending', savings: 'Savings' });
+    expect(KIND_LABELS).toEqual({ account: 'Spending', savings: 'Holding' }); // STEW-168 B-2 (a)
     expect(ACCOUNT_MESSAGES.amountFormat).toBe('Enter an amount like 25 or 25.50.');
     expect(ACCOUNT_MESSAGES.amountRange).toBe('Use an amount from 0 to 1,000,000.');
     expect(ACCOUNT_TEXT.confirmArchive('Savings')).toBe(
@@ -219,7 +221,7 @@ describe('loading the list (D-2, AC3)', () => {
   it('reads budgets, then their accounts and balances, and builds the sections', async () => {
     const { db, calls } = fakeDb({
       my_budgets: { data: [budgetRow(), budgetRow({ id: 'b-old', is_mine: false, archived_at: '2026-01-01' })], error: null },
-      balance_records: { data: [recordRow(), recordRow({ id: 'g', kind: 'goal' })], error: null },
+      balance_records: { data: [recordRow(), recordRow({ id: 'g', kind: 'goal', target_amount: '150.00' })], error: null },
       balance_record_totals: { data: [{ balance_record_id: 'r1', current_balance: '22.50' }], error: null },
     });
     const sections = await loadAccounts(db);
@@ -227,7 +229,8 @@ describe('loading the list (D-2, AC3)', () => {
       ['My accounts', [['r1', 10, 22.5]]],
     ]);
     expect(calls).toContainEqual({ table: 'balance_records', op: 'in', args: ['budget_id', ['b-me']] });
-    expect(calls).toContainEqual({ table: 'balance_records', op: 'in', args: ['kind', ['account', 'savings']] });
+    expect(calls).toContainEqual({ table: 'balance_records', op: 'in', args: ['kind', ['account', 'savings', 'goal']] });
+    expect(sections?.[0]?.goals).toEqual([{ id: 'g', budgetId: 'b-me', name: recordRow().name, currency: 'CAD', balance: 10, target: 150 }]);
     expect(calls).toContainEqual({ table: 'balance_records', op: 'is', args: ['deleted_at', null] });
     expect(calls).toContainEqual({ table: 'balance_record_totals', op: 'in', args: ['balance_record_id', ['r1', 'g']] });
   });
@@ -413,5 +416,30 @@ describe('changeAccount (STEW-159)', () => {
   it('starts the form with the amount as typed', () => {
     expect(amountText(0)).toBe('0');
     expect(amountText(12.5)).toBe('12.50');
+  });
+});
+
+describe('one budget at a time, grouped (STEW-172)', () => {
+  const kid = budget({ id: 'b-kid', name: 'Kit', ownerName: 'Kit', ownerRole: 'child', isMine: false });
+  it('shows the budget picked, else the first (the person’s own)', () => {
+    const sections = buildSections([kid, budget()], [account(), account({ id: 'k', budgetId: 'b-kid' })]);
+    expect(pickSection(sections, 'b-kid')?.budget.id).toBe('b-kid');
+    expect(pickSection(sections, 'gone')?.budget.id).toBe('b-me');
+    expect(pickSection(sections, null)?.budget.id).toBe('b-me');
+    expect(pickSection([], null)).toBeNull();
+  });
+  it('splits the live accounts into Spending and Holding', () => {
+    const live = [account({ id: 's1' }), account({ id: 'h1', kind: 'savings' }), account({ id: 's2' })];
+    expect(groupAccounts(live)).toEqual({ account: [live[0], live[2]], savings: [live[1]] });
+  });
+  it('lists each budget’s goals by name under it', () => {
+    const goals = [
+      { id: 'g2', budgetId: 'b-me', name: 'Trip', currency: 'CAD', balance: 1, target: 10 },
+      { id: 'g1', budgetId: 'b-me', name: 'Bike', currency: 'CAD', balance: 2, target: 20 },
+      { id: 'g3', budgetId: 'b-kid', name: 'Game', currency: 'CAD', balance: 3, target: 30 },
+    ];
+    const sections = buildSections([kid, budget()], [], goals);
+    expect(sections.map((s) => s.goals.map((g) => g.id))).toEqual([['g1', 'g2'], ['g3']]);
+    expect(ACCOUNT_TEXT.groups).toEqual({ account: 'Spending', savings: 'Holding', goal: 'Savings goals' });
   });
 });
