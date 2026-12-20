@@ -50,7 +50,7 @@ describe('DIP-STEW-147: the Back footer', () => {
   });
 
   it('estimates its height before measuring: the row and the home-bar space (AC 3)', () => {
-    expect(estimatedFooterHeight(34)).toBe(BACK_ROW_MIN_HEIGHT + 34);
+    expect(estimatedFooterHeight(34)).toBe(BACK_ROW_MIN_HEIGHT + 14); // STEW-173: 20 of the 34 tucked away
     expect(estimatedFooterHeight(0)).toBe(BACK_ROW_MIN_HEIGHT);
     expect(estimatedFooterHeight(-5)).toBe(BACK_ROW_MIN_HEIGHT);
   });
@@ -67,7 +67,7 @@ describe('DIP-STEW-147: the Back footer', () => {
     expect(footer).toMatch(/accessibilityRole="button"/);
     expect(footer).toMatch(/accessibilityLabel=\{BACK_TEXT\.label\}/);
     expect(footer).toMatch(/\{BACK_TEXT\.label\}<\/RNText>/);
-    expect(footer).toMatch(/paddingBottom: insets\.bottom/);
+    expect(footer).toMatch(/paddingBottom: keptBottom\(insets\.bottom\)/); // STEW-173
     expect(footer).not.toMatch(/['"]<['"]/);
   });
 
