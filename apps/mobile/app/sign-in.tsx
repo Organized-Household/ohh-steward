@@ -12,10 +12,12 @@ import { Button, Banner, Input, Screen, Text } from '@ohh/shared/ui';
 import { Link, Redirect } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { Chip } from '../components/Chip';
 import { PoweredByBlock } from '../components/PoweredByBlock';
 import { SafeTop } from '../components/SafeTop';
 import { signInWithEmail } from '../lib/auth-actions';
 import { readHouseholdCode, rememberHouseholdCode } from '../lib/kid-sign-in';
+import { afterSignIn, readRemembered, REMEMBER_ME_TEXT } from '../lib/remember-me';
 import { FIRST_PASSWORD_TEXT, setFirstPassword, signInWithUsernameSecret, type PhoneMemberSignInResult } from '../lib/member-logins';
 import { useAuth } from '../lib/session';
 import { householdCodeStorage } from '../lib/supabase';
@@ -57,12 +59,30 @@ export default function SignIn() {
   const [emailRepeat, setEmailRepeat] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [remember, setRemember] = useState(false);
 
   // Fill in the household code remembered after the last child sign-in on this phone (D-8).
   useEffect(() => {
     let active = true;
     void readHouseholdCode(householdCodeStorage()).then((code) => {
       if (active && code) setHouseholdCode((current) => current || code);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // STEW-182: fill in the email or username kept by Remember me, in its sign-in mode.
+  useEffect(() => {
+    let active = true;
+    void readRemembered(householdCodeStorage()).then((kept) => {
+      if (!active || !kept) return;
+      setRemember(true);
+      if (kept.mode === 'email') setEmail((current) => current || kept.email);
+      else {
+        setMode('username');
+        setUsername((current) => current || kept.username);
+      }
     });
     return () => {
       active = false;
@@ -91,6 +111,7 @@ export default function SignIn() {
     setBusy(true);
     setMessage(null);
     const result = await signInWithEmail(client.auth, email, password);
+    if (result.ok) await afterSignIn(householdCodeStorage(), remember, { mode: 'email', email });
     setBusy(false);
     if (!result.ok) setMessage(result.message);
     else setPassword('');
@@ -105,6 +126,7 @@ export default function SignIn() {
       return false;
     }
     await rememberHouseholdCode(householdCodeStorage(), householdCode);
+    await afterSignIn(householdCodeStorage(), remember, { mode: 'username', username });
     return true;
   }
 
@@ -168,6 +190,7 @@ export default function SignIn() {
         <>
           <Input id="sign-in-email" label="Email" type="email" value={email} onChangeText={setEmail} />
           <Input id="sign-in-password" label="Password" type="password" value={password} onChangeText={setPassword} />
+          <RememberMe on={remember} onToggle={() => setRemember((on) => !on)} />
           {message ? <Banner tone="error" title={message} /> : null}
           <Button label={busy ? 'Signing in…' : 'Sign in'} onPress={onEmailSignIn} disabled={busy} />
           <View style={{ alignItems: 'center' }}>
@@ -197,6 +220,7 @@ export default function SignIn() {
             autoCorrect={false}
           />
           <Input id="sign-in-secret" label="PIN or password" type="password" autoComplete="current-password" value={secret} onChangeText={setSecret} />
+          <RememberMe on={remember} onToggle={() => setRemember((on) => !on)} />
           {message ? <Banner tone="error" title={message} /> : null}
           <Button label={busy ? 'Signing in…' : 'Sign in'} onPress={onUsernameSignIn} disabled={busy} />
           <Button label="Sign in with email instead" variant="secondary" onPress={() => switchMode('email')} />
@@ -234,5 +258,19 @@ export default function SignIn() {
       </View>
     </Screen>
     </SafeTop>
+  );
+}
+
+/** STEW-182: keeps the email or username on this phone after the next sign-in; never the password. */
+function RememberMe({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <View style={{ alignItems: 'flex-start' }}>
+      <Chip
+        label={`${on ? '✓ ' : ''}${REMEMBER_ME_TEXT.label}`}
+        accessibilityLabel={on ? REMEMBER_ME_TEXT.on : REMEMBER_ME_TEXT.off}
+        selected={on}
+        onPress={onToggle}
+      />
+    </View>
   );
 }
