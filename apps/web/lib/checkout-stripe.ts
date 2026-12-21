@@ -85,6 +85,9 @@ export function stripeCheckoutDeps(supabase: ServerSupabaseSettings, stripe: Str
       if (!session.url) throw new Error('no_session_url');
       return { id: session.id, url: session.url };
     },
+    async expireSession(sessionId) {
+      await stripe.checkout.sessions.expire(sessionId);
+    },
     async session(sessionId) {
       const session = await stripe.checkout.sessions.retrieve(sessionId);
       const householdId = session.client_reference_id;

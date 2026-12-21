@@ -51,6 +51,7 @@ function fakeDeps(
 ) {
   const created: CreateSessionInput[] = [];
   const prices: string[] = [];
+  const steps: string[] = [];
   const deps: CheckoutDeps = {
     household: async (id) => {
       const h = options.household === undefined ? unpaidFamilyYearly : options.household;
@@ -62,6 +63,7 @@ function fakeDeps(
       return options.price === undefined ? cadYear : options.price;
     },
     createSession: async (input) => {
+      steps.push('create');
       created.push(input);
       return { id: NEW_SESSION, url: STRIPE_URL };
     },
@@ -69,8 +71,11 @@ function fakeDeps(
       options.session === undefined
         ? { id: SESSION, status: 'open', householdId: HOUSEHOLD, email: 'rowan@example.com' }
         : options.session,
+    expireSession: async (id) => {
+      steps.push(`expire:${id}`);
+    },
   };
-  return { deps, created, prices };
+  return { deps, created, prices, steps };
 }
 
 const ORIGIN = 'https://ohh-steward-git-stories-stripe.example.invalid';
@@ -190,6 +195,39 @@ describe('try again after leaving the payment page (B-3, AC3)', () => {
     expect(created[0]?.email).toBe('rowan@example.com');
   });
 
+  it('closes the old page before making the new one, so two sessions are never open at once', async () => {
+    const { deps, steps } = fakeDeps();
+    expect((await handleCheckoutRetry(retryRequest({ sessionId: SESSION }), deps, settings)).status).toBe(200);
+    expect(steps).toEqual([`expire:${SESSION}`, 'create']);
+  });
+
+  it('does not close an already expired page, and still makes a new one', async () => {
+    const { deps, steps } = fakeDeps({ session: { id: SESSION, status: 'expired', householdId: HOUSEHOLD, email: null } });
+    expect((await handleCheckoutRetry(retryRequest({ sessionId: SESSION }), deps, settings)).status).toBe(200);
+    expect(steps).toEqual(['create']);
+  });
+
+  it('makes no new page when the old one can\u2019t be closed, or was paid meanwhile', async () => {
+    const stillOpen = fakeDeps();
+    stillOpen.deps.expireSession = async () => {
+      throw new Error('stripe down');
+    };
+    expect((await handleCheckoutRetry(retryRequest({ sessionId: SESSION }), stillOpen.deps, settings)).status).toBe(503);
+    expect(stillOpen.created).toEqual([]);
+
+    const paidMeanwhile = fakeDeps();
+    let reads = 0;
+    paidMeanwhile.deps.session = async () => {
+      reads += 1;
+      return { id: SESSION, status: reads === 1 ? 'open' : 'complete', householdId: HOUSEHOLD, email: null };
+    };
+    paidMeanwhile.deps.expireSession = async () => {
+      throw new Error('session is not open');
+    };
+    expect((await handleCheckoutRetry(retryRequest({ sessionId: SESSION }), paidMeanwhile.deps, settings)).status).toBe(409);
+    expect(paidMeanwhile.created).toEqual([]);
+  });
+
   it('is not there while payments are off', async () => {
     const { deps } = fakeDeps();
     expect((await handleCheckoutRetry(retryRequest({ sessionId: SESSION }), null, null)).status).toBe(404);
@@ -237,7 +275,14 @@ describe('the success page state (D-5, AC2, AC3)', () => {
     const { deps, created } = fakeDeps({ session: { id: SESSION, status: 'complete', householdId: HOUSEHOLD, email: null } });
     await paidPageState(deps, SESSION);
     expect(created).toEqual([]);
-    expect(Object.keys(deps).sort()).toEqual(['createSession', 'household', 'householdOfUser', 'price', 'session']);
+    expect(Object.keys(deps).sort()).toEqual([
+      'createSession',
+      'expireSession',
+      'household',
+      'householdOfUser',
+      'price',
+      'session',
+    ]);
   });
 });
 

@@ -42,6 +42,8 @@ export interface CheckoutDeps {
   price(priceId: string): Promise<PriceCheck | null>;
   createSession(input: CreateSessionInput): Promise<{ id: string; url: string }>;
   session(sessionId: string): Promise<SessionSummary | null>;
+  /** Closes an open Checkout Session so it can no longer be paid. */
+  expireSession(sessionId: string): Promise<void>;
 }
 
 export const PAID_PATH = '/register/paid';
@@ -117,6 +119,17 @@ export async function handleCheckoutRetry(
     const old = await deps.session(sessionId);
     if (!old || !old.householdId) return jsonResponse(404, { error: 'not_found' });
     if (old.status === 'complete') return jsonResponse(409, { error: 'already_paid' });
+    if (old.status === 'open') {
+      // Close the old page first, so one household can't pay two open sessions and hold two
+      // subscriptions (coordinator review, PR 143). If closing fails, it may have just been paid.
+      try {
+        await deps.expireSession(old.id);
+      } catch {
+        const now = await deps.session(old.id);
+        if (now?.status === 'complete') return jsonResponse(409, { error: 'already_paid' });
+        if (now?.status !== 'expired') return jsonResponse(503, { error: 'unavailable' });
+      }
+    }
     const outcome = await startCheckout(deps, settings, {
       householdId: old.householdId,
       email: old.email,
