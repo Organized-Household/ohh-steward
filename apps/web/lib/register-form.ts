@@ -149,11 +149,12 @@ export function checkRegisterForm(raw: unknown): RegisterCheck {
 }
 
 export type SendOutcome =
-  | { kind: 'check_email' }
+  | { kind: 'check_email'; paymentNotStarted?: true }
+  | { kind: 'pay'; url: string; sessionId: string }
   | { kind: 'fields'; errors: Partial<Record<RegisterField, string>> }
   | { kind: 'message'; message: string };
 
-type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
 /** Posts the checked details to /api/register and turns the answer into what the page shows. */
 export async function sendRegistration(input: RegisterInput, fetchImpl: FetchLike): Promise<SendOutcome> {
@@ -171,7 +172,12 @@ export async function sendRegistration(input: RegisterInput, fetchImpl: FetchLik
     // fetch threw: the form never reached the server (DIP-STEW-139 D-7).
     return { kind: 'message', message: REGISTER_MESSAGES.offline };
   }
-  if (response.status === 200 && body.status === 'check_email') return { kind: 'check_email' };
+  // STEW-87: only a Stripe-hosted page on checkout.stripe.com is followed, never any other address.
+  const pay = payAnswer(response.status, body);
+  if (pay) return pay;
+  if (response.status === 200 && body.status === 'check_email') {
+    return body.payment === 'not_started' ? { kind: 'check_email', paymentNotStarted: true } : { kind: 'check_email' };
+  }
   if (response.status === 400 && body.error === 'weak_password') {
     return { kind: 'fields', errors: { password: REGISTER_MESSAGES.passwordWeak } };
   }
@@ -191,4 +197,25 @@ export async function sendRegistration(input: RegisterInput, fetchImpl: FetchLik
     return { kind: 'message', message: REGISTER_MESSAGES.notConfigured };
   }
   return { kind: 'message', message: registerFailedMessage(input.plan) };
+}
+
+const CHECKOUT_ORIGIN = 'https://checkout.stripe.com';
+const SESSION_ID = /^cs_test_[A-Za-z0-9]{10,200}$/;
+
+/** A `{ status: 'pay' }` answer with a Stripe Checkout address and session id, or null (STEW-87). */
+export function payAnswer(
+  status: number,
+  body: Record<string, unknown>,
+): { kind: 'pay'; url: string; sessionId: string } | null {
+  if (status !== 200 || body.status !== 'pay') return null;
+  const { url, sessionId } = body;
+  if (typeof url !== 'string' || typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.origin !== CHECKOUT_ORIGIN) return null;
+  return { kind: 'pay', url: parsed.toString(), sessionId };
 }
