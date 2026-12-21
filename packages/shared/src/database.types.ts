@@ -686,6 +686,9 @@ isOneToOne: false
             "accept_invite":
 { Args: { "p_auth_user_id": string,"p_token_hash": string }; Returns: string
                            },
+"apply_stripe_subscription":
+{ Args: { "p_customer_id": string,"p_event_id": string,"p_event_type": string,"p_household_id": string,"p_period_end": string,"p_stripe_status": string,"p_subscription_id": string }; Returns: string
+                           },
 "approve_import_rows":
 { Args: { "p_row_ids": (string)[] }; Returns: number
                            },
