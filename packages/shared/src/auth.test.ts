@@ -5,6 +5,7 @@ import {
   newPasswordMessage,
   normalizeEmail,
   parseRecoveryFragment,
+  passwordBreaksRule,
   passwordTooLong,
   resetRedirectUrl,
   resetRequestMessage,
@@ -87,9 +88,19 @@ describe('new password', () => {
     expect(checkNewPassword('', '')).toBe(AUTH_MESSAGES.passwordMissing);
     expect(checkNewPassword('a'.repeat(73), 'a'.repeat(73))).toBe(AUTH_MESSAGES.passwordTooLong);
     expect(checkNewPassword('é'.repeat(37), 'é'.repeat(37))).toBe(AUTH_MESSAGES.passwordTooLong);
-    expect(checkNewPassword('correct horse', 'correct house')).toBe(AUTH_MESSAGES.passwordsDiffer);
-    expect(checkNewPassword('correct horse', 'correct horse')).toBeNull();
+    expect(checkNewPassword('correct horse 1', 'correct house 1')).toBe(AUTH_MESSAGES.passwordsDiffer);
+    expect(checkNewPassword('correct horse 1', 'correct horse 1')).toBeNull();
     expect(passwordTooLong('a'.repeat(72))).toBe(false);
+  });
+  it('STEW-181: needs at least 8 characters, a letter and a number', () => {
+    expect(passwordBreaksRule('abc1234')).toBe(true);
+    expect(passwordBreaksRule('abcdefgh')).toBe(true);
+    expect(passwordBreaksRule('12345678')).toBe(true);
+    expect(passwordBreaksRule('abcdefg1')).toBe(false);
+    expect(passwordBreaksRule('éèàçùâê1')).toBe(false);
+    expect(checkNewPassword('short1', 'short1')).toBe(AUTH_MESSAGES.passwordRule);
+    expect(checkNewPassword('nodigitshere', 'nodigitshere')).toBe(AUTH_MESSAGES.passwordRule);
+    expect(AUTH_MESSAGES.passwordRule).toBe('Use at least 8 characters, with at least one letter and one number.');
   });
   it('maps Auth refusals to plain messages', () => {
     expect(newPasswordMessage({ status: 422, code: 'weak_password' })).toBe(AUTH_MESSAGES.passwordWeak);

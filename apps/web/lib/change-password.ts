@@ -2,6 +2,7 @@ import {
   MAX_CHANGE_PASSWORD_BODY_BYTES,
   newSecretFits,
   parseChangePasswordBody,
+  passwordBreaksRule,
 } from '@ohh/shared';
 import { createClient } from '@supabase/supabase-js';
 import { jsonResponse, readSmallJson } from './kid-sign-in';
@@ -127,6 +128,11 @@ export async function handleChangePassword(request: Request, deps: ChangePasswor
   if (row.email === null) return jsonResponse(503, { error: 'unavailable' });
   if (!newSecretFits(row.signInType === 'username_pin' ? 'pin' : 'password', input.newSecret)) {
     return jsonResponse(400, { error: 'invalid_input' });
+  }
+
+  // STEW-181: a new password (not a PIN) meets the rule on the server too.
+  if (row.signInType !== 'username_pin' && passwordBreaksRule(input.newSecret)) {
+    return jsonResponse(400, { error: 'weak_password' });
   }
 
   // The current secret must be right; Auth checks it on a session the phone never sees.

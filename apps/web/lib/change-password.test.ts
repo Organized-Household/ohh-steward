@@ -140,6 +140,13 @@ describe('change password (D-3)', () => {
     expect((await read(await handleChangePassword(post(good), limited.deps))).json).toEqual({ error: 'too_many_tries' });
   });
 
+  it('STEW-181: refuses a new password that breaks the rule, before checking the current one', async () => {
+    const weak = fakeDeps();
+    expect((await read(await handleChangePassword(post({ currentSecret: CURRENT, newSecret: 'nodigitsatall' }), weak.deps))).json)
+      .toEqual({ error: 'weak_password' });
+    expect(weak.calls).not.toContain('checkCurrent');
+  });
+
   it('needs a 6-digit PIN for a child (B-1)', async () => {
     const kid = { ...row, signInType: 'username_pin' as const };
     const bad = fakeDeps({ begin: async () => kid });

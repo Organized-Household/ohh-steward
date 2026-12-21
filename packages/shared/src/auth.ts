@@ -30,6 +30,8 @@ export const AUTH_MESSAGES = {
   passwordTooLong: 'Use 72 characters or fewer.',
   passwordsDiffer: 'The two passwords are not the same.',
   passwordWeak: 'Choose a stronger password: longer, or mixed letters, numbers and symbols.',
+  /** STEW-181 (owner, Dec 21): shown before typing and when a new password breaks the rule. */
+  passwordRule: 'Use at least 8 characters, with at least one letter and one number.',
   passwordSame: 'Choose a password different from the old one.',
   passwordChanged: 'Your password is changed, and you are signed out on every device. Go back to the app and sign in.',
   passwordChangedNotSignedOut:
@@ -59,6 +61,14 @@ export function normalizeEmail(input: string): string | null {
 
 export function passwordTooLong(password: string): boolean {
   return new TextEncoder().encode(password).length > MAX_PASSWORD_BYTES;
+}
+
+/** STEW-181 (owner, Dec 21): a new password has at least 8 characters, a letter and a number. */
+export const PASSWORD_MIN_LENGTH = 8;
+
+/** True when a new password an adult picks breaks the rule. Sign-in never uses this. */
+export function passwordBreaksRule(password: string): boolean {
+  return [...password].length < PASSWORD_MIN_LENGTH || !/\p{L}/u.test(password) || !/\p{Nd}/u.test(password);
 }
 
 function rateLimited(error: AuthErrorLike): boolean {
@@ -117,6 +127,7 @@ export function parseRecoveryFragment(hash: string): RecoveryLink {
 export function checkNewPassword(password: string, repeat: string): AuthMessage | null {
   if (password === '') return AUTH_MESSAGES.passwordMissing;
   if (passwordTooLong(password)) return AUTH_MESSAGES.passwordTooLong;
+  if (passwordBreaksRule(password)) return AUTH_MESSAGES.passwordRule;
   if (password !== repeat) return AUTH_MESSAGES.passwordsDiffer;
   return null;
 }

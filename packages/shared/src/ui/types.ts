@@ -36,6 +36,8 @@ export interface InputProps {
   defaultValue?: string;
   onChangeText?: (text: string) => void;
   error?: string;
+  /** STEW-181: a line under the label, shown before the person types (for example a password rule). */
+  hint?: string;
   /** Number pad (whole numbers) or decimal pad (money) on phones; a numeric or decimal keypad hint on the web. */
   keyboard?: 'default' | 'number-pad' | 'decimal-pad';
   maxLength?: number;

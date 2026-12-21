@@ -154,7 +154,10 @@ export async function handleInviteAccept(
   if (accessToken === '') return jsonResponse(401, { error: 'not_signed_in' });
   if (accessToken === null) {
     const problem = checkInvitePassword(raw.password);
-    if (problem !== null) return jsonResponse(400, { error: problem === 'missing' ? 'password_missing' : 'password_too_long' });
+    if (problem !== null) {
+      const error = problem === 'missing' ? 'password_missing' : problem === 'too_long' ? 'password_too_long' : 'weak_password';
+      return jsonResponse(400, { error });
+    }
   }
   if (deps === null) return jsonResponse(503, { error: 'not_configured' });
 

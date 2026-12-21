@@ -4,6 +4,7 @@ import {
   MAX_MEMBER_BODY_BYTES,
   checkAddAdult,
   makeTemporaryPassword,
+  passwordBreaksRule,
   parseFirstPasswordBody,
   parseResetMemberPasswordBody,
   parseUsernameSignInBody,
@@ -262,6 +263,7 @@ export async function handleFirstPassword(request: Request, deps: MemberLoginDep
   const input = body.ok ? parseFirstPasswordBody(body.value) : null;
   if (input === null) return jsonResponse(400, { error: 'invalid_input' });
   if (input.newPassword.toUpperCase() === input.temporaryPassword) return jsonResponse(400, { error: 'same_password' });
+  if (passwordBreaksRule(input.newPassword)) return jsonResponse(400, { error: 'weak_password' });
   if (deps === null) return jsonResponse(503, { error: 'not_configured' });
 
   const row = await beginTry(deps, input.householdCode, input.username);
