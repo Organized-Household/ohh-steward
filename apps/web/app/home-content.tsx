@@ -10,9 +10,16 @@ export const REGISTER_PATH = '/register';
 
 /**
  * STEW-175 (owner, Dec 20: testers are invited before payment exists): while true, the pages say
- * testing is free. Set it to false at launch and the testing wording goes away everywhere.
+ * testing is free and nothing is charged. STEW-87 (DIP-STEW-87 B-2): it is the Vercel setting
+ * NEXT_PUBLIC_FREE_TEST, on unless set to exactly "off". Dev and the public site keep it on; only the
+ * stories/stripe preview turns it off to try Stripe test payments. At launch, set it to "off".
  */
-export const FREE_TEST = true;
+export function freeTestFrom(value: string | undefined): boolean {
+  return value !== 'off';
+}
+
+// Written out in full so Next.js inlines it on both server and browser.
+export const FREE_TEST = freeTestFrom(process.env.NEXT_PUBLIC_FREE_TEST);
 
 export const FREE_TEST_TEXT = {
   banner: "Free while we test. No card needed, and you won't be charged.",

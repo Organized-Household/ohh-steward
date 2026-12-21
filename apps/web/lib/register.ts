@@ -42,6 +42,10 @@ export interface RegisterDeps {
 
 // A simple per-address limit, kept in this server's memory (R-5). Each server instance counts on
 // its own, so this slows a script down; a limit shared by all instances is noted for later.
+/** STEW-87: starts Checkout for the household the new user owns. */
+export type PaymentStart = { ok: true; url: string; sessionId: string } | { ok: false };
+export type StartPayment = (authUserId: string, email: string) => Promise<PaymentStart>;
+
 export const REGISTER_LIMIT = { tries: 5, windowMs: 10 * 60 * 1000, maxAddresses: 10_000 } as const;
 
 export class RegisterLimiter {
@@ -94,7 +98,7 @@ function alreadyHasAccount(outcome: { code?: string }): boolean {
 export async function handleRegister(
   request: Request,
   deps: RegisterDeps | null,
-  options: { limiter?: RegisterLimiter; now?: () => number } = {},
+  options: { limiter?: RegisterLimiter; now?: () => number; checkout?: StartPayment | null } = {},
 ): Promise<Response> {
   const limiter = options.limiter ?? sharedLimiter;
   const now = options.now ?? Date.now;
@@ -130,6 +134,18 @@ export async function handleRegister(
     outcome = await deps.createHousehold(user.id, input, ageAttestationFor(input.plan).version);
   } catch {
     outcome = 'failed';
+  }
+  if (outcome === 'created' && options.checkout) {
+    // STEW-87 D-4: payments are on (only the stories/stripe preview while the free test is on
+    // elsewhere). A household made by this request goes straight to Stripe's payment page.
+    let payment: PaymentStart;
+    try {
+      payment = await options.checkout(user.id, input.email);
+    } catch {
+      payment = { ok: false };
+    }
+    if (payment.ok) return jsonResponse(200, { status: 'pay', url: payment.url, sessionId: payment.sessionId });
+    return jsonResponse(200, { ...CHECK_EMAIL, payment: 'not_started' });
   }
   if (outcome === 'created' || outcome === 'already_registered') return jsonResponse(200, CHECK_EMAIL);
 
