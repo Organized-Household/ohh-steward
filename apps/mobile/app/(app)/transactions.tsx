@@ -461,9 +461,10 @@ function EntryRow({
 }) {
   const colors = useThemeColors();
   const account = showAccount ? state.accounts.find((a) => a.id === entry.accountId) : undefined;
-  // A savings goal move (S6.8 D-4) names its account or goal and can't be opened or deleted here.
+  // A savings goal move (S6.8 D-4) names its account or goal; an account move (STEW-177) names the
+  // other side, From or To. Neither can be opened or deleted here.
   const details = entry.isMove
-    ? moveLabel(entry, state.accounts, state.goals)
+    ? moveLabel(entry, state.accounts, state.goals, state.entries)
     : [categoryLabel(entry, state.categories, state.splitCounts), account?.name].filter(Boolean).join(' · ');
   const isDeleted = entry.deletedAt !== null;
   const body = (
