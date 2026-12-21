@@ -56,7 +56,9 @@ function parseRecord(raw: string | null): IdleRecord | null | 'bad' {
 
 /** A record that can't be trusted for a lock: the clock went backwards or the time is unreadable. */
 function clockWentBack(record: IdleRecord, now: number): boolean {
-  return !Number.isFinite(record.lastActiveMs) || now < record.lastActiveMs;
+  if (!Number.isFinite(record.lastActiveMs)) return true;
+  // STEW-183: with 0 (never) nothing is timed, so a clock change is no reason to sign out.
+  return record.minutes !== IDLE_TIMEOUT_MINUTES.never && now < record.lastActiveMs;
 }
 
 export function createIdleGuard(deps: IdleDeps) {
@@ -202,9 +204,9 @@ export function createIdleGuard(deps: IdleDeps) {
       return !clockWentBack(current, now) && !idleExpired(current.lastActiveMs, current.minutes, now);
     },
 
-    /** Milliseconds until the set minutes pass, for the timer; null when nobody is signed in. */
+    /** Milliseconds until the set minutes pass, for the timer; null when nobody is signed in or 0 (never) is set. */
     msUntilExpiry(): number | null {
-      if (!current) return null;
+      if (!current || current.minutes === IDLE_TIMEOUT_MINUTES.never) return null;
       return Math.max(0, current.lastActiveMs + current.minutes * 60_000 - deps.now());
     },
 

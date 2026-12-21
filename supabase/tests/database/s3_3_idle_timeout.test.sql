@@ -120,7 +120,7 @@ select is(pg_temp.set_as('Pat', 240), '240', 'the highest value, 240, is accepte
 -- TC-3.3-4: values outside the limits are refused, nothing changes ---------------------
 select is(pg_temp.set_as('Blake', 4), '22023', '4 minutes is refused');
 select is(pg_temp.set_as('Blake', 241), '22023', '241 minutes is refused');
-select is(pg_temp.set_as('Blake', 0), '22023', '0 is refused');
+select is(pg_temp.set_as('Blake', -1), '22023', 'a negative value is refused (0 = never since STEW-183, tested there)');
 select is(pg_temp.set_as('Blake', null), '22023', 'no value is refused');
 select is(pg_temp.minutes('Blake'), 45::smallint, 'Blake still has 45 after the refusals');
 select throws_ok(
