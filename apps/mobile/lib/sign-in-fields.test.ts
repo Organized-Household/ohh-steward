@@ -75,3 +75,12 @@ describe('sign-in block centring (STEW-152 follow-up)', () => {
     expect(screen.indexOf('</View>\n    </Screen>')).toBeGreaterThan(screen.indexOf('Sign in with a username instead'));
   });
 });
+
+describe('the password eye (STEW-185, owner Dec 21)', () => {
+  const ui = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../packages/shared/src/ui/components.native.tsx'), 'utf8');
+  it('shows a closed eye while masked and an open eye while shown, never the slashed eye', () => {
+    expect(ui).toContain("import { Eye, EyeClosed } from 'lucide-react-native';");
+    expect(ui).toMatch(/\{shown \? \(\s*<Eye size=\{20\}[^>]*\/>\s*\) : \(\s*<EyeClosed size=\{20\}[^>]*\/>\s*\)\}/);
+    expect(ui).not.toContain('EyeOff');
+  });
+});

@@ -100,9 +100,9 @@ describe('screen tops (DIP-UX1)', () => {
     }
   });
 
-  it('uses Lucide\'s Eye and EyeOff for the password eye on both platforms (D-3)', () => {
-    expect(read('packages/shared/src/ui/components.native.tsx')).toMatch(/import \{ Eye, EyeOff \} from 'lucide-react-native';/);
-    expect(read('packages/shared/src/ui/password-toggle.web.tsx')).toMatch(/import \{ Eye, EyeOff \} from 'lucide-react';/);
+  it('uses Lucide\'s Eye and EyeClosed for the password eye on both platforms (D-3; STEW-185: closed while masked)', () => {
+    expect(read('packages/shared/src/ui/components.native.tsx')).toMatch(/import \{ Eye, EyeClosed \} from 'lucide-react-native';/);
+    expect(read('packages/shared/src/ui/password-toggle.web.tsx')).toMatch(/import \{ Eye, EyeClosed \} from 'lucide-react';/);
   });
 });
 

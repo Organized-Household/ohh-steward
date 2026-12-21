@@ -1,6 +1,6 @@
 // Phone entry point (React Native). Text keeps React Native's default font scaling, and no box that
 // holds text has a fixed height, so text grows with the phone's setting and is never cut off (AC4).
-import { Eye, EyeOff } from 'lucide-react-native';
+import { Eye, EyeClosed } from 'lucide-react-native';
 import { Menu } from 'lucide-react-native';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Platform, Pressable, RefreshControl, ScrollView, Text as RNText, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
@@ -205,10 +205,12 @@ export function Input({
               justifyContent: 'center',
             }}
           >
+            {/* STEW-185 (owner, Dec 21): the eye shows the field's state: closed (lid and lashes)
+                while masked, open while shown. The label still says what a tap does. */}
             {shown ? (
-              <EyeOff size={20} color={colors[PASSWORD_TOGGLE_ICON_COLOR]} />
-            ) : (
               <Eye size={20} color={colors[PASSWORD_TOGGLE_ICON_COLOR]} />
+            ) : (
+              <EyeClosed size={20} color={colors[PASSWORD_TOGGLE_ICON_COLOR]} />
             )}
           </Pressable>
         ) : null}

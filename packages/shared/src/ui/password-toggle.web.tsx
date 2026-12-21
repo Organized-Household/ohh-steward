@@ -1,8 +1,9 @@
 'use client';
 // The show/hide password field for the web (owner rule, Dec 13, 2026). It holds its own state, so it
 // is a client component; the rest of the web UI stays hook-free and renders in server components.
-// The eye is Lucide's Eye / EyeOff, the same icon FlockPulse uses (owner, Dec 13, 2026).
-import { Eye, EyeOff } from 'lucide-react';
+// The eye is Lucide's Eye / EyeClosed (owner, Dec 13, 2026; STEW-185, Dec 21: closed while masked,
+// open while shown).
+import { Eye, EyeClosed } from 'lucide-react';
 import { useState } from 'react';
 import { cssColors, sizes } from '../tokens';
 import { PASSWORD_TOGGLE_ICON_COLOR, passwordToggleLabel } from './specs';
@@ -44,9 +45,9 @@ export function PasswordField({ inputProps, label }: PasswordFieldProps) {
         }}
       >
         {shown ? (
-          <EyeOff aria-hidden="true" size={20} color={color} />
-        ) : (
           <Eye aria-hidden="true" size={20} color={color} />
+        ) : (
+          <EyeClosed aria-hidden="true" size={20} color={color} />
         )}
       </button>
     </div>
