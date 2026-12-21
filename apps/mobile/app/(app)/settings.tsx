@@ -1,4 +1,4 @@
-import { IDLE_TIMEOUT_MINUTES } from '@ohh/shared';
+import { IDLE_MESSAGES, IDLE_TIMEOUT_MINUTES } from '@ohh/shared';
 import { Banner, Button, Input, Text } from '@ohh/shared/ui';
 import { Link, Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -116,7 +116,7 @@ export default function Settings() {
       <NameSection />
       <Input
         id="idle-timeout"
-        label={`Sign me out after this many minutes without use (${IDLE_TIMEOUT_MINUTES.min} to ${IDLE_TIMEOUT_MINUTES.max})`}
+        label={`Sign me out after this many minutes without use (0 = never, or ${IDLE_TIMEOUT_MINUTES.min} to ${IDLE_TIMEOUT_MINUTES.max})`}
         keyboard="number-pad"
         maxLength={3}
         value={minutes}
@@ -125,6 +125,10 @@ export default function Settings() {
           setMessage(null);
         }}
       />
+      {/* STEW-183 D-4: what 0 means, always shown under the field. */}
+      <Text variant="small" tone="mid">
+        {IDLE_MESSAGES.neverHelp}
+      </Text>
       {message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null}
       <Button label="Save" onPress={() => void save()} disabled={busy} />
       {/* DIP-S11.10 B-4 (a), B-5 (a): under the idle timeout, for everyone, on a phone with a strong biometric. */}

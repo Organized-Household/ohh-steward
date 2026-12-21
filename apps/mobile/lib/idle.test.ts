@@ -52,6 +52,30 @@ const record = (userId: string, minutes: number, lastActiveMs: number) => ({
   [IDLE_STATE_KEY]: JSON.stringify({ userId, minutes, lastActiveMs }),
 });
 
+describe('0 = never sign me out (STEW-183)', () => {
+  it('stays signed in however long the app sits, with no timer', async () => {
+    const t = setup({ initial: record('u1', 0, T0), serverMinutes: 0 });
+    t.advance(30 * 24 * 60 * MIN);
+    expect(await t.guard.resumed('u1')).toBe('active');
+    expect(t.guard.msUntilExpiry()).toBeNull();
+    t.advance(7 * 24 * 60 * MIN);
+    expect(await t.guard.tick()).toBe('active');
+    expect(await t.guard.touched()).toBe('active');
+    expect(t.signOuts()).toBe(0);
+  });
+  it('a clock that went back is no reason to sign out with 0', async () => {
+    const t = setup({ initial: record('u1', 0, T0 + 10 * MIN), serverMinutes: 0 });
+    expect(await t.guard.resumed('u1')).toBe('active');
+    expect(t.signOuts()).toBe(0);
+  });
+  it('choosing a number again starts the timer from now', async () => {
+    const t = setup({ initial: record('u1', 0, T0), serverMinutes: 0 });
+    await t.guard.resumed('u1');
+    await t.guard.minutesChanged(15);
+    expect(t.guard.msUntilExpiry()).toBe(15 * MIN);
+  });
+});
+
 describe('a fresh sign-in (TC-3.3-1)', () => {
   it('starts counting from now with the person\'s own minutes', async () => {
     const t = setup({ serverMinutes: 45 });
@@ -190,7 +214,7 @@ describe('saving the idle timeout (TC-3.3-3, TC-3.3-4)', () => {
   });
   it('refuses values outside the limits with a plain message and no call', async () => {
     const { client, calls } = rpcClient({ data: 1, error: null });
-    for (const typed of ['4', '241', '', 'ten', '30.5']) {
+    for (const typed of ['4', '1', '241', '', 'ten', '30.5']) {
       expect(await saveIdleMinutes(client, typed)).toEqual({ ok: false, message: IDLE_MESSAGES.outOfRange });
     }
     expect(calls).toHaveLength(0);
