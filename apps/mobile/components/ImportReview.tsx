@@ -101,8 +101,10 @@ export function ImportReview({
                   }}
                 />
                 {onAddCategory ? (
-                  <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end', alignSelf: 'stretch' }}>
-                    <View style={{ flex: 1 }}>
+                  // STEW-178: inside the wrapping row of chips, a row with flex: 1 shrank the box to a
+                  // sliver under the Add button. The box now takes the full width, with Add below it.
+                  <View style={{ width: '100%', gap: 8, alignItems: 'flex-start' }}>
+                    <View style={{ alignSelf: 'stretch' }}>
                       <Input
                         id={`new-category-${row.id}`}
                         label={REVIEW_TEXT.newCategoryLabel(row.direction === 'income')}
