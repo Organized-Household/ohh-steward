@@ -8,6 +8,7 @@ import { FREE_TEST, freeTestFrom } from './home-content';
 import HomePage from './page';
 import RegisterPage from './register/page';
 import PaidPage from './register/paid/page';
+import AccountPage from './account/page';
 import { RegisterContent } from './register/register-content';
 
 // STEW-87 (Joseph, Dec 21: "i don't want the public to see the paywall with stripe"): while the free
@@ -50,6 +51,10 @@ describe('while the free test is on, nothing of Stripe shows', () => {
   it('the paid page does not exist', async () => {
     await expect(PaidPage({ searchParams: Promise.resolve({ session_id: 'cs_test_a1B2c3D4e5F6g7H8' }) })).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
   });
+
+  it('the subscription page (STEW-89) does not exist', () => {
+    expect(() => AccountPage()).toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
+  });
 });
 
 describe('with the free test off (the stories/stripe preview only)', () => {
@@ -70,7 +75,7 @@ describe('with the free test off (the stories/stripe preview only)', () => {
 // The Stripe library and the secret-key code never reach a browser bundle.
 const APP_DIR = __dirname;
 const WEB_DIR = resolve(APP_DIR, '..');
-const SERVER_ONLY = [/['"]stripe['"]/, /lib\/payments['"]/, /checkout-stripe['"]/, /\.\/payments['"]/];
+const SERVER_ONLY = [/['"]stripe['"]/, /lib\/payments['"]/, /checkout-stripe['"]/, /\.\/payments['"]/, /billing-portal-stripe['"]/, /stripe-webhook-stripe['"]/];
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

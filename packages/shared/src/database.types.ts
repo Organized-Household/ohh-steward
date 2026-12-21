@@ -788,6 +788,9 @@ isOneToOne: false
 "move_money":
 { Args: { "p_amount": number,"p_from": string,"p_to": string }; Returns: string
                            },
+"my_billing_customer":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "my_budgets":
 { Args: Record<PropertyKey, never>; Returns: {
               "archived_at": string,"can_edit": boolean,"currency": string,"id": string,"is_mine": boolean,"kind": Database["public"]['Enums']["budget_kind"],"name": string,"owner_display_name": string,"owner_role": Database["public"]['Enums']["person_role"]
