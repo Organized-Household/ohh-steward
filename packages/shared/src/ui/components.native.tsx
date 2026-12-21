@@ -132,6 +132,16 @@ export function Button({ label, variant = 'primary', onPress, disabled = false }
   );
 }
 
+// The iPhone's name for each autoComplete value (STEW-180), so iCloud Keychain matches the fields too.
+const TEXT_CONTENT_TYPE = {
+  'current-password': 'password',
+  'new-password': 'newPassword',
+  'one-time-code': 'oneTimeCode',
+  email: 'emailAddress',
+  username: 'username',
+  off: 'none',
+} as const;
+
 export function Input({
   id,
   label,
@@ -168,7 +178,8 @@ export function Input({
           autoCapitalize={autoCapitalize ?? (type === 'text' ? 'sentences' : 'none')}
           autoCorrect={autoCorrect ?? type === 'text'}
           autoComplete={autoComplete}
-          textContentType={autoComplete === 'one-time-code' ? 'oneTimeCode' : undefined}
+          importantForAutofill={autoComplete === 'off' ? 'no' : undefined}
+          textContentType={autoComplete ? TEXT_CONTENT_TYPE[autoComplete] : undefined}
           style={{
             ...nativeBox(inputSpec.field, colors),
             ...nativeText(inputSpec.text, colors, body),
