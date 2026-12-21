@@ -600,3 +600,11 @@ describe('STEW-176: dates in other formats', () => {
     expect(dateInWords('2026-12-01')).toBe('December 1, 2026');
   });
 });
+
+describe('STEW-179: Google Drive help line', () => {
+  it('says how to bring a Google Sheet in through Drive', () => {
+    expect(IMPORT_TEXT.driveHelp).toContain('Download');
+    expect(IMPORT_TEXT.driveHelp).toContain('Pick a file');
+    expect(IMPORT_TEXT.driveHelp).toContain('Drive');
+  });
+});

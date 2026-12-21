@@ -233,6 +233,7 @@ export default function Import() {
     <ShellPage title={IMPORT_TEXT.title} back="/home">
       <Text tone="mid">{IMPORT_TEXT.intro}</Text>
       <TemplateCard />
+      <Text tone="mid">{IMPORT_TEXT.driveHelp}</Text>
 
       <Button
         label={file ? IMPORT_TEXT.pickAnother : IMPORT_TEXT.pickFile}
