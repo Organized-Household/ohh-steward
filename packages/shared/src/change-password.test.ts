@@ -49,9 +49,10 @@ describe('checkChangePasswordForm (D-4)', () => {
     expect(checkChangePasswordForm('password', { current: '', next: 'a', repeat: 'a' })).toBe(p.currentMissing);
     expect(checkChangePasswordForm('password', { current: 'old', next: '', repeat: '' })).toBe(p.newMissing);
     expect(checkChangePasswordForm('password', { current: 'old', next: 'x'.repeat(73), repeat: 'x'.repeat(73) })).toBe(AUTH_MESSAGES.passwordTooLong);
-    expect(checkChangePasswordForm('password', { current: 'old', next: 'new-one', repeat: 'new-two' })).toBe(AUTH_MESSAGES.passwordsDiffer);
-    expect(checkChangePasswordForm('password', { current: 'same', next: 'same', repeat: 'same' })).toBe(AUTH_MESSAGES.passwordSame);
-    expect(checkChangePasswordForm('password', { current: 'old', next: 'new-one', repeat: 'new-one' })).toBeNull();
+    expect(checkChangePasswordForm('password', { current: 'old', next: 'new-one', repeat: 'new-one' })).toBe(AUTH_MESSAGES.passwordRule);
+    expect(checkChangePasswordForm('password', { current: 'old', next: 'new-one-1', repeat: 'new-two-2' })).toBe(AUTH_MESSAGES.passwordsDiffer);
+    expect(checkChangePasswordForm('password', { current: 'same-one-1', next: 'same-one-1', repeat: 'same-one-1' })).toBe(AUTH_MESSAGES.passwordSame);
+    expect(checkChangePasswordForm('password', { current: 'old', next: 'new-one-1', repeat: 'new-one-1' })).toBeNull();
   });
   it('checks a PIN form: 6 digits, typed twice, not the old one', () => {
     expect(checkChangePasswordForm('pin', { current: '', next: '123456', repeat: '123456' })).toBe(n.currentMissing);

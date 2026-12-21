@@ -1,4 +1,4 @@
-import { WEB_BASE_URL, normalizeEmail, passwordTooLong } from './auth';
+import { WEB_BASE_URL, normalizeEmail, passwordBreaksRule, passwordTooLong } from './auth';
 import type { AppEnv } from './env';
 import { MAX_PERSON_NAME, birthMonthFromBody, type BirthMonth } from './people';
 
@@ -112,9 +112,10 @@ export function checkInvite(raw: unknown): InviteCheck {
 }
 
 /** The new password on the accept page: present and within Auth's 72 bytes. Auth checks its strength. */
-export function checkInvitePassword(password: unknown): 'missing' | 'too_long' | null {
+export function checkInvitePassword(password: unknown): 'missing' | 'too_long' | 'weak' | null {
   if (typeof password !== 'string' || password.length === 0) return 'missing';
-  return passwordTooLong(password) ? 'too_long' : null;
+  if (passwordTooLong(password)) return 'too_long';
+  return passwordBreaksRule(password) ? 'weak' : null;
 }
 
 export const INVITE_MESSAGES = {

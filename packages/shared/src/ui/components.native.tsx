@@ -155,6 +155,7 @@ export function Input({
   autoCapitalize,
   autoCorrect,
   autoComplete,
+  hint,
 }: InputProps) {
   const colors = useThemeColors();
   const body = useBodyFont();
@@ -165,9 +166,11 @@ export function Input({
       <RNText nativeID={`${id}-label`} style={nativeText(inputSpec.label, colors, body)}>
         {label}
       </RNText>
+      {hint ? <RNText style={nativeText(inputSpec.label, colors, body)}>{hint}</RNText> : null}
       <View style={{ justifyContent: 'center' }}>
         <TextInput
           accessibilityLabel={label}
+          accessibilityHint={hint}
           accessibilityLabelledBy={`${id}-label`}
           value={value}
           defaultValue={defaultValue}

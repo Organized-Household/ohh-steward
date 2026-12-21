@@ -93,8 +93,10 @@ export function Input({
   autoCapitalize,
   autoCorrect,
   autoComplete,
+  hint,
 }: InputProps) {
   const errorId = error ? `${id}-error` : undefined;
+  const hintId = hint ? `${id}-hint` : undefined;
   const inputProps = {
     id,
     value,
@@ -107,7 +109,7 @@ export function Input({
     autoComplete,
     spellCheck: autoCorrect,
     'aria-invalid': error ? true : undefined,
-    'aria-describedby': errorId,
+    'aria-describedby': [hintId, errorId].filter(Boolean).join(' ') || undefined,
     style: { ...webBox(inputSpec.field), ...webText(inputSpec.text), width: '100%' },
   };
   return (
@@ -115,6 +117,11 @@ export function Input({
       <label htmlFor={id} style={webText(inputSpec.label)}>
         {label}
       </label>
+      {hint ? (
+        <p id={hintId} style={{ ...webText(inputSpec.label), margin: 0 }}>
+          {hint}
+        </p>
+      ) : null}
       {/* Password and PIN fields get the show/hide eye at their right side (owner rule, Dec 13). */}
       {type === 'password' ? <PasswordField inputProps={inputProps} label={label} /> : <input {...inputProps} type={type} />}
       {error ? (

@@ -1,6 +1,6 @@
 'use client';
 
-import { CONNECTION_TEXT, INVITE_MESSAGES, ROLE_NAMES, TWO_STEP_CODE_TEXT, inviteEndDate, type StoreLinks } from '@ohh/shared';
+import { AUTH_MESSAGES, CONNECTION_TEXT, INVITE_MESSAGES, ROLE_NAMES, TWO_STEP_CODE_TEXT, inviteEndDate, type StoreLinks } from '@ohh/shared';
 import { Input } from '@ohh/shared/ui';
 import { createClient } from '@supabase/supabase-js';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -150,6 +150,7 @@ export function InviteScreen({
               label={INVITE_TEXT.newPassword}
               type="password"
               autoComplete="new-password"
+              hint={AUTH_MESSAGES.passwordRule}
               value={fields.password}
               onChangeText={(text) => onField('password', text)}
             />

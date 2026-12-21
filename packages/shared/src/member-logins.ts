@@ -1,7 +1,7 @@
 // Owner-made logins for every member (S3.7, DIP-S3.7 D-1, D-4, D-5). Shared by the phone's
 // forms and the web routes. The same rules run again in the database functions. Messages never
 // tell an unknown household or username from a wrong PIN or password.
-import { AUTH_MESSAGES, WEB_BASE_URL, normalizeEmail, passwordTooLong } from './auth';
+import { AUTH_MESSAGES, WEB_BASE_URL, normalizeEmail, passwordBreaksRule, passwordTooLong } from './auth';
 import type { AppEnv } from './env';
 import { ADD_CHILD_MESSAGES, MAX_PERSON_NAME } from './people';
 import { normalizeHouseholdCode, normalizeUsername } from './kid-auth';
@@ -231,6 +231,7 @@ export function checkFirstPasswordForm(form: {
 }): string | null {
   if (form.newPassword === '') return AUTH_MESSAGES.passwordMissing;
   if (passwordTooLong(form.newPassword)) return AUTH_MESSAGES.passwordTooLong;
+  if (passwordBreaksRule(form.newPassword)) return AUTH_MESSAGES.passwordRule;
   if (form.newPassword !== form.repeat) return AUTH_MESSAGES.passwordsDiffer;
   if (normalizeTemporaryPassword(form.newPassword) === normalizeTemporaryPassword(form.temporaryPassword) &&
       normalizeTemporaryPassword(form.newPassword) !== null) {

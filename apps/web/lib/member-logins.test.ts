@@ -235,6 +235,9 @@ describe('set your own password (D-4)', () => {
     const { deps, calls } = fakeDeps({ begin: async () => tempRow });
     const same = await read(await handleFirstPassword(post('/api/auth/first-password', { ...body, newPassword: 'k7m2qpx9ab' }), deps));
     expect([same.status, same.json]).toEqual([400, { error: 'same_password' }]);
+    // STEW-181: the new password meets the rule on the server too.
+    const weak = await read(await handleFirstPassword(post('/api/auth/first-password', { ...body, newPassword: 'nodigits' }), deps));
+    expect([weak.status, weak.json]).toEqual([400, { error: 'weak_password' }]);
     for (const email of ['not-an-email', `x@members.ohh-steward.invalid`, 'x@kids.ohh-steward.invalid', 42]) {
       expect((await handleFirstPassword(post('/api/auth/first-password', { ...body, email }), deps)).status).toBe(400);
     }

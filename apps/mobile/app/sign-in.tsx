@@ -1,4 +1,5 @@
 import {
+  AUTH_MESSAGES,
   checkFirstPasswordForm,
   firstPasswordUrl,
   KID_MESSAGES,
@@ -238,6 +239,7 @@ export default function SignIn() {
             label={FIRST_PASSWORD_TEXT.newPassword}
             type="password"
             autoComplete="new-password"
+            hint={AUTH_MESSAGES.passwordRule}
             value={newPassword}
             onChangeText={setNewPassword}
           />

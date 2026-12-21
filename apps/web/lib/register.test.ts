@@ -117,6 +117,12 @@ describe('the sign-up form rules (D-3, R-5)', () => {
     expect(check).toEqual({ ok: false, errors: { password: REGISTER_MESSAGES.passwordTooLong } });
   });
 
+  it('STEW-181: refuses a password under 8 characters or without a letter and a number', () => {
+    for (const password of ['abc123', 'abcdefgh', '12345678']) {
+      expect(checkRegisterForm({ ...good, password })).toEqual({ ok: false, errors: { password: REGISTER_MESSAGES.passwordRule } });
+    }
+  });
+
   it('refuses a body that is not an object', () => {
     expect(checkRegisterForm(null).ok).toBe(false);
     expect(checkRegisterForm('family').ok).toBe(false);

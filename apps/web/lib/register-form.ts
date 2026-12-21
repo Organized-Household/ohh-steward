@@ -4,6 +4,7 @@ import {
   isBillingPeriod,
   isPlanId,
   normalizeEmail,
+  passwordBreaksRule,
   passwordTooLong,
   type BillingPeriod,
   type PlanId,
@@ -21,6 +22,7 @@ export const REGISTER_MESSAGES = {
   passwordMissing: 'Choose a password.',
   passwordTooLong: AUTH_MESSAGES.passwordTooLong,
   passwordWeak: AUTH_MESSAGES.passwordWeak,
+  passwordRule: AUTH_MESSAGES.passwordRule,
   plan: 'Choose a plan.',
   period: 'Choose monthly or yearly.',
   ageConfirmed: "Tick the box to confirm you're 18 or older.",
@@ -112,6 +114,7 @@ export function checkRegisterForm(raw: unknown): RegisterCheck {
   const password = text(body.password);
   if (password.length === 0) errors.password = REGISTER_MESSAGES.passwordMissing;
   else if (passwordTooLong(password)) errors.password = REGISTER_MESSAGES.passwordTooLong;
+  else if (passwordBreaksRule(password)) errors.password = REGISTER_MESSAGES.passwordRule;
   const plan = isPlanId(body.plan) ? body.plan : null;
   if (plan === null) errors.plan = REGISTER_MESSAGES.plan;
   const period = isBillingPeriod(body.period) ? body.period : null;

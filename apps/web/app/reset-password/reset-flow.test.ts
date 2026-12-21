@@ -93,16 +93,17 @@ describe('choosing the new password (TC-3.1-3)', () => {
   it('checks the two entries and the length before calling the service', async () => {
     const { auth, calls } = fakeAuth();
     expect(await changePassword(auth, '', '')).toEqual({ changed: false, message: AUTH_MESSAGES.passwordMissing });
-    expect(await changePassword(auth, 'abcdefgh', 'abcdefgi')).toEqual({ changed: false, message: AUTH_MESSAGES.passwordsDiffer });
+    expect(await changePassword(auth, 'abcdefg1', 'abcdefg2')).toEqual({ changed: false, message: AUTH_MESSAGES.passwordsDiffer });
+    expect(await changePassword(auth, 'abcdefgh', 'abcdefgh')).toEqual({ changed: false, message: AUTH_MESSAGES.passwordRule });
     expect(await changePassword(auth, 'é'.repeat(37), 'é'.repeat(37))).toEqual({ changed: false, message: AUTH_MESSAGES.passwordTooLong });
     expect(calls).toEqual([]);
   });
   it('passes on what the service says about the password', async () => {
-    expect(await changePassword(fakeAuth({ updateUser: { status: 422, code: 'weak_password' } }).auth, 'a', 'a')).toEqual({
+    expect(await changePassword(fakeAuth({ updateUser: { status: 422, code: 'weak_password' } }).auth, 'abcdefg1', 'abcdefg1')).toEqual({
       changed: false,
       message: AUTH_MESSAGES.passwordWeak,
     });
-    expect(await changePassword(fakeAuth({ updateUser: { status: 422, code: 'same_password' } }).auth, 'a', 'a')).toEqual({
+    expect(await changePassword(fakeAuth({ updateUser: { status: 422, code: 'same_password' } }).auth, 'abcdefg1', 'abcdefg1')).toEqual({
       changed: false,
       message: AUTH_MESSAGES.passwordSame,
     });

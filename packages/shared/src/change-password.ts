@@ -1,7 +1,7 @@
 // Change password from Preferences (STEW-164, DIP-STEW-164 D-1, D-4, D-7). Shared by the phone's
 // form and the web route. A child changes their PIN the same way (B-1). The current password or
 // PIN is checked by Supabase Auth on the server; the database counts every try (D-2).
-import { AUTH_MESSAGES, WEB_BASE_URL, passwordTooLong } from './auth';
+import { AUTH_MESSAGES, WEB_BASE_URL, passwordBreaksRule, passwordTooLong } from './auth';
 import type { AppEnv } from './env';
 import { isValidPin } from './kid-auth';
 
@@ -99,6 +99,7 @@ export function checkChangePasswordForm(
   if (form.current === '') return m.currentMissing;
   if (form.next === '') return m.newMissing;
   if (kind === 'pin' ? !isValidPin(form.next) : passwordTooLong(form.next)) return m.tooLong;
+  if (kind === 'password' && passwordBreaksRule(form.next)) return AUTH_MESSAGES.passwordRule;
   if (form.next !== form.repeat) return m.differ;
   if (form.next === form.current) return m.same;
   return null;

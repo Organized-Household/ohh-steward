@@ -8,6 +8,7 @@ import {
   changePasswordUrl,
   checkChangePasswordForm,
   PIN_LENGTH,
+  AUTH_MESSAGES,
 } from '@ohh/shared';
 import { Banner, Button, Input, Text } from '@ohh/shared/ui';
 import { useState } from 'react';
@@ -53,8 +54,9 @@ export function PasswordSection() {
     setMessage({ ok: done, text: changePasswordMessage(kind, result, formatTime) });
   }
 
-  const box = (id: string, label: string, value: string, onChangeText: (t: string) => void, current: boolean) => (
+  const box = (id: string, label: string, value: string, onChangeText: (t: string) => void, current: boolean, hint?: string) => (
     <Input
+      hint={hint}
       id={id}
       label={label}
       type="password"
@@ -75,7 +77,7 @@ export function PasswordSection() {
       {open ? (
         <>
           {box('change-current', text.current, form.current, (t) => change({ current: t }), true)}
-          {box('change-new', text.next, form.next, (t) => change({ next: t }), false)}
+          {box('change-new', text.next, form.next, (t) => change({ next: t }), false, pin ? undefined : AUTH_MESSAGES.passwordRule)}
           {box('change-repeat', text.repeat, form.repeat, (t) => change({ repeat: t }), false)}
         </>
       ) : null}

@@ -149,9 +149,13 @@ describe('reading and looking up the link', () => {
 describe('Set a password', () => {
   it('checks the two passwords before sending', async () => {
     const { seen, fetchImpl } = answering(200, { email: 'bea@example.com' });
-    expect(await acceptWithNewPassword(TOKEN, BEA.email, 'one', 'two', fetchImpl)).toEqual({
+    expect(await acceptWithNewPassword(TOKEN, BEA.email, 'maple-one-1', 'maple-two-2', fetchImpl)).toEqual({
       kind: 'retry',
       message: AUTH_MESSAGES.passwordsDiffer,
+    });
+    expect(await acceptWithNewPassword(TOKEN, BEA.email, 'maple', 'maple', fetchImpl)).toEqual({
+      kind: 'retry',
+      message: AUTH_MESSAGES.passwordRule,
     });
     expect(seen).toEqual([]);
     expect(await acceptWithNewPassword(TOKEN, BEA.email, 'maple-Syrup-42', 'maple-Syrup-42', fetchImpl)).toEqual({

@@ -170,6 +170,9 @@ describe('accepting with a new password (AC2, B-5)', () => {
     expect(
       (await read(await handleInviteAccept(post('/x', { token: TOKEN, password: 'é'.repeat(37) }), deps, { limiter: limiter() }))).json,
     ).toEqual({ error: 'password_too_long' });
+    expect(
+      (await read(await handleInviteAccept(post('/x', { token: TOKEN, password: 'shortpw' }), deps, { limiter: limiter() }))).json,
+    ).toEqual({ error: 'weak_password' });
     expect((await handleInviteAccept(post('/x', { token: 'bad', password: PASSWORD }), deps, { limiter: limiter() })).status).toBe(400);
     expect(calls.lookup).toEqual([]);
     expect(calls.createLogin).toEqual([]);
