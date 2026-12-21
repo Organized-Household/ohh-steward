@@ -54,6 +54,19 @@ describe('sign-in fields (D-9, AC5)', () => {
   });
 });
 
+describe('autofill hints (STEW-180: Samsung Pass asked to save after every sign-in)', () => {
+  it('marks the name and password fields so a password manager can match and fill them', () => {
+    expect(inputBlock('sign-in-email')).toContain('autoComplete="email"');
+    expect(inputBlock('sign-in-password')).toContain('autoComplete="current-password"');
+    expect(inputBlock('sign-in-username')).toContain('autoComplete="username"');
+    expect(inputBlock('sign-in-secret')).toContain('autoComplete="current-password"');
+  });
+
+  it('keeps the household code out of autofill, so it is never saved as the username', () => {
+    expect(inputBlock('sign-in-household-code')).toContain('autoComplete="off"');
+  });
+});
+
 describe('sign-in block centring (STEW-152 follow-up)', () => {
   it('centres the block from Powered by to the last button, and still grows to scroll', () => {
     const open = screen.indexOf("<View style={{ flexGrow: 1, justifyContent: 'center', gap: space.l }}>");

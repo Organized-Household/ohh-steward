@@ -188,8 +188,8 @@ export default function SignIn() {
       <PoweredByBlock />
       {mode === 'email' ? (
         <>
-          <Input id="sign-in-email" label="Email" type="email" value={email} onChangeText={setEmail} />
-          <Input id="sign-in-password" label="Password" type="password" value={password} onChangeText={setPassword} />
+          <Input id="sign-in-email" label="Email" type="email" autoComplete="email" value={email} onChangeText={setEmail} />
+          <Input id="sign-in-password" label="Password" type="password" autoComplete="current-password" value={password} onChangeText={setPassword} />
           <RememberMe on={remember} onToggle={() => setRemember((on) => !on)} />
           {message ? <Banner tone="error" title={message} /> : null}
           <Button label={busy ? 'Signing in…' : 'Sign in'} onPress={onEmailSignIn} disabled={busy} />
@@ -209,6 +209,7 @@ export default function SignIn() {
             onChangeText={setHouseholdCode}
             autoCapitalize="characters"
             autoCorrect={false}
+            autoComplete="off"
             maxLength={6}
           />
           <Input
@@ -218,6 +219,7 @@ export default function SignIn() {
             onChangeText={setUsername}
             autoCapitalize="none"
             autoCorrect={false}
+            autoComplete="username"
           />
           <Input id="sign-in-secret" label="PIN or password" type="password" autoComplete="current-password" value={secret} onChangeText={setSecret} />
           <RememberMe on={remember} onToggle={() => setRemember((on) => !on)} />
