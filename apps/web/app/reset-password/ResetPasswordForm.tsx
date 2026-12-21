@@ -1,6 +1,6 @@
 'use client';
 
-import { CONNECTION_TEXT } from '@ohh/shared';
+import { AUTH_MESSAGES, CONNECTION_TEXT } from '@ohh/shared';
 import { Input } from '@ohh/shared/ui';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -79,6 +79,7 @@ export function ResetPasswordForm({ supabaseUrl, publishableKey }: { supabaseUrl
         label="New password"
         type="password"
         autoComplete="new-password"
+        hint={AUTH_MESSAGES.passwordRule}
         value={password}
         onChangeText={setPassword}
       />

@@ -132,6 +132,16 @@ export function Button({ label, variant = 'primary', onPress, disabled = false }
   );
 }
 
+// The iPhone's name for each autoComplete value (STEW-180), so iCloud Keychain matches the fields too.
+const TEXT_CONTENT_TYPE = {
+  'current-password': 'password',
+  'new-password': 'newPassword',
+  'one-time-code': 'oneTimeCode',
+  email: 'emailAddress',
+  username: 'username',
+  off: 'none',
+} as const;
+
 export function Input({
   id,
   label,
@@ -145,6 +155,7 @@ export function Input({
   autoCapitalize,
   autoCorrect,
   autoComplete,
+  hint,
 }: InputProps) {
   const colors = useThemeColors();
   const body = useBodyFont();
@@ -155,9 +166,11 @@ export function Input({
       <RNText nativeID={`${id}-label`} style={nativeText(inputSpec.label, colors, body)}>
         {label}
       </RNText>
+      {hint ? <RNText style={nativeText(inputSpec.label, colors, body)}>{hint}</RNText> : null}
       <View style={{ justifyContent: 'center' }}>
         <TextInput
           accessibilityLabel={label}
+          accessibilityHint={hint}
           accessibilityLabelledBy={`${id}-label`}
           value={value}
           defaultValue={defaultValue}
@@ -168,7 +181,8 @@ export function Input({
           autoCapitalize={autoCapitalize ?? (type === 'text' ? 'sentences' : 'none')}
           autoCorrect={autoCorrect ?? type === 'text'}
           autoComplete={autoComplete}
-          textContentType={autoComplete === 'one-time-code' ? 'oneTimeCode' : undefined}
+          importantForAutofill={autoComplete === 'off' ? 'no' : undefined}
+          textContentType={autoComplete ? TEXT_CONTENT_TYPE[autoComplete] : undefined}
           style={{
             ...nativeBox(inputSpec.field, colors),
             ...nativeText(inputSpec.text, colors, body),

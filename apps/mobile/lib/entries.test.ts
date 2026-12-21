@@ -241,6 +241,32 @@ describe('moveLabel (S6.8 D-4)', () => {
   });
 });
 
+describe('moveLabel for a move between two accounts (STEW-177)', () => {
+  const accounts = [
+    { id: 'a1', name: "Dad's Chequing", isMainSpending: true, archived: false },
+    { id: 'a2', name: 'Auto Maintenance', isMainSpending: false, archived: false },
+  ];
+  const goals = new Map([['g1', 'Bike']]);
+  const sent = entry({ id: 'e1', isMove: true, transferId: 't1', accountId: 'a1', direction: 'expense' });
+  const received = entry({ id: 'e2', isMove: true, transferId: 't1', accountId: 'a2', direction: 'income' });
+
+  it('names where the money went on the sending half and where it came from on the receiving half', () => {
+    expect(moveLabel(sent, accounts, goals, [sent, received])).toBe('Account move · To: Auto Maintenance');
+    expect(moveLabel(received, accounts, goals, [sent, received])).toBe("Account move · From: Dad's Chequing");
+  });
+
+  it('says only Account move when the other half is not in the list', () => {
+    expect(moveLabel(sent, accounts, goals, [sent])).toBe('Account move');
+  });
+
+  it('keeps the savings goal wording when either side is a goal', () => {
+    const intoGoal = entry({ id: 'e3', isMove: true, transferId: 't2', accountId: 'g1', direction: 'income' });
+    const fromAccount = entry({ id: 'e4', isMove: true, transferId: 't2', accountId: 'a1', direction: 'expense' });
+    expect(moveLabel(fromAccount, accounts, goals, [intoGoal, fromAccount])).toBe("Savings goal move · Dad's Chequing");
+    expect(moveLabel(intoGoal, accounts, goals, [intoGoal, fromAccount])).toBe('Savings goal move · Bike');
+  });
+});
+
 describe('loadList', () => {
   const now = new Date('2026-12-13T17:00:00Z');
   const base = {

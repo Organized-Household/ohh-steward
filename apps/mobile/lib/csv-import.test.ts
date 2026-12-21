@@ -16,7 +16,10 @@ import {
   draftAmountLabel,
   importEntries,
   pickImportFile,
+  readDate,
   readImportFile,
+  dateInWords,
+  dateOrderFor,
   refusedLabel,
   shareTemplate,
   splitCsv,
@@ -220,7 +223,7 @@ describe('TC-11.7-2: refusing a row, with its reason', () => {
     expect(read(file('2026-12-01,Bus 1234567,1,spent')).drafts).toHaveLength(1);
   });
 
-  it.each(['2026-13-01', '2026-02-30', '2025-02-29', '26-12-01', '2026/12/01', 'yesterday', ''])('refuses the date %j', (date) => {
+  it.each(['2026-13-01', '2026-02-30', '2025-02-29', '26-12-01', '2026/12-01', '13/13/2026', 'yesterday', ''])('refuses the date %j', (date) => {
     expect(reasonFor(`${date},A,1,spent`)).toBe(ROW_REASONS.date);
   });
 
@@ -507,5 +510,101 @@ describe('signed amounts, as banks write them (STEW-169)', () => {
   });
   it('still reads files written to the first template', () => {
     expect(readImportFile(`${LEGACY_COLUMNS.join(',')}\n2026-12-01,A,1,spent`, TODAY)).toMatchObject({ ok: true, drafts: [{ direction: 'expense' }] });
+  });
+});
+
+describe('STEW-176: dates in other formats', () => {
+  const rows = (...dates: string[]) => file(...dates.map((d, i) => `${d},Row ${i + 1},1,spent`));
+
+  it.each([
+    ['2026-12-01', '2026-12-01'],
+    ['2026/12/1', '2026-12-01'],
+    ['2026.12.01', '2026-12-01'],
+    ['12/13/2026', '2026-12-13'],
+  ])('reads the date %j', (text, want) => {
+    expect(readDate(text, 'month-first')).toBe(want);
+  });
+
+  it('reads day or month first by the order given, with -, / or . and 2-digit years', () => {
+    expect(readDate('03/04/2026', 'month-first')).toBe('2026-03-04');
+    expect(readDate('03/04/2026', 'day-first')).toBe('2026-04-03');
+    expect(readDate('3-4-2026', 'month-first')).toBe('2026-03-04');
+    expect(readDate('03.04.2026', 'day-first')).toBe('2026-04-03');
+    expect(readDate('03/04/26', 'month-first')).toBe('2026-03-04');
+    expect(readDate('03.04.26', 'day-first')).toBe('2026-04-03');
+    expect(readDate('03-04-26', 'month-first')).toBeNull();
+    expect(readDate('02/30/2026', 'month-first')).toBeNull();
+    expect(readDate('30/02/2026', 'day-first')).toBeNull();
+    expect(readDate('13/01/2026', 'month-first')).toBeNull();
+  });
+
+  it('reads an RBC file (month first) without asking, because a second number is over 12', () => {
+    const result = read(rows('12/01/2026', '12/13/2026', '11/30/2026'));
+    expect(result.dates).toEqual({ order: 'month-first', picked: false });
+    expect(result.drafts.map((d) => d.occurredOn)).toEqual(['2026-12-01', '2026-12-13', '2026-11-30']);
+    expect(result.refused).toEqual([]);
+  });
+
+  it('reads a day-first file without asking, because a first number is over 12', () => {
+    const result = read(rows('01/12/2026', '13/12/2026'));
+    expect(result.dates).toEqual({ order: 'day-first', picked: false });
+    expect(result.drafts.map((d) => d.occurredOn)).toEqual(['2026-12-01', '2026-12-13']);
+  });
+
+  it('asks which order when no date in the file shows it, and never guesses', () => {
+    const result = readImportFile(rows('03/04/2026', '05/06/2026'), TODAY);
+    expect(result).toEqual({
+      ok: false,
+      message: IMPORT_TEXT.dateQuestion,
+      dateQuestion: { example: '03/04/2026', monthFirst: 'March 4, 2026', dayFirst: 'April 3, 2026' },
+    });
+  });
+
+  it('reads an ambiguous file in the order the person picked, and marks it picked', () => {
+    const monthFirst = readImportFile(rows('03/04/2026'), TODAY, 'month-first');
+    const dayFirst = readImportFile(rows('03/04/2026'), TODAY, 'day-first');
+    expect(monthFirst).toMatchObject({ ok: true, dates: { order: 'month-first', picked: true }, drafts: [{ occurredOn: '2026-03-04' }] });
+    expect(dayFirst).toMatchObject({ ok: true, dates: { order: 'day-first', picked: true }, drafts: [{ occurredOn: '2026-04-03' }] });
+  });
+
+  it('ignores a picked order when the file shows its own', () => {
+    expect(readImportFile(rows('03/04/2026', '12/13/2026'), TODAY, 'day-first')).toMatchObject({
+      ok: true,
+      dates: { order: 'month-first', picked: false },
+      drafts: [{ occurredOn: '2026-03-04' }, { occurredOn: '2026-12-13' }],
+    });
+  });
+
+  it('refuses a file whose dates point both ways', () => {
+    expect(readImportFile(rows('13/01/2026', '01/13/2026'), TODAY)).toEqual({ ok: false, message: FILE_MESSAGES.mixedDates });
+  });
+
+  it('asks nothing when every date reads the same both ways', () => {
+    expect(read(rows('05/05/2026', '2026-12-01')).dates).toEqual({ order: 'month-first', picked: false });
+  });
+
+  it('has no date reading for a file of year-first dates only', () => {
+    expect(read(rows('2026-12-01')).dates).toBeNull();
+  });
+
+  it('still refuses a future date written another way', () => {
+    expect(read(rows('12/15/2026')).refused[0]!.reason).toBe(ROW_REASONS.futureDate);
+  });
+
+  it('decides the order from rows that are refused for other reasons too', () => {
+    expect(dateOrderFor(['13/01/2026', 'not a date'])).toEqual({ kind: 'clear', order: 'day-first' });
+    expect(dateOrderFor(['2026-01-01'])).toBeNull();
+  });
+
+  it('writes a date in words', () => {
+    expect(dateInWords('2026-12-01')).toBe('December 1, 2026');
+  });
+});
+
+describe('STEW-179: Google Drive help line', () => {
+  it('says how to bring a Google Sheet in through Drive', () => {
+    expect(IMPORT_TEXT.driveHelp).toContain('Download');
+    expect(IMPORT_TEXT.driveHelp).toContain('Pick a file');
+    expect(IMPORT_TEXT.driveHelp).toContain('Drive');
   });
 });

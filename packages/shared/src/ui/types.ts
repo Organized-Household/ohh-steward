@@ -36,6 +36,8 @@ export interface InputProps {
   defaultValue?: string;
   onChangeText?: (text: string) => void;
   error?: string;
+  /** STEW-181: a line under the label, shown before the person types (for example a password rule). */
+  hint?: string;
   /** Number pad (whole numbers) or decimal pad (money) on phones; a numeric or decimal keypad hint on the web. */
   keyboard?: 'default' | 'number-pad' | 'decimal-pad';
   maxLength?: number;
@@ -46,8 +48,10 @@ export interface InputProps {
   /**
    * Tells password managers what the field holds, for example a new password, or a one-time code
    * (DIP-S3.6 D-3: iPhones then offer a code from the Passwords app when it is the authenticator).
+   * STEW-180: 'email' and 'username' mark a sign-in's name field so a password manager (Samsung Pass,
+   * Google, iCloud Keychain) can match and fill what it saved; 'off' keeps a field out of autofill.
    */
-  autoComplete?: 'current-password' | 'new-password' | 'one-time-code';
+  autoComplete?: 'current-password' | 'new-password' | 'one-time-code' | 'email' | 'username' | 'off';
 }
 
 export interface MenuButtonProps {

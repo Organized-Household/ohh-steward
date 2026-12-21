@@ -44,6 +44,9 @@ export const TEMPLATE_TEXT = [
 export const IMPORT_TEXT = {
   title: 'Import',
   intro: 'Add many entries at once from a CSV file written to the template. The rows wait in a review list until you approve them.',
+  /** STEW-179 (owner, Dec 20): how to bring in a Google Sheet; no Drive button. */
+  driveHelp:
+    'From Google Sheets: save the sheet as a CSV file in Google Drive (on a computer, File > Download > Comma-separated values, then upload it to Drive). Then tap Pick a file and choose Drive.',
   pickFile: 'Pick a file',
   pickAnother: 'Pick another file',
   pickFailed: 'Couldn’t open your files. Try again.',
@@ -57,6 +60,15 @@ export const IMPORT_TEXT = {
   account: 'Add to',
   cancel: 'Cancel',
   adding: 'Adding…',
+  /** STEW-176: asked when no date in the file shows which comes first, the month or the day. */
+  dateQuestion: 'Which way are the dates in this file written?',
+  dateExample: (example: string) => `For example, ${example} is:`,
+  monthFirstOption: (inWords: string) => `Month/Day/Year (${inWords})`,
+  dayFirstOption: (inWords: string) => `Day/Month/Year (${inWords})`,
+  /** Shown above the preview once the person picked, with a way to change the pick. */
+  dateOrderLine: (order: DateOrder) =>
+    order === 'month-first' ? 'Dates read as Month/Day/Year.' : 'Dates read as Day/Month/Year.',
+  dateOrderChange: 'Change',
 } as const;
 
 /** Why a whole file is refused (B-3). */
@@ -67,6 +79,7 @@ export const FILE_MESSAGES = {
   tooManyRows: `This file has more than ${IMPORT_ROWS_MAX} rows. Split it into smaller files.`,
   empty: 'This file has no rows to add.',
   quotes: 'A quote in this file is never closed, so it can’t be read.',
+  mixedDates: 'Some dates in this file put the day first and others put the month first, so they can’t be read safely.',
 } as const;
 
 /** Why one row is refused (B-3). */
@@ -76,7 +89,7 @@ export const ROW_REASONS = {
   quotes: 'Its quotes don’t match the template.',
   formula: 'It starts a field with = + - @ or a tab, which could be a formula.',
   digits: 'It looks like an account or card number.',
-  date: 'The date isn’t a real date written as YYYY-MM-DD.',
+  date: 'The date isn’t a real date, like 2026-12-01 or 12/01/2026.',
   futureDate: 'The date is after today.',
   description: `The description must be 1 to ${DESCRIPTION_MAX} characters.`,
   amount: 'The amount must be a number like 54.20, with no sign, symbol or commas.',
@@ -99,7 +112,22 @@ export interface RefusedRow {
   reason: string;
 }
 
-export type ImportRead = { ok: false; message: string } | { ok: true; drafts: ImportDraft[]; refused: RefusedRow[] };
+/** STEW-176: which number comes first in a date like 03/04/2026. */
+export type DateOrder = 'month-first' | 'day-first';
+
+/**
+ * How the file's dates were read (STEW-176): the order used, and whether the person picked it because
+ * the file couldn't show it. Null when no date in the file puts the day or month first.
+ */
+export interface DateReading {
+  order: DateOrder;
+  /** True when the person picked the order, so the review can offer to switch it. */
+  picked: boolean;
+}
+
+export type ImportRead =
+  | { ok: false; message: string; dateQuestion?: DateQuestion }
+  | { ok: true; drafts: ImportDraft[]; refused: RefusedRow[]; dates: DateReading | null };
 
 // --- Reading the text ----------------------------------------------------------------------
 
@@ -218,6 +246,103 @@ export function isRealDate(text: string): boolean {
   return d <= days;
 }
 
+// --- Dates in other formats (STEW-176) ------------------------------------------------------
+
+/** Year first: 2026-12-01, 2026/12/1, 2026.12.01 (one separator throughout). */
+const YEAR_FIRST = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})$/;
+/**
+ * Day or month first: 12/01/2026, 1-12-2026, 01.12.2026. A 2-digit year only with / or . (12/01/26),
+ * so a short year-first date like 26-12-01 is never read as the 26th.
+ */
+const PART_FIRST = /^(\d{1,2})(?:([-/.])(\d{1,2})\2(\d{4})|([/.])(\d{1,2})\5(\d{2}))$/;
+
+/** The two leading numbers of a day-or-month-first date, or null for any other text. */
+function leadingParts(text: string): { first: number; second: number; year: number } | null {
+  const m = PART_FIRST.exec(text);
+  if (!m) return null;
+  const first = Number(m[1]);
+  if (m[4] !== undefined) return { first, second: Number(m[3]), year: Number(m[4]) };
+  return { first, second: Number(m[6]), year: 2000 + Number(m[7]) };
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** YYYY-MM-DD when the parts make a real date, else null. */
+function realDate(year: number, month: number, day: number): string | null {
+  const text = `${String(year).padStart(4, '0')}-${pad(month)}-${pad(day)}`;
+  return isRealDate(text) ? text : null;
+}
+
+/**
+ * Reads one date as YYYY-MM-DD, or null when it isn't a real date. A day-or-month-first date takes
+ * the file's order (decided once for the whole file by dateOrderFor), never a guess per row.
+ */
+export function readDate(text: string, order: DateOrder): string | null {
+  const y = YEAR_FIRST.exec(text);
+  if (y) return realDate(Number(y[1]), Number(y[3]), Number(y[4]));
+  const parts = leadingParts(text);
+  if (!parts) return null;
+  return order === 'month-first'
+    ? realDate(parts.year, parts.first, parts.second)
+    : realDate(parts.year, parts.second, parts.first);
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "March 4, 2026" for a YYYY-MM-DD date, in words, so the two readings can't be confused. */
+export function dateInWords(date: string): string {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  return `${MONTHS[m - 1]} ${d}, ${y}`;
+}
+
+/** The question asked when the file can't show its date order (STEW-176, owner Dec 20). */
+export interface DateQuestion {
+  /** A date from the file, as written. */
+  example: string;
+  /** That date read month first, then day first, in words. */
+  monthFirst: string;
+  dayFirst: string;
+}
+
+/**
+ * Looks at every day-or-month-first date in the file to decide its order once (STEW-176). A first
+ * number over 12 in any date means day first; a second number over 12 means month first. When no date
+ * settles it and the two readings differ for some date, the person is asked ('ask', with that date).
+ * Dates pointing both ways: 'mixed'. Null when no date puts the day or month first.
+ */
+export function dateOrderFor(
+  dates: readonly string[],
+): { kind: 'clear'; order: DateOrder } | { kind: 'ask'; question: DateQuestion } | { kind: 'mixed' } | null {
+  let dayFirst = false;
+  let monthFirst = false;
+  let any = false;
+  let example: { text: string; parts: { first: number; second: number; year: number } } | null = null;
+  for (const text of dates) {
+    const parts = leadingParts(text);
+    // A date that is no date either way (13/13/2026) says nothing about the order; its row is refused.
+    if (!parts || (parts.first > 12 && parts.second > 12)) continue;
+    any = true;
+    if (parts.first > 12) dayFirst = true;
+    if (parts.second > 12) monthFirst = true;
+    if (!example && parts.first !== parts.second && parts.first <= 12 && parts.second <= 12) example = { text, parts };
+  }
+  if (!any) return null;
+  if (dayFirst && monthFirst) return { kind: 'mixed' };
+  if (dayFirst) return { kind: 'clear', order: 'day-first' };
+  if (monthFirst) return { kind: 'clear', order: 'month-first' };
+  // Every date reads the same both ways (like 05/05/2026), so there's nothing to ask.
+  if (!example) return { kind: 'clear', order: 'month-first' };
+  const { first, second, year } = example.parts;
+  return {
+    kind: 'ask',
+    question: {
+      example: example.text,
+      monthFirst: dateInWords(realDate(year, first, second)!),
+      dayFirst: dateInWords(realDate(year, second, first)!),
+    },
+  };
+}
+
 /** The template's amount: digits, then at most 2 decimals after a dot; no sign, symbol or commas. */
 export function readTemplateAmount(text: string): { ok: true; value: number } | { ok: false; reason: string } {
   if (!/^\d+(\.\d{1,2})?$/.test(text)) return { ok: false, reason: ROW_REASONS.amount };
@@ -255,7 +380,12 @@ function joinDescription(record: RawRecord, columns: number): RawRecord['fields'
   return [fields[0]!, { raw: middle.map((f) => f.raw).join(','), quoted: false }, ...fields.slice(fields.length - tail)];
 }
 
-function checkRow(record: RawRecord, today: string, legacy: boolean): { draft: ImportDraft } | { refused: RefusedRow } {
+function checkRow(
+  record: RawRecord,
+  today: string,
+  legacy: boolean,
+  order: DateOrder,
+): { draft: ImportDraft } | { refused: RefusedRow } {
   const refuse = (reason: string) => ({ refused: { line: record.line, reason } });
   const columns = legacy ? LEGACY_COLUMNS.length : TEMPLATE_COLUMNS.length;
   const fields = joinDescription(record, columns);
@@ -266,9 +396,10 @@ function checkRow(record: RawRecord, today: string, legacy: boolean): { draft: I
     return refuse(ROW_REASONS.formula);
   }
 
-  const [date = '', description = '', amountText = '', typeText = ''] = fields.map((f) => f.raw.trim());
+  const [dateText = '', description = '', amountText = '', typeText = ''] = fields.map((f) => f.raw.trim());
   if (looksLikeAccountNumber(description)) return refuse(ROW_REASONS.digits);
-  if (!isRealDate(date)) return refuse(ROW_REASONS.date);
+  const date = readDate(dateText, order);
+  if (!date) return refuse(ROW_REASONS.date);
   if (date > today) return refuse(ROW_REASONS.futureDate);
   if (description.length < 1 || description.length > DESCRIPTION_MAX) return refuse(ROW_REASONS.description);
   let direction: Direction | undefined;
@@ -297,9 +428,10 @@ function checkRow(record: RawRecord, today: string, legacy: boolean): { draft: I
 
 /**
  * Reads the file's text into drafts and refused rows (D-2), or refuses the whole file (B-3).
- * `today` is the household's date (YYYY-MM-DD).
+ * `today` is the household's date (YYYY-MM-DD). `order` is the person's pick when the file's dates
+ * could be read either way (STEW-176); a file whose dates show their order ignores it.
  */
-export function readImportFile(text: string, today: string): ImportRead {
+export function readImportFile(text: string, today: string, order: DateOrder | null = null): ImportRead {
   if (text.includes('\u0000') || text.includes('�')) return { ok: false, message: FILE_MESSAGES.notText };
   if (utf8Bytes(text) > IMPORT_BYTES_MAX) return { ok: false, message: FILE_MESSAGES.tooBig };
   const body = text.startsWith('﻿') ? text.slice(1) : text;
@@ -315,14 +447,23 @@ export function readImportFile(text: string, today: string): ImportRead {
   if (data.length === 0) return { ok: false, message: FILE_MESSAGES.empty };
   if (data.length > IMPORT_ROWS_MAX) return { ok: false, message: FILE_MESSAGES.tooManyRows };
 
+  const found = dateOrderFor(data.map((r) => r.fields[0]?.raw.trim() ?? ''));
+  if (found?.kind === 'mixed') return { ok: false, message: FILE_MESSAGES.mixedDates };
+  // Owner (Dec 20): when the whole file can't show the order, ask; never guess.
+  if (found?.kind === 'ask' && !order) {
+    return { ok: false, message: IMPORT_TEXT.dateQuestion, dateQuestion: found.question };
+  }
+  const dates: DateReading | null =
+    found === null ? null : found.kind === 'clear' ? { order: found.order, picked: false } : { order: order!, picked: true };
+
   const drafts: ImportDraft[] = [];
   const refused: RefusedRow[] = [];
   for (const record of data) {
-    const result = checkRow(record, today, legacy);
+    const result = checkRow(record, today, legacy, dates?.order ?? 'month-first');
     if ('draft' in result) drafts.push(result.draft);
     else refused.push(result.refused);
   }
-  return { ok: true, drafts, refused };
+  return { ok: true, drafts, refused, dates };
 }
 
 /** React Native's Share.share, or a stand-in in tests. */

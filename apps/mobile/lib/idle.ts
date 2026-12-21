@@ -25,6 +25,11 @@ export interface IdleRecord {
   lastActiveMs: number;
   /** When this person last signed in in full on this phone (S11.10 B-3). */
   signedInMs?: number;
+  /**
+   * STEW-184 (DIP-STEW-184 D-1): the person signed out with Face ID on, so the session is kept
+   * locked for a Face ID sign-in. Only an unlock or a full sign-out clears it.
+   */
+  kept?: true;
 }
 
 export interface IdleDeps {
@@ -45,10 +50,12 @@ function parseRecord(raw: string | null): IdleRecord | null | 'bad' {
   try {
     const value: unknown = JSON.parse(raw);
     if (typeof value !== 'object' || value === null) return 'bad';
-    const { userId, minutes, lastActiveMs, signedInMs } = value as Record<string, unknown>;
+    const { userId, minutes, lastActiveMs, signedInMs, kept } = value as Record<string, unknown>;
     if (typeof userId !== 'string' || !isIdleMinutes(minutes) || typeof lastActiveMs !== 'number') return 'bad';
     if (signedInMs !== undefined && typeof signedInMs !== 'number') return 'bad';
-    return signedInMs === undefined ? { userId, minutes, lastActiveMs } : { userId, minutes, lastActiveMs, signedInMs };
+    if (kept !== undefined && kept !== true) return 'bad';
+    const record: IdleRecord = signedInMs === undefined ? { userId, minutes, lastActiveMs } : { userId, minutes, lastActiveMs, signedInMs };
+    return kept === true ? { ...record, kept: true } : record;
   } catch {
     return 'bad';
   }
@@ -56,7 +63,9 @@ function parseRecord(raw: string | null): IdleRecord | null | 'bad' {
 
 /** A record that can't be trusted for a lock: the clock went backwards or the time is unreadable. */
 function clockWentBack(record: IdleRecord, now: number): boolean {
-  return !Number.isFinite(record.lastActiveMs) || now < record.lastActiveMs;
+  if (!Number.isFinite(record.lastActiveMs)) return true;
+  // STEW-183: with 0 (never) nothing is timed, so a clock change is no reason to sign out.
+  return record.minutes !== IDLE_TIMEOUT_MINUTES.never && now < record.lastActiveMs;
 }
 
 export function createIdleGuard(deps: IdleDeps) {
@@ -133,6 +142,9 @@ export function createIdleGuard(deps: IdleDeps) {
         await save(freshRecord(userId, now), gen);
       } else if (stored === 'bad' || stored.userId !== userId || clockWentBack(stored, now)) {
         return expire();
+      } else if (stored.kept === true) {
+        // STEW-184: signed out with Face ID on: reopens only through Face ID (or signs out in full).
+        return lockOrExpire(stored);
       } else if (idleExpired(stored.lastActiveMs, stored.minutes, now)) {
         return lockOrExpire(stored);
       } else {
@@ -183,12 +195,39 @@ export function createIdleGuard(deps: IdleDeps) {
       return locked;
     },
 
-    /** S11.10: the unlock passed and the session refreshed: the idle count starts again. */
+    /**
+     * S11.10: the unlock passed and the session refreshed: the idle count starts again. The last full
+     * sign-in time is kept as it was, so a Face ID sign-in never extends the 14 days (DIP-STEW-184 D-9).
+     */
     async unlocked(): Promise<void> {
       if (!locked) return;
-      const record = { ...locked, lastActiveMs: deps.now() };
+      const record: IdleRecord = { ...locked, lastActiveMs: deps.now() };
+      delete record.kept;
       locked = null;
       await save(record);
+    },
+
+    /**
+     * STEW-184 (DIP-STEW-184 D-1): Sign out with Face ID on keeps the session locked for a Face ID
+     * sign-in, when the lock rules allow it (Face ID on, biometrics set up, within the 14 days).
+     * False: sign out in full as before.
+     */
+    async keepAfterSignOut(): Promise<boolean> {
+      if (!current || !deps.lock) return false;
+      const record: IdleRecord = { ...current, kept: true };
+      const lock = await deps.lock(record).catch(() => false);
+      if (!lock) return false;
+      // Written straight to storage: `save` would make it the running record. If the mark can't be
+      // kept, a restart would reopen without Face ID, so sign out in full instead (fail closed).
+      try {
+        await deps.storage.setItem(IDLE_STATE_KEY, JSON.stringify(record));
+      } catch {
+        return false;
+      }
+      generation += 1;
+      current = null;
+      locked = record;
+      return true;
     },
 
     /**
@@ -202,9 +241,9 @@ export function createIdleGuard(deps: IdleDeps) {
       return !clockWentBack(current, now) && !idleExpired(current.lastActiveMs, current.minutes, now);
     },
 
-    /** Milliseconds until the set minutes pass, for the timer; null when nobody is signed in. */
+    /** Milliseconds until the set minutes pass, for the timer; null when nobody is signed in or 0 (never) is set. */
     msUntilExpiry(): number | null {
-      if (!current) return null;
+      if (!current || current.minutes === IDLE_TIMEOUT_MINUTES.never) return null;
       return Math.max(0, current.lastActiveMs + current.minutes * 60_000 - deps.now());
     },
 

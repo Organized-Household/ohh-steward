@@ -12,6 +12,7 @@ import {
   importEntries,
   pickImportFile,
   readImportFile,
+  type DateOrder,
   type ImportRead,
 } from '../../lib/csv-import';
 import { transactionsHref } from '../../lib/entries';
@@ -134,6 +135,13 @@ export default function Import() {
     setRead(readImportFile(result.text, ok.today));
   }
 
+  // STEW-176: the file couldn't show its date order, so the person picks it (or changes the pick).
+  function readWithOrder(order: DateOrder | null) {
+    if (!file) return;
+    setMessage(null);
+    setRead(readImportFile(file.text, ok.today, order));
+  }
+
   function pickBudget(id: string) {
     setBudgetId(id);
     setAccountId(defaultAccount(accountsFor(ok.accounts, id)));
@@ -225,6 +233,7 @@ export default function Import() {
     <ShellPage title={IMPORT_TEXT.title} back="/home">
       <Text tone="mid">{IMPORT_TEXT.intro}</Text>
       <TemplateCard />
+      <Text tone="mid">{IMPORT_TEXT.driveHelp}</Text>
 
       <Button
         label={file ? IMPORT_TEXT.pickAnother : IMPORT_TEXT.pickFile}
@@ -233,11 +242,34 @@ export default function Import() {
         onPress={() => void pick()}
       />
       {file ? <Text tone="mid">{IMPORT_TEXT.fileLine(file.name)}</Text> : null}
-      {read && !read.ok ? <Banner tone="error" title={read.message} /> : null}
+      {read && !read.ok && read.dateQuestion ? (
+        <View style={{ gap: 8, alignItems: 'flex-start' }}>
+          <Text>{IMPORT_TEXT.dateQuestion}</Text>
+          <Text tone="mid">{IMPORT_TEXT.dateExample(read.dateQuestion.example)}</Text>
+          <Button
+            label={IMPORT_TEXT.monthFirstOption(read.dateQuestion.monthFirst)}
+            variant="secondary"
+            onPress={() => readWithOrder('month-first')}
+          />
+          <Button
+            label={IMPORT_TEXT.dayFirstOption(read.dateQuestion.dayFirst)}
+            variant="secondary"
+            onPress={() => readWithOrder('day-first')}
+          />
+        </View>
+      ) : read && !read.ok ? (
+        <Banner tone="error" title={read.message} />
+      ) : null}
       {!read?.ok && message ? <Banner tone="error" title={message} /> : null}
 
       {read?.ok ? (
         <>
+          {read.dates?.picked ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              <Text tone="mid">{IMPORT_TEXT.dateOrderLine(read.dates.order)}</Text>
+              <Chip label={IMPORT_TEXT.dateOrderChange} selected={false} onPress={() => readWithOrder(null)} />
+            </View>
+          ) : null}
           <View style={{ gap: 8, alignItems: 'flex-start' }}>
             {ok.budgets.length > 1 ? (
               <Chip

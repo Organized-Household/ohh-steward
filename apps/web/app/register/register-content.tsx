@@ -12,6 +12,7 @@ import {
   type BillingPeriod,
   type PlanId,
   type StoreLinks,
+  AUTH_MESSAGES,
 } from '@ohh/shared';
 import { Input } from '@ohh/shared/ui';
 import { FreeTestBanner, StoreButton } from '../home-content';
@@ -237,6 +238,7 @@ export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; 
                     label="Password"
                     type="password"
                     autoComplete="new-password"
+                    hint={AUTH_MESSAGES.passwordRule}
                     value={fields.password}
                     onChangeText={field('password')}
                     error={errors.password}
