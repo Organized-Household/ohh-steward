@@ -63,10 +63,12 @@ describe('web components', () => {
     expect(html).toContain('for="pw"');
   });
 
-  it('draws the eye with Lucide, as FlockPulse does: Eye while the password is hidden (DIP-UX1 D-3)', () => {
+  it('draws the eye with Lucide: a closed eye while the password is hidden (DIP-UX1 D-3, STEW-185)', () => {
     const html = render(createElement(Input, { id: 'pw', label: 'Password', type: 'password' }));
-    expect(html).toMatch(/class="lucide lucide-eye"/);
+    expect(html).toMatch(/class="lucide lucide-eye-closed"/);
+    expect(html).not.toMatch(/class="lucide lucide-eye"/);
     expect(html).not.toContain('lucide-eye-off');
+    expect(html).toContain('aria-label="Show password"');
     expect(html).toMatch(/<svg[^>]*width="20"[^>]*height="20"/);
   });
 
