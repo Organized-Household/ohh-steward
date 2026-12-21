@@ -44,6 +44,9 @@ export const TEMPLATE_TEXT = [
 export const IMPORT_TEXT = {
   title: 'Import',
   intro: 'Add many entries at once from a CSV file written to the template. The rows wait in a review list until you approve them.',
+  /** STEW-179 (owner, Dec 20): how to bring in a Google Sheet; no Drive button. */
+  driveHelp:
+    'From Google Sheets: save the sheet as a CSV file in Google Drive (on a computer, File > Download > Comma-separated values, then upload it to Drive). Then tap Pick a file and choose Drive.',
   pickFile: 'Pick a file',
   pickAnother: 'Pick another file',
   pickFailed: 'Couldn’t open your files. Try again.',
