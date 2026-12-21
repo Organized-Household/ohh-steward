@@ -43,8 +43,10 @@ export interface FaceRecord {
 
 export const FACE_TEXT = {
   heading: { 'face-id': 'Face ID', face: 'Face unlock', fingerprint: 'Fingerprint unlock' },
-  about: 'Reopen Steward with your face or fingerprint when it locks after the minutes above, instead of signing in again. After 14 days you sign in with your password.',
-  warning: 'Anyone whose face or fingerprint is set up on this phone can reopen Steward as you.',
+  // STEW-184 D-5 (owner, Dec 21): the explanation sits where it is turned on, shown on or off.
+  about: 'Reopen Steward with your face or fingerprint when it locks after the minutes above, or after you sign out, instead of typing your password.',
+  warning: 'Anyone whose face or fingerprint is saved on this phone can open your Steward.',
+  keptNote: 'Signing out keeps a locked sign-in on this phone for 14 days from your last password sign-in. To end it, tap Sign out completely on the Sign in screen, or turn this off.',
   on: 'On for this phone.',
   off: 'Off for this phone.',
   turnOn: { 'face-id': 'Turn on Face ID', face: 'Turn on face unlock', fingerprint: 'Turn on fingerprint unlock' },
@@ -55,6 +57,14 @@ export const FACE_TEXT = {
   promptUnlock: 'Unlock Steward',
   lockTitle: 'Steward is locked',
   lockBody: 'It locked after the minutes you set without use.',
+  /** STEW-184 D-2: the screen after Sign out with Face ID on. */
+  signedOutTitle: 'Sign in',
+  signedOutBody: 'You signed out. Your face or fingerprint signs you back in on this phone.',
+  signInWith: { 'face-id': 'Sign in with Face ID', face: 'Sign in with your face', fingerprint: 'Sign in with fingerprint' },
+  signOutCompletely: 'Sign out completely',
+  signOutCompletelyNote: 'Then sign in with a password, or as someone else.',
+  /** D-8: the kept session couldn't be refreshed (for example after a password change elsewhere). */
+  sessionEnded: 'Your sign-in ended. Sign in with your password.',
   unlock: { 'face-id': 'Unlock with Face ID', face: 'Unlock with your face', fingerprint: 'Unlock with fingerprint' },
   signIn: 'Sign in with password',
   tryAgain: 'That didn’t match. Try again.',
@@ -113,14 +123,19 @@ export async function shouldLock(deps: LockDeps, userId: string, signedInMs: num
   return withinDays(signedInMs, deps.now());
 }
 
-/** What the lock screen does after a tap on Unlock. */
-export type UnlockOutcome = 'unlocked' | 'try-again' | 'sign-out';
+/** What the lock screen does after a tap on Unlock. `cancelled`: the person backed out; nothing ends (STEW-184 D-2). */
+export type UnlockOutcome = 'unlocked' | 'try-again' | 'cancelled' | 'sign-out';
 
 /**
  * One unlock try (B-1, B-2, B-3; build notes 2, 5, 6). Checks again that the setting is on, the
  * biometric is still set up and the 14 days haven't passed before asking the phone.
  */
-export async function tryUnlock(deps: LockDeps, userId: string, signedInMs: number | undefined): Promise<UnlockOutcome> {
+export async function tryUnlock(
+  deps: LockDeps,
+  userId: string,
+  signedInMs: number | undefined,
+  options: { cancelKeeps?: boolean } = {},
+): Promise<UnlockOutcome> {
   const face = await readFace(deps.storage, userId);
   if (face === null || !withinDays(signedInMs, deps.now())) return 'sign-out';
   const kind = await deps.biometrics.available().catch(() => null);
@@ -144,6 +159,8 @@ export async function tryUnlock(deps: LockDeps, userId: string, signedInMs: numb
     }
     return 'try-again';
   }
+  // STEW-184 D-2: on the signed-out screen a cancel stays there; a tap by mistake costs nothing.
+  if (result === 'cancel' && options.cancelKeeps) return 'cancelled';
   return 'sign-out';
 }
 

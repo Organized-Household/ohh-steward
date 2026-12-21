@@ -71,7 +71,7 @@ function LockGate({ children }: { children: ReactNode }) {
       >
         {children}
       </View>
-      {state.status === 'locked' ? <LockScreen kind={state.kind} /> : null}
+      {state.status === 'locked' ? <LockScreen kind={state.kind} afterSignOut={state.afterSignOut === true} /> : null}
       {covered ? <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]} /> : null}
     </View>
   );

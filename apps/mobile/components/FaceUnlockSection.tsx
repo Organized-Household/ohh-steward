@@ -57,6 +57,7 @@ export function FaceUnlockSection({ userId }: { userId: string }) {
         </Text>
         <Text variant="small">{FACE_TEXT.about}</Text>
         <Text variant="small">{FACE_TEXT.warning}</Text>
+        <Text variant="small">{FACE_TEXT.keptNote}</Text>
         <Text>{FACE_TEXT.blocked}</Text>
         <Button label={FACE_TEXT.openSettings} variant="secondary" onPress={() => void Linking.openSettings().catch(() => undefined)} />
       </View>
@@ -89,6 +90,7 @@ export function FaceUnlockSection({ userId }: { userId: string }) {
       </Text>
       <Text variant="small">{FACE_TEXT.about}</Text>
       <Text variant="small">{FACE_TEXT.warning}</Text>
+      <Text variant="small">{FACE_TEXT.keptNote}</Text>
       <Text>{faceOn ? FACE_TEXT.on : FACE_TEXT.off}</Text>
       {message ? <Banner tone="error" title={message} /> : null}
       <Button
