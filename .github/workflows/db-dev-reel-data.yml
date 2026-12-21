@@ -1,0 +1,62 @@
+name: DB dev reel sample data
+
+# Dev only. Replaces the hand-entered test data in three budgets of the owner's test household
+# with clean sample data for the Facebook reel screenshots (supabase/dev-sample/reel-sample-data.sql).
+# A push to dev that changes the script runs a PREVIEW: the script does its work, prints what it
+# removed and added, and rolls everything back. Only a hand-started run with "apply" ticked saves
+# the changes: Actions, "DB dev reel sample data", Run workflow, branch dev, tick apply.
+# Never on pull requests, never on prod.
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - supabase/dev-sample/reel-sample-data.sql
+      - .github/workflows/db-dev-reel-data.yml
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Save the changes (leave unticked for a preview that rolls back)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-dev-reel-data
+  cancel-in-progress: false
+
+jobs:
+  reel-data:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: dev-database
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DEV_DB_URL }}
+      APPLY: ${{ github.event_name == 'workflow_dispatch' && inputs.apply && 'on' || 'off' }}
+    steps:
+      - name: Check target is dev
+        run: |
+          case "$DB_URL" in
+            *epyrsgsmvorxewmuuexr*) echo "::error::The connection string names the prod project. Nothing was run."; exit 1 ;;
+            *poqvothxwmjbtitqtbgh*) echo "Target is the dev project." ;;
+            *) echo "::error::The connection string is missing or does not name the dev project. Nothing was run."; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reel sample data (apply=${{ env.APPLY }})
+        run: |
+          set -o pipefail
+          psql "$DB_URL" -X -v apply="$APPLY" -f supabase/dev-sample/reel-sample-data.sql 2>&1 | tee "$RUNNER_TEMP/reel.txt"
+      - name: Result in the job summary
+        if: always()
+        run: |
+          {
+            echo "## Dev reel sample data (apply=$APPLY)"
+            echo '```'
+            sed -n -e 's/^.*NOTICE:  //p' -e 's/^.*ERROR:  /ERROR: /p' -e '/^RESULT:/p' "$RUNNER_TEMP/reel.txt" 2>/dev/null || echo 'No output was saved.'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

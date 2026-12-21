@@ -147,6 +147,15 @@ jobs:
           eval "$(supabase status -o env)"
           set +a
           pnpm run test:db:routes
+      - name: Reel sample data script (fixture, preview, apply)
+        env:
+          # The local stack's fixed development login; not a secret.
+          PGHOST: 127.0.0.1
+          PGPORT: '54322'
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: bash supabase/dev-sample/test/test-reel-sample-data.sh
       - name: Generated types match
         run: |
           supabase gen types typescript --schema public > "$RUNNER_TEMP/database.types.ts"
