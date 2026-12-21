@@ -10,7 +10,8 @@ import { AppState, View } from 'react-native';
 import { phoneBiometrics } from './biometrics';
 import { mobileConfig, type MobileConfigResult } from './environment';
 import { beginFreshSignIn, isFreshSignIn } from './fresh-sign-in';
-import { forgetFace, readFace, shouldLock, tryUnlock, type BiometricKind, type UnlockOutcome } from './face-unlock';
+import { FACE_TEXT, forgetFace, readFace, shouldLock, tryUnlock, type BiometricKind, type UnlockOutcome } from './face-unlock';
+import { endKeptSignIn } from './kept-sign-in';
 import { createIdleGuard, keepScreenOnReturn, type IdleCheck, type IdleGuard } from './idle';
 import { loadIdleMinutes } from './idle-settings';
 import { clearPages } from './page-cache';
@@ -24,7 +25,7 @@ import { answerStillCurrent, resolveSessionKind } from './two-step';
 export type SessionState =
   | { status: 'loading' }
   | { status: 'signed-out' }
-  | { status: 'locked'; userId: string; kind: BiometricKind | null }
+  | { status: 'locked'; userId: string; kind: BiometricKind | null; afterSignOut?: boolean }
   | { status: 'needs-code'; session: Session }
   | { status: 'signed-in'; session: Session };
 
@@ -45,8 +46,15 @@ interface AuthContextValue {
   idle: IdleGuard | null;
   /** S11.10: one unlock try from the lock screen. */
   unlock: () => Promise<UnlockOutcome>;
-  /** S11.10: "Sign in with password" on the lock screen: a full sign-out. */
+  /** S11.10: "Sign in with password" on the lock screen: a full sign-out. STEW-184: also "Sign out completely". */
   signOutFromLock: () => Promise<void>;
+  /**
+   * STEW-184 (DIP-STEW-184 D-1): Sign out from the menu. With Face ID on (and allowed), the session is
+   * kept locked for a Face ID sign-in; otherwise a full sign-out as before.
+   */
+  signOut: () => Promise<void>;
+  /** D-8: a plain line for the Sign in screen after a kept sign-in couldn't be reopened. */
+  notice: string | null;
   /** S11.10: Face ID is on for the signed-in person on this phone (for the app-switcher cover). */
   faceOn: boolean;
   setFaceOn: (on: boolean) => void;
@@ -114,15 +122,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [idle]);
 
+  const [notice, setNotice] = useState<string | null>(null);
+
   const enterLock = useCallback(
-    async (userId: string) => {
+    async (userId: string, afterSignOut = false) => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
       holdTokenRefresh(true);
-      setState({ status: 'locked', userId, kind: null });
+      setState({ status: 'locked', userId, kind: null, afterSignOut });
       const kind = await phoneBiometrics.available().catch(() => null);
       const now = stateRef.current;
-      if (now.status === 'locked' && now.userId === userId) setState({ status: 'locked', userId, kind });
+      if (now.status === 'locked' && now.userId === userId) setState({ status: 'locked', userId, kind, afterSignOut });
     },
     [setState],
   );
@@ -145,7 +155,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const latest = sessionRef.current;
       if (latest?.user.id !== session.user.id) return;
       if (result === 'locked') {
-        await enterLock(session.user.id);
+        // STEW-184: a session kept at Sign out opens on the Face ID sign-in screen, also after a restart.
+        await enterLock(session.user.id, idle.lockedRecord()?.kept === true);
         return;
       }
       if (result === 'active') {
@@ -204,6 +215,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // and Face ID off before the check, so another person's leftover record can't sign them out.
       // Never for a restored session or a Face ID unlock (those never arrive while signed out).
       const fresh = isFreshSignIn(before.status, event);
+      if (fresh) setNotice(null);
       setState({ status: 'loading' });
       setTimeout(() => {
         void (async () => {
@@ -247,9 +259,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [idle]);
 
   const signOutFromLock = useCallback(async () => {
+    if (!client || !idle) return;
+    const now = stateRef.current;
+    // DIP-STEW-184 D-10: the same full sign-out as before (scope local clears the stored session),
+    // and nothing kept is left behind, even when the server can't be reached.
+    await endKeptSignIn(
+      { signOut: () => client.auth.signOut({ scope: 'local' }), idle, faceStorage: faceStorage() },
+      now.status === 'locked' ? now.userId : (sessionRef.current?.user.id ?? null),
+    );
+  }, [client, idle]);
+
+  const signOut = useCallback(async () => {
     if (!client) return;
+    const session = sessionRef.current;
+    // D-1: with Face ID on for this person and allowed (biometrics set up, within the 14 days),
+    // the session stays, locked, for a Face ID sign-in. Anything else: the full sign-out as before.
+    if (idle && session && faceOnRef.current && (await idle.keepAfterSignOut())) {
+      setNotice(null);
+      await enterLock(session.user.id, true);
+      return;
+    }
     await client.auth.signOut({ scope: 'local' }).catch(() => undefined);
-  }, [client]);
+  }, [client, idle, enterLock]);
 
   const unlock = useCallback(async (): Promise<UnlockOutcome> => {
     const record = idle?.lockedRecord() ?? null;
@@ -258,8 +289,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await signOutFromLock();
       return 'sign-out';
     }
-    const outcome = await tryUnlock(faceDeps(), record.userId, record.signedInMs);
-    if (outcome === 'try-again') return outcome;
+    const outcome = await tryUnlock(faceDeps(), record.userId, record.signedInMs, { cancelKeeps: now.afterSignOut === true });
+    if (outcome === 'try-again' || outcome === 'cancelled') return outcome;
     if (outcome === 'sign-out') {
       await signOutFromLock();
       return outcome;
@@ -277,6 +308,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       unlocking.current = false;
     }
     if (session === null) {
+      // D-8: revoked or expired (for example after a password change elsewhere): a clean full sign-out.
+      setNotice(FACE_TEXT.sessionEnded);
       await signOutFromLock();
       return 'sign-out';
     }
@@ -295,7 +328,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [client, idle, schedule, setState, signOutFromLock, setFaceOn]);
 
   return (
-    <AuthContext.Provider value={{ config, client, state, idle, unlock, signOutFromLock, faceOn, setFaceOn, covered, generation }}>
+    <AuthContext.Provider
+      value={{ config, client, state, idle, unlock, signOutFromLock, signOut, notice, faceOn, setFaceOn, covered, generation }}
+    >
       <View style={{ flex: 1 }} onStartShouldSetResponderCapture={onTouch}>
         {children}
       </View>

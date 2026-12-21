@@ -44,7 +44,7 @@ export default function ShellLayout() {
 function ShellFrame() {
   const colors = useThemeColors();
   const router = useRouter();
-  const { client, state } = useAuth();
+  const { state, signOut } = useAuth();
   const userId = state.status === 'signed-in' ? state.session.user.id : null;
   useEffect(() => {
     if (userId === null) return;
@@ -69,8 +69,8 @@ function ShellFrame() {
         count={badge}
         onPreferences={() => openFromMenu(router as unknown as ShellRouter, PREFERENCES_PATH)}
         onSignOut={async () => {
-          // DIP-STEW-145 D-5: the call the Menu used; the signed-out redirect then shows Sign in.
-          await client?.auth.signOut({ scope: 'local' });
+          // DIP-STEW-145 D-5, DIP-STEW-184 D-1: a full sign-out, or with Face ID on, a kept locked one.
+          await signOut();
         }}
       >
         {(topInset, bottomInset) => (

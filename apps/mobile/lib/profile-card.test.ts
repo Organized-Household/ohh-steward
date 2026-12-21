@@ -107,9 +107,12 @@ describe('the banner opens the card (D-1)', () => {
     expect(banner).toContain('<ProfileCard');
   });
 
-  it('opens Preferences like a Menu row and signs out on this phone only (D-4, D-5)', () => {
+  it('opens Preferences like a Menu row and signs out on this phone only (D-4, D-5; STEW-184 D-1)', () => {
     expect(shell).toContain('openFromMenu(router as unknown as ShellRouter, PREFERENCES_PATH)');
-    expect(shell).toContain("signOut({ scope: 'local' })");
+    // The session's signOut: scope local, or with Face ID on, the kept locked sign-in.
+    expect(shell).toContain('await signOut();');
+    const session = readFileSync(join(__dirname, 'session.tsx'), 'utf8');
+    expect(session).toContain("client.auth.signOut({ scope: 'local' })");
   });
 });
 

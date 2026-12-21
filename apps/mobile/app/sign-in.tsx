@@ -47,7 +47,7 @@ function phoneMessage(result: PhoneMemberSignInResult): string | null {
 // An adult still on a temporary password gets Set your own password here, before any session
 // exists. The temporary password stays in this screen's state only and is cleared on leaving.
 export default function SignIn() {
-  const { config, client, state } = useAuth();
+  const { config, client, state, notice } = useAuth();
   const [mode, setMode] = useState<Mode>('email');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -187,6 +187,8 @@ export default function SignIn() {
           screen (keyboard up, first password), it starts at the top and scrolls as before. */}
       <View style={{ flexGrow: 1, justifyContent: 'center', gap: space.l }}>
       <PoweredByBlock />
+      {/* DIP-STEW-184 D-8: a kept Face ID sign-in couldn't be reopened. */}
+      {notice ? <Banner tone="notice" title={notice} /> : null}
       {mode === 'email' ? (
         <>
           <Input id="sign-in-email" label="Email" type="email" autoComplete="email" value={email} onChangeText={setEmail} />

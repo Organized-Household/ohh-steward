@@ -139,7 +139,7 @@ describe('TC-11.10-1: with Face ID on, the idle time locks instead of signing ou
 
   it('while locked, the app holds token refresh and shows no session to the screens', () => {
     const session = readFileSync(resolve(__dirname, 'session.tsx'), 'utf8');
-    expect(session).toMatch(/\{ status: 'locked'; userId: string; kind: BiometricKind \| null \}/);
+    expect(session).toMatch(/\{ status: 'locked'; userId: string; kind: BiometricKind \| null; afterSignOut\?: boolean \}/);
     expect(session).toMatch(/holdTokenRefresh\(true\)/);
     // The unlock refreshes with the server before any state with a session is set.
     const unlockBody = session.slice(session.indexOf('const unlock = useCallback'));
@@ -318,7 +318,11 @@ describe('turning on and off (B-4)', () => {
     const source = readFileSync(resolve(__dirname, '../components/FaceUnlockSection.tsx'), 'utf8');
     expect(source).toMatch(/if \(kind === 'loading'\) return null;\s*if \(kind === null && !blocked\) return null;/);
     expect(source).toMatch(/FACE_TEXT\.warning/);
-    expect(FACE_TEXT.warning).toBe('Anyone whose face or fingerprint is set up on this phone can reopen Steward as you.');
+    // STEW-184 D-5 (owner, Dec 21): the note and what Sign out now keeps, shown where it is turned on.
+    expect(FACE_TEXT.warning).toBe('Anyone whose face or fingerprint is saved on this phone can open your Steward.');
+    expect(source).toMatch(/FACE_TEXT\.keptNote/);
+    expect(FACE_TEXT.keptNote).toContain('14 days');
+    expect(FACE_TEXT.keptNote).toContain('Sign out completely');
   });
 });
 
