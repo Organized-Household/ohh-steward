@@ -50,8 +50,9 @@ import { LoadProblem } from '../../components/LoadProblem';
 // Transactions (S6.4; DIP-S6.4 B-1 to B-4, D-1 to D-7). One budget, one calendar month, all accounts
 // or one, with who added and who changed each entry. A tap opens the entry on the Add spending
 // screen (read-only when the person can only view; Delete lives there). Deleted entries of the month
-// sit at the end with Restore, only for someone who can edit the budget. Savings goal moves (S6.8)
-// are listed but not opened, deleted or restored here. Favourites (STEW-160; DIP-STEW-160 D-6): a heart
+// sit at the end with Restore, only for someone who can edit the budget. Moves (S6.8, STEW-167,
+// STEW-168) open their own change form here, where someone who can edit the budget changes or
+// deletes both halves at once, and a deleted move is restored; leftover moves stay fixed. Favourites (STEW-160; DIP-STEW-160 D-6): a heart
 // on each card the person may favourite adds it at once; a filled heart removes the favourite only,
 // never the entry.
 const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
@@ -461,9 +462,10 @@ function EntryRow({
 }) {
   const colors = useThemeColors();
   const account = showAccount ? state.accounts.find((a) => a.id === entry.accountId) : undefined;
-  // A savings goal move (S6.8 D-4) names its account or goal and can't be opened or deleted here.
+  // A savings goal move (S6.8 D-4) names its account or goal; an account move (STEW-177) names the
+  // other side, From or To. A tap opens the move's own change form, not the entry form.
   const details = entry.isMove
-    ? moveLabel(entry, state.accounts, state.goals)
+    ? moveLabel(entry, state.accounts, state.goals, state.entries)
     : [categoryLabel(entry, state.categories, state.splitCounts), account?.name].filter(Boolean).join(' · ');
   const isDeleted = entry.deletedAt !== null;
   const body = (

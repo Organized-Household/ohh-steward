@@ -32,6 +32,10 @@ export const LIST_TEXT = {
   removedCategory: 'Removed category',
   notApproved: 'Not approved',
   move: 'Savings goal move',
+  /** STEW-177 (owner, Dec 20): a move between two accounts names the other side. */
+  accountMove: 'Account move',
+  moveFrom: (name: string) => `From: ${name}`,
+  moveTo: (name: string) => `To: ${name}`,
   addedBy: (name: string) => `Added by ${name}`,
   approvedBy: (name: string) => `Approved by ${name}`,
   changedBy: (name: string) => `Changed by ${name}`,
@@ -189,10 +193,27 @@ export function categoryLabel(
 }
 
 /**
- * A move's middle line (DIP-S6.8 D-4): "Savings goal move · {the account or goal this half is on}".
+ * A move's middle line. A savings goal move (DIP-S6.8 D-4): "Savings goal move · {the account or goal
+ * this half is on}". A move between two accounts (STEW-177): "Account move · From: {where it came from}"
+ * on the half that received the money, "Account move · To: {where it went}" on the half that sent it.
+ * The other half is found among `entries` by its transfer; without it the line says only "Account move".
  */
-export function moveLabel(entry: ListEntry, accounts: readonly ListAccount[], goals: ReadonlyMap<string, string>): string {
-  const name = accounts.find((a) => a.id === entry.accountId)?.name ?? goals.get(entry.accountId);
+export function moveLabel(
+  entry: ListEntry,
+  accounts: readonly ListAccount[],
+  goals: ReadonlyMap<string, string>,
+  entries: readonly ListEntry[] = [],
+): string {
+  const nameOf = (id: string) => accounts.find((a) => a.id === id)?.name ?? goals.get(id);
+  const other = entry.transferId ? entries.find((e) => e.transferId === entry.transferId && e.id !== entry.id) : undefined;
+  const goalMove = goals.has(entry.accountId) || (other !== undefined && goals.has(other.accountId));
+  if (!goalMove && entry.transferId) {
+    const otherName = other ? nameOf(other.accountId) : undefined;
+    if (!otherName) return LIST_TEXT.accountMove;
+    const side = entry.direction === 'income' ? LIST_TEXT.moveFrom(otherName) : LIST_TEXT.moveTo(otherName);
+    return `${LIST_TEXT.accountMove} · ${side}`;
+  }
+  const name = nameOf(entry.accountId);
   return name ? `${LIST_TEXT.move} · ${name}` : LIST_TEXT.move;
 }
 
