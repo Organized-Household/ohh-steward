@@ -1,7 +1,9 @@
+import { after } from 'next/server';
 import { startCheckout, originOf } from '../../../lib/checkout';
 import { checkoutSetup } from '../../../lib/checkout-stripe';
 import { handleRegister, supabaseRegisterDeps, type StartPayment } from '../../../lib/register';
 import { serverSupabase } from '../../../lib/server-env';
+import { sendExistingAccountMail, supabaseExistingAccountMailDeps } from '../../../lib/existing-account-mail';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,5 +25,14 @@ export async function POST(request: Request): Promise<Response> {
         return outcome.ok ? { ok: true, url: outcome.url, sessionId: outcome.sessionId } : { ok: false };
       }
     : null;
-  return handleRegister(request, settings ? supabaseRegisterDeps(settings) : null, { checkout });
+  // STEW-186: the already-registered email goes out after the answer, so the timing gives nothing away.
+  const onExistingAccount = settings
+    ? (email: string) => {
+        const deps = supabaseExistingAccountMailDeps(settings);
+        after(async () => {
+          await sendExistingAccountMail(email, deps);
+        });
+      }
+    : undefined;
+  return handleRegister(request, settings ? supabaseRegisterDeps(settings) : null, { checkout, onExistingAccount });
 }
