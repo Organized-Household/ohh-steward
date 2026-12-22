@@ -39,7 +39,8 @@ const unpaidFamilyYearly: HouseholdForCheckout = {
   subscriptionStatus: 'unpaid',
 };
 
-const cadYear: PriceCheck = { currency: 'cad', recurringInterval: 'year', active: true };
+// Family yearly is $54.89 USD (499 x 11), tax on top (Joseph, Dec 21: keep the USD numbers).
+const usdFamilyYear: PriceCheck = { currency: 'usd', recurringInterval: 'year', active: true, unitAmount: 5489, taxBehavior: 'exclusive' };
 
 function fakeDeps(
   options: {
@@ -60,7 +61,7 @@ function fakeDeps(
     householdOfUser: async () => (options.householdOfUser === undefined ? HOUSEHOLD : options.householdOfUser),
     price: async (id) => {
       prices.push(id);
-      return options.price === undefined ? cadYear : options.price;
+      return options.price === undefined ? usdFamilyYear : options.price;
     },
     createSession: async (input) => {
       steps.push('create');
@@ -109,7 +110,7 @@ describe('payment settings (D-2, D-3)', () => {
 });
 
 describe('starting checkout (D-4, B-1)', () => {
-  it('uses the price of the household plan and period from the database, CAD with the household in the session', async () => {
+  it('uses the price of the household plan and period from the database, USD with the household in the session', async () => {
     const { deps, created, prices } = fakeDeps();
     const outcome = await startCheckout(deps, settings, {
       householdId: HOUSEHOLD,
@@ -132,26 +133,30 @@ describe('starting checkout (D-4, B-1)', () => {
   });
 
   it('picks each plan and period price', async () => {
-    for (const [plan, period, interval, id] of [
-      ['family', 'monthly', 'month', 'price_famMonthly01'],
-      ['individual', 'monthly', 'month', 'price_indMonthly01'],
-      ['individual', 'yearly', 'year', 'price_indYearly001'],
+    for (const [plan, period, interval, id, cents] of [
+      ['family', 'monthly', 'month', 'price_famMonthly01', 499],
+      ['individual', 'monthly', 'month', 'price_indMonthly01', 199],
+      ['individual', 'yearly', 'year', 'price_indYearly001', 2189],
     ] as const) {
       const { deps, created } = fakeDeps({
         household: { ...unpaidFamilyYearly, plan, billingPeriod: period },
-        price: { currency: 'cad', recurringInterval: interval, active: true },
+        price: { currency: 'usd', recurringInterval: interval, active: true, unitAmount: cents, taxBehavior: 'exclusive' },
       });
       await startCheckout(deps, settings, { householdId: HOUSEHOLD, email: null, origin: ORIGIN });
       expect(created[0]?.priceId).toBe(id);
     }
   });
 
-  it('refuses a price that is not CAD, not recurring at the plan period, or not active', async () => {
+  it('refuses a price that is not USD, not the paywall amount, not tax on top, not recurring at the plan period, or not active', async () => {
     for (const price of [
-      { currency: 'usd', recurringInterval: 'year', active: true },
-      { currency: 'cad', recurringInterval: 'month', active: true },
-      { currency: 'cad', recurringInterval: null, active: true },
-      { currency: 'cad', recurringInterval: 'year', active: false },
+      { ...usdFamilyYear, currency: 'cad' },
+      { ...usdFamilyYear, unitAmount: 5490 },
+      { ...usdFamilyYear, unitAmount: null },
+      { ...usdFamilyYear, taxBehavior: 'inclusive' },
+      { ...usdFamilyYear, taxBehavior: 'unspecified' },
+      { ...usdFamilyYear, recurringInterval: 'month' },
+      { ...usdFamilyYear, recurringInterval: null },
+      { ...usdFamilyYear, active: false },
       null,
     ] as (PriceCheck | null)[]) {
       const { deps, created } = fakeDeps({ price });

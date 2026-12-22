@@ -64,6 +64,8 @@ export function stripeCheckoutDeps(supabase: ServerSupabaseSettings, stripe: Str
         currency: price.currency,
         recurringInterval: interval === 'month' ? 'month' : interval === 'year' ? 'year' : null,
         active: price.active,
+        unitAmount: typeof price.unit_amount === 'number' ? price.unit_amount : null,
+        taxBehavior: price.tax_behavior ?? null,
       };
     },
     async createSession(input) {

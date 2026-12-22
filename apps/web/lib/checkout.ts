@@ -1,9 +1,9 @@
-import type { BillingPeriod, PlanId } from '@ohh/shared';
+import { PLAN_CURRENCY, PLANS, type BillingPeriod, type PlanId } from '@ohh/shared';
 import { jsonResponse, readSmallJson } from './kid-sign-in';
 import type { PaymentSettings } from './payments';
 
 // STEW-87 S4.3 checkout (DIP-STEW-87 D-4 to D-6, B-1, B-3). Stripe-hosted Checkout in subscription
-// mode, CAD prices with automatic tax. The price comes from the household's plan in the database, never
+// mode, USD prices (the paywall's own numbers, Joseph Dec 21) with automatic tax. The price comes from the household's plan in the database, never
 // from the request. Steward never sees card data (AC4). This file only creates and reads Checkout
 // Sessions: the household's status is changed by the webhook alone (S4.4).
 
@@ -18,6 +18,15 @@ export interface PriceCheck {
   currency: string;
   recurringInterval: 'month' | 'year' | null;
   active: boolean;
+  /** The amount in cents; must equal the paywall's own price for the plan and period. */
+  unitAmount: number | null;
+  /** 'exclusive' = tax added on top, as the paywall says. */
+  taxBehavior: string | null;
+}
+
+/** The paywall's own price in cents for a plan and period (packages/shared PLANS). */
+export function expectedCents(plan: PlanId, period: BillingPeriod): number {
+  return period === 'yearly' ? PLANS[plan].yearlyCents : PLANS[plan].monthlyCents;
 }
 
 export interface CreateSessionInput {
@@ -67,11 +76,15 @@ export async function startCheckout(
 
   const priceId = settings.prices[household.plan][household.billingPeriod];
   const price = await deps.price(priceId);
-  // B-1: CAD, recurring at the household's own period, and active; anything else is a setup mistake.
+  // B-1 (Joseph, Dec 21: keep the USD numbers): USD, the paywall's exact amount, tax on top, recurring at
+  // the household's own period, and active. Anything else is a setup mistake, so nobody is charged a
+  // price the page didn't show.
   if (
     !price ||
     !price.active ||
-    price.currency.toLowerCase() !== 'cad' ||
+    price.currency.toLowerCase() !== PLAN_CURRENCY.toLowerCase() ||
+    price.unitAmount !== expectedCents(household.plan, household.billingPeriod) ||
+    price.taxBehavior !== 'exclusive' ||
     price.recurringInterval !== INTERVAL[household.billingPeriod]
   ) {
     return { ok: false, reason: 'price_not_ready' };
