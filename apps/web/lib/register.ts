@@ -8,7 +8,10 @@ import type { ServerSupabaseSettings } from './server-env';
 // below; no Auth or database text reaches the response, and nothing is logged.
 //
 //   200 { status: 'check_email' }   a new email, an email that already has an account, or a
-//                                   sign-in that already has a household: the same answer (R-1)
+//                                   sign-in that already has a household: the same answer (R-1).
+//                                   STEW-186: in the "already" cases, options.onExistingAccount is
+//                                   told the email (the route schedules the reset email after the
+//                                   answer, so the timing is the same).
 //   400 { error: 'invalid_input', fields } | { error: 'weak_password' }
 //   429 { error: 'too_many_tries' }
 //   503 { error: 'not_configured' | 'unavailable' }
@@ -82,6 +85,16 @@ export function callerAddress(request: Request): string {
 }
 
 const CHECK_EMAIL = { status: 'check_email' } as const;
+
+/** STEW-186: the same answer as a new sign-up; the email is passed on for the already-registered mail. */
+function existingAccount(email: string, notify: ((email: string) => void) | undefined): Response {
+  try {
+    notify?.(email);
+  } catch {
+    // The answer never depends on the mail.
+  }
+  return jsonResponse(200, CHECK_EMAIL);
+}
 // A user made more than this long before the request began was not made by it.
 const CREATED_HERE_MS = 30_000;
 
@@ -98,7 +111,12 @@ function alreadyHasAccount(outcome: { code?: string }): boolean {
 export async function handleRegister(
   request: Request,
   deps: RegisterDeps | null,
-  options: { limiter?: RegisterLimiter; now?: () => number; checkout?: StartPayment | null } = {},
+  options: {
+    limiter?: RegisterLimiter;
+    now?: () => number;
+    checkout?: StartPayment | null;
+    onExistingAccount?: (email: string) => void;
+  } = {},
 ): Promise<Response> {
   const limiter = options.limiter ?? sharedLimiter;
   const now = options.now ?? Date.now;
@@ -119,7 +137,7 @@ export async function handleRegister(
     return jsonResponse(503, { error: 'unavailable' });
   }
   if (!signUp.ok) {
-    if (alreadyHasAccount(signUp)) return jsonResponse(200, CHECK_EMAIL);
+    if (alreadyHasAccount(signUp)) return existingAccount(input.email, options.onExistingAccount);
     if (signUp.code === 'weak_password') return jsonResponse(400, { error: 'weak_password' });
     if (rateLimited(signUp)) return jsonResponse(429, { error: 'too_many_tries' });
     return jsonResponse(503, { error: 'unavailable' });
@@ -127,7 +145,7 @@ export async function handleRegister(
 
   // No identities: the email already has an account. Same answer, no household, nothing deleted (R-1).
   const user = signUp.user;
-  if (user === null || user.identityCount === 0) return jsonResponse(200, CHECK_EMAIL);
+  if (user === null || user.identityCount === 0) return existingAccount(input.email, options.onExistingAccount);
 
   let outcome: HouseholdOutcome;
   try {
@@ -147,7 +165,8 @@ export async function handleRegister(
     if (payment.ok) return jsonResponse(200, { status: 'pay', url: payment.url, sessionId: payment.sessionId });
     return jsonResponse(200, { ...CHECK_EMAIL, payment: 'not_started' });
   }
-  if (outcome === 'created' || outcome === 'already_registered') return jsonResponse(200, CHECK_EMAIL);
+  if (outcome === 'already_registered') return existingAccount(input.email, options.onExistingAccount);
+  if (outcome === 'created') return jsonResponse(200, CHECK_EMAIL);
 
   // Remove the sign-in only when this request made it (R-2), so the person can try again.
   const created = user.createdAt === null ? Number.NaN : Date.parse(user.createdAt);

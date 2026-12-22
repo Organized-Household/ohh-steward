@@ -1,9 +1,11 @@
+import { after } from 'next/server';
 import { startCheckout, originOf } from '../../../lib/checkout';
 import { checkoutSetup } from '../../../lib/checkout-stripe';
 import { paymentsOffLine } from '../../../lib/payments';
 import { handleRegister, supabaseRegisterDeps, type StartPayment } from '../../../lib/register';
 import { answerCode, checkoutFailureKind, registerTraceLine } from '../../../lib/register-trace';
 import { serverSupabase } from '../../../lib/server-env';
+import { sendExistingAccountMail, supabaseExistingAccountMailDeps } from '../../../lib/existing-account-mail';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -38,7 +40,19 @@ export async function POST(request: Request): Promise<Response> {
         }
       }
     : null;
-  const response = await handleRegister(request, settings ? supabaseRegisterDeps(settings) : null, { checkout });
+  // STEW-186: the already-registered email goes out after the answer, so the timing gives nothing away.
+  const onExistingAccount = settings
+    ? (email: string) => {
+        const deps = supabaseExistingAccountMailDeps(settings);
+        after(async () => {
+          await sendExistingAccountMail(email, deps);
+        });
+      }
+    : undefined;
+  const response = await handleRegister(request, settings ? supabaseRegisterDeps(settings) : null, {
+    checkout,
+    onExistingAccount,
+  });
   // One line per sign-up on a preview: which branch answered and how it went (fixed codes only).
   const traceLine = registerTraceLine(process.env, {
     paymentsOn: payments !== null,
