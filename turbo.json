@@ -10,6 +10,15 @@
         "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
         "EXPO_PUBLIC_APP_ENV"
       ],
+      "passThroughEnv": [
+        "SUPABASE_SECRET_KEY",
+        "STRIPE_SECRET_KEY",
+        "STRIPE_WEBHOOK_SECRET",
+        "STRIPE_PRICE_FAMILY_MONTHLY",
+        "STRIPE_PRICE_FAMILY_YEARLY",
+        "STRIPE_PRICE_INDIVIDUAL_MONTHLY",
+        "STRIPE_PRICE_INDIVIDUAL_YEARLY"
+      ],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"]
     },
     "lint": {},

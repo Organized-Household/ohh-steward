@@ -114,4 +114,20 @@ describe('turbo build cache key (S1.3)', () => {
     const turbo = JSON.parse(read('turbo.json')) as { tasks: { build: { env?: string[] } } };
     expect([...(turbo.tasks.build.env ?? [])].sort()).toEqual([...SUPABASE_NAMES].sort());
   });
+
+  it('passes the server settings through without putting them in the cache key', () => {
+    // Read at request time, not baked into the build, so a changed key never needs a fresh build hash.
+    const turbo = JSON.parse(read('turbo.json')) as { tasks: { build: { passThroughEnv?: string[] } } };
+    expect([...(turbo.tasks.build.passThroughEnv ?? [])].sort()).toEqual(
+      [
+        'SUPABASE_SECRET_KEY',
+        'STRIPE_SECRET_KEY',
+        'STRIPE_WEBHOOK_SECRET',
+        'STRIPE_PRICE_FAMILY_MONTHLY',
+        'STRIPE_PRICE_FAMILY_YEARLY',
+        'STRIPE_PRICE_INDIVIDUAL_MONTHLY',
+        'STRIPE_PRICE_INDIVIDUAL_YEARLY',
+      ].sort(),
+    );
+  });
 });
