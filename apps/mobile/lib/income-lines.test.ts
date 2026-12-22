@@ -268,10 +268,10 @@ describe('the Categories page', () => {
 
   it('sends Money in when it is picked on add, and nothing extra for Money out', async () => {
     const money = fakeDb({ data: null, error: null });
-    expect(await addCategories(money.db, H, ['Salary'], [], false, 'income')).toEqual({ ok: true, message: CATEGORY_MESSAGES.added });
+    expect(await addCategories(money.db, H, ['Salary'], [], 'income')).toEqual({ ok: true, message: CATEGORY_MESSAGES.added });
     expect(money.calls).toEqual([{ op: 'insert', args: ['categories', [{ household_id: H, name: 'Salary', kind: 'income' }]] }]);
     const out = fakeDb({ data: null, error: null });
-    await addCategories(out.db, H, ['Garden'], [], false, 'expense');
+    await addCategories(out.db, H, ['Garden'], [], 'expense');
     expect(out.calls).toEqual([{ op: 'insert', args: ['categories', [{ household_id: H, name: 'Garden' }]] }]);
   });
 

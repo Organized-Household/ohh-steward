@@ -1,22 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
   addCategories,
+  addDefaultCategories,
   CATEGORY_MESSAGES,
   categoryNameError,
   deleteCategory,
   loadCategories,
+  loadDefaultCategories,
   loadDeletedCategories,
   loadHouseholdId,
   messageFor,
-  namesToAdd,
   normalizeName,
   renameCategory,
   restoreCategory,
   showSuggestion,
   sortCategories,
-  STARTER_CATEGORIES,
   type Category,
   type CategoryTableClient,
+  type DefaultCategoriesClient,
   type HouseholdIdClient,
 } from './categories';
 
@@ -63,12 +64,6 @@ const fun: Category = { id: 'c-fun', name: 'Fun' };
 const books: Category = { id: 'c-books', name: 'Books' };
 
 describe('starter list', () => {
-  it('is the 11 names in PSDD order', () => {
-    expect(STARTER_CATEGORIES).toEqual([
-      'Groceries', 'Eating out', 'Transport', 'Home', 'Bills', 'Fun', 'School', 'Clothes', 'Gifts', 'Savings', 'Other',
-    ]);
-  });
-
   it('shows to parents only while there are no live categories', () => {
     expect(showSuggestion(true, [], false)).toBe(true);
     expect(showSuggestion(true, [fun], false)).toBe(false);
@@ -83,10 +78,6 @@ describe('starter list', () => {
     expect(calls[0]?.args).toEqual(['categories', 'id, name, kind', 'deleted_at', null]);
     expect(live).toEqual([]);
     expect(showSuggestion(true, live ?? [], false)).toBe(true);
-  });
-
-  it('adds what is left after removals, trimmed and once each', () => {
-    expect(namesToAdd(['Groceries', ' Fun ', 'fun', '', '  '])).toEqual(['Groceries', 'Fun']);
   });
 });
 
@@ -126,9 +117,6 @@ describe('names', () => {
 describe('messages', () => {
   it('maps database refusals to plain words', () => {
     expect(messageFor({ code: '23505' }, ' Fun ')).toBe('You already have a category called “Fun”.');
-    expect(messageFor({ code: '23505' }, 'Groceries', true)).toBe(
-      'Someone else just added categories, so the list was reloaded.',
-    );
     expect(messageFor({ code: '42501' }, 'Fun')).toBe('Only parents can change categories.');
     expect(messageFor({ code: '23514' }, 'Fun')).toBe('Use 60 characters or fewer.');
     expect(messageFor({ code: '08006' }, 'Fun')).toBe("Couldn't save. Check your connection and try again.");
@@ -188,30 +176,6 @@ describe('adding', () => {
     expect(await addCategories(db, H, ['Fun'], [])).toEqual({
       ok: false,
       message: 'You already have a category called “Fun”.',
-      reload: false,
-    });
-  });
-
-  it('adds the starter list in one insert, trimmed, all or nothing', async () => {
-    const { db, calls } = fakeDb({ data: null, error: null });
-    expect(await addCategories(db, H, ['Groceries', ' Fun ', 'Other'], [], true)).toEqual({
-      ok: true,
-      message: 'Categories added.',
-    });
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.args[1]).toEqual([
-      { household_id: H, name: 'Groceries' },
-      { household_id: H, name: 'Fun' },
-      { household_id: H, name: 'Other' },
-    ]);
-  });
-
-  it('asks for a reload when another parent added categories first (23505 on the starter list)', async () => {
-    const { db } = fakeDb({ data: null, error: { code: '23505' } });
-    expect(await addCategories(db, H, [...STARTER_CATEGORIES], [], true)).toEqual({
-      ok: false,
-      message: 'Someone else just added categories, so the list was reloaded.',
-      reload: true,
     });
   });
 
@@ -220,7 +184,6 @@ describe('adding', () => {
     expect(await addCategories(db, H, ['Games'], [])).toEqual({
       ok: false,
       message: 'Only parents can change categories.',
-      reload: false,
     });
   });
 
@@ -307,5 +270,92 @@ describe('deleted categories (S5.5)', () => {
       message: CATEGORY_MESSAGES.notAllowed,
     });
     expect(await restoreCategory(fakeDb('throw').db, fun, [])).toEqual({ ok: false, message: CATEGORY_MESSAGES.failed });
+  });
+});
+
+// STEW-188 (DIP-STEW-188): the default list comes from the database.
+type Reply = { data: unknown; error: { code?: string } | null } | 'throw';
+
+function defaultsDb(read: Reply, add: Reply = { data: 0, error: null }) {
+  const calls: { op: string; args: unknown[] }[] = [];
+  const answer = async (reply: Reply) => {
+    if (reply === 'throw') throw new Error('offline');
+    return reply;
+  };
+  const db: DefaultCategoriesClient = {
+    from: (table) => ({
+      select: (columns) => ({
+        order: (column) => {
+          calls.push({ op: 'read', args: [table, columns, column] });
+          return answer(read);
+        },
+      }),
+    }),
+    rpc: (fn, args) => {
+      calls.push({ op: 'rpc', args: [fn, args] });
+      return answer(add);
+    },
+  };
+  return { db, calls };
+}
+
+describe('default list (STEW-188)', () => {
+  it('reads the names and kinds in the list order', async () => {
+    const { db, calls } = defaultsDb({
+      data: [
+        { name: 'Groceries', kind: 'expense', sort_order: 10 },
+        { name: ' Salary ', kind: 'income', sort_order: 20 },
+        { name: 'Other', kind: null, sort_order: 30 },
+      ],
+      error: null,
+    });
+    expect(await loadDefaultCategories(db)).toEqual([
+      { name: 'Groceries', kind: 'expense' },
+      { name: 'Salary', kind: 'income' },
+      { name: 'Other', kind: 'expense' },
+    ]);
+    expect(calls).toEqual([{ op: 'read', args: ['default_categories', 'name, kind, sort_order', 'sort_order'] }]);
+  });
+
+  it('gives an empty list when every row is inactive, and null when it cannot be read', async () => {
+    expect(await loadDefaultCategories(defaultsDb({ data: [], error: null }).db)).toEqual([]);
+    expect(await loadDefaultCategories(defaultsDb({ data: null, error: { code: '42501' } }).db)).toBeNull();
+    expect(await loadDefaultCategories(defaultsDb({ data: [{ name: '' }], error: null }).db)).toBeNull();
+    expect(await loadDefaultCategories(defaultsDb({ data: {}, error: null }).db)).toBeNull();
+    expect(await loadDefaultCategories(defaultsDb('throw').db)).toBeNull();
+  });
+
+  it('asks the database to add the whole list, or only the picked names', async () => {
+    const all = defaultsDb({ data: [], error: null }, { data: 13, error: null });
+    expect(await addDefaultCategories(all.db)).toEqual({ ok: true, message: 'Categories added.' });
+    expect(all.calls).toEqual([{ op: 'rpc', args: ['add_default_categories', {}] }]);
+    const picked = defaultsDb({ data: [], error: null }, { data: 2, error: null });
+    expect(await addDefaultCategories(picked.db, ['Groceries', 'Other'])).toEqual({ ok: true, message: 'Categories added.' });
+    expect(picked.calls).toEqual([{ op: 'rpc', args: ['add_default_categories', { p_names: ['Groceries', 'Other'] }] }]);
+  });
+
+  it('sends nothing when every suggestion was removed', async () => {
+    const { db, calls } = defaultsDb({ data: [], error: null });
+    expect(await addDefaultCategories(db, [])).toEqual({ ok: false, message: 'Enter a name.' });
+    expect(calls).toEqual([]);
+  });
+
+  it('reloads when nothing was added because someone else added them first', async () => {
+    expect(await addDefaultCategories(defaultsDb({ data: [], error: null }, { data: 0, error: null }).db)).toEqual({
+      ok: false,
+      message: 'Someone else just added categories, so the list was reloaded.',
+      reload: true,
+    });
+  });
+
+  it('maps refusals and failures to the plain messages', async () => {
+    const refused = defaultsDb({ data: [], error: null }, { data: null, error: { code: '42501' } });
+    expect(await addDefaultCategories(refused.db)).toEqual({ ok: false, message: 'Only parents can change categories.' });
+    const odd = defaultsDb({ data: [], error: null }, { data: 'x', error: null });
+    expect(await addDefaultCategories(odd.db)).toEqual({ ok: false, message: "Couldn't save. Check your connection and try again." });
+    expect(await addDefaultCategories(defaultsDb({ data: [], error: null }, 'throw').db)).toEqual({
+      ok: false,
+      message: "Couldn't save. Check your connection and try again.",
+    });
   });
 });

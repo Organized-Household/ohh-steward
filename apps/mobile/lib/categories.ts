@@ -12,20 +12,8 @@ import { kindOf, type CategoryKind } from './home';
 /** Same limit as the database's categories name check (characters a person sees). */
 export const CATEGORY_NAME_MAX = 60;
 
-/** The starter list (PSDD §8 item 1), in this order. */
-export const STARTER_CATEGORIES = [
-  'Groceries',
-  'Eating out',
-  'Transport',
-  'Home',
-  'Bills',
-  'Fun',
-  'School',
-  'Clothes',
-  'Gifts',
-  'Savings',
-  'Other',
-] as const;
+// STEW-188 (DIP-STEW-188): the starter list lives in the database (default_categories), so the
+// owner can change it without an app update; public.add_default_categories() adds it.
 
 export interface Category {
   id: string;
@@ -50,6 +38,8 @@ export const CATEGORY_TEXT = {
   empty: 'No categories yet.',
   readOnly: 'Only parents can change categories.',
   loadFailed: "Couldn't load categories. Check your connection and try again.",
+  /** STEW-188: first setup, when the default list can't be read. */
+  defaultsFailed: "Couldn't load the suggested categories. Check your connection, or add your own.",
   tryAgain: 'Try again',
   renameLabel: (name: string) => `New name for “${name}”`,
   confirmDelete: (name: string) => `Delete “${name}”? Past spending keeps this label.`,
@@ -116,28 +106,14 @@ export function showSuggestion(isParent: boolean, live: readonly Category[], dis
   return isParent && live.length === 0 && !dismissed;
 }
 
-/** The names still on the suggested list after the parent removed some, trimmed and without repeats. */
-export function namesToAdd(names: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const name of names) {
-    const trimmed = normalizeName(name);
-    const key = sameNameKey(trimmed);
-    if (trimmed === '' || seen.has(key)) continue;
-    seen.add(key);
-    out.push(trimmed);
-  }
-  return out;
-}
-
 interface DbError {
   code?: string;
 }
 
-/** The message for a refused save. `starter` marks the one insert of the suggested list. */
-export function messageFor(error: DbError | null | undefined, name: string, starter = false): string {
+/** The message for a refused save. */
+export function messageFor(error: DbError | null | undefined, name: string): string {
   const code = error?.code;
-  if (code === '23505') return starter ? CATEGORY_MESSAGES.starterTaken : CATEGORY_MESSAGES.duplicate(normalizeName(name));
+  if (code === '23505') return CATEGORY_MESSAGES.duplicate(normalizeName(name));
   if (code === '42501') return CATEGORY_MESSAGES.notAllowed;
   if (code === '23514') return CATEGORY_MESSAGES.tooLong;
   return CATEGORY_MESSAGES.failed;
@@ -222,34 +198,76 @@ export async function loadHouseholdId(client: HouseholdIdClient): Promise<string
 
 export type SaveResult = { ok: true; message: string } | { ok: false; message: string; reload?: boolean };
 
-/**
- * Adds one category, or the suggested list in one insert (all or none). The names are checked
- * against the live list first; only trimmed names are sent.
- */
+/** Adds one category the parent typed. The name is checked against the live list first; only the trimmed name is sent. */
 export async function addCategories(
   client: CategoryTableClient,
   householdId: string,
   names: readonly string[],
   existing: readonly Category[],
-  starter = false,
   kind: CategoryKind = 'expense',
 ): Promise<SaveResult> {
-  const clean = starter ? namesToAdd(names) : names.map(normalizeName);
+  const clean = names.map(normalizeName);
   if (clean.length === 0) return { ok: false, message: CATEGORY_MESSAGES.empty };
   for (const name of clean) {
     const problem = categoryNameError(name, existing);
-    if (problem) return starter ? { ok: false, message: CATEGORY_MESSAGES.starterTaken, reload: true } : { ok: false, message: problem };
+    if (problem) return { ok: false, message: problem };
   }
   try {
     const { error } = await client
       .from('categories')
       // Money out is the database's default, so the type is sent only for Money in.
       .insert(clean.map((name) => (kind === 'income' ? { household_id: householdId, name, kind } : { household_id: householdId, name })));
-    if (error) {
-      const reload = starter && error.code === '23505';
-      return { ok: false, message: messageFor(error, clean[0] ?? '', starter), reload };
+    if (error) return { ok: false, message: messageFor(error, clean[0] ?? '') };
+    return { ok: true, message: CATEGORY_MESSAGES.added };
+  } catch {
+    return { ok: false, message: CATEGORY_MESSAGES.failed };
+  }
+}
+
+/** One row of the default list (STEW-188): its name and Money in or out, in the list's order. */
+export interface DefaultCategory {
+  name: string;
+  kind: CategoryKind;
+}
+
+export interface DefaultCategoriesClient {
+  from(table: 'default_categories'): {
+    select(columns: 'name, kind, sort_order'): { order(column: 'sort_order'): Result };
+  };
+  rpc(fn: 'add_default_categories', args: { p_names?: string[] }): Result;
+}
+
+/** The active default categories in their order (the database hides inactive rows); null when the answer can't be read. */
+export async function loadDefaultCategories(client: DefaultCategoriesClient): Promise<DefaultCategory[] | null> {
+  try {
+    const { data, error } = await client.from('default_categories').select('name, kind, sort_order').order('sort_order');
+    if (error || !Array.isArray(data)) return null;
+    const rows: DefaultCategory[] = [];
+    for (const row of data as unknown[]) {
+      if (typeof row !== 'object' || row === null) return null;
+      const name = (row as Record<string, unknown>).name;
+      if (typeof name !== 'string' || name.trim() === '') return null;
+      rows.push({ name: name.trim(), kind: kindOf((row as { kind?: unknown }).kind) });
     }
-    return { ok: true, message: starter ? CATEGORY_MESSAGES.addedMany : CATEGORY_MESSAGES.added };
+    return rows;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Adds the default categories to the caller's household (all of them, or only `names` among them).
+ * The database picks the household, checks the caller is a parent and skips names already there;
+ * when it added none, someone else got there first, so the list is reloaded.
+ */
+export async function addDefaultCategories(client: DefaultCategoriesClient, names?: readonly string[]): Promise<SaveResult> {
+  if (names !== undefined && names.length === 0) return { ok: false, message: CATEGORY_MESSAGES.empty };
+  try {
+    const { data, error } = await client.rpc('add_default_categories', names === undefined ? {} : { p_names: [...names] });
+    if (error) return { ok: false, message: error.code === '42501' ? CATEGORY_MESSAGES.notAllowed : CATEGORY_MESSAGES.failed };
+    if (typeof data !== 'number') return { ok: false, message: CATEGORY_MESSAGES.failed };
+    if (data === 0) return { ok: false, message: CATEGORY_MESSAGES.starterTaken, reload: true };
+    return { ok: true, message: CATEGORY_MESSAGES.addedMany };
   } catch {
     return { ok: false, message: CATEGORY_MESSAGES.failed };
   }

@@ -6,19 +6,21 @@ import { KindSwitch } from '../../components/KindSwitch';
 import { ShellPage } from '../../components/ShellPage';
 import {
   addCategories,
+  addDefaultCategories,
   CATEGORY_MESSAGES,
   CATEGORY_NAME_MAX,
   CATEGORY_TEXT,
   deleteCategory,
   loadCategories,
+  loadDefaultCategories,
   loadDeletedCategories,
   loadHouseholdId,
   renameCategory,
   restoreCategory,
   setCategoryKind,
   showSuggestion,
-  STARTER_CATEGORIES,
   type Category,
+  type DefaultCategoriesClient,
   type SaveResult,
 } from '../../lib/categories';
 import type { CategoryKind } from '../../lib/home';
@@ -45,7 +47,9 @@ export default function Categories() {
   const [list, setList] = useState<Category[] | null | 'error'>(null);
   const [newName, setNewName] = useState('');
   const [newKind, setNewKind] = useState<CategoryKind>('expense');
-  const [suggested, setSuggested] = useState<string[]>([...STARTER_CATEGORIES]);
+  // STEW-188: the suggested names come from the database's default list; 'none' when it can't be
+  // read or is empty, so no suggestions show.
+  const [suggested, setSuggested] = useState<string[] | null | 'none'>(null);
   const [dismissed, setDismissed] = useState(false);
   const [rowMode, setRowMode] = useState<RowMode>(null);
   const [renameText, setRenameText] = useState('');
@@ -75,6 +79,9 @@ export default function Categories() {
     void loadDeletedCategories(client).then((gone) => {
       if (active) setDeleted(gone ?? []);
     });
+    void loadDefaultCategories(client as unknown as DefaultCategoriesClient).then((defaults) => {
+      if (active) setSuggested(defaults && defaults.length > 0 ? defaults.map((d) => d.name) : 'none');
+    });
     return () => {
       active = false;
     };
@@ -82,7 +89,7 @@ export default function Categories() {
 
   if (!config.ok || !client) return <Redirect href="/" />;
   if (state.status === 'signed-out') return <Redirect href="/sign-in" />;
-  if (state.status === 'loading' || list === null || me === null) return <ShellPage title={CATEGORY_TEXT.title} back="/home" state="loading" />;
+  if (state.status === 'loading' || list === null || me === null || suggested === null) return <ShellPage title={CATEGORY_TEXT.title} back="/home" state="loading" />;
 
   const isParent = me.status === 'ok' && me.me.role === 'parent';
   const live = list === 'error' ? [] : list;
@@ -105,7 +112,7 @@ export default function Categories() {
       return;
     }
     void run(
-      () => addCategories(client, householdId, [newName], live, false, newKind),
+      () => addCategories(client, householdId, [newName], live, newKind),
       () => {
         setNewName('');
         setNewKind('expense');
@@ -114,12 +121,10 @@ export default function Categories() {
   }
 
   function addSuggested() {
-    if (!client) return;
-    if (!householdId) {
-      setMessage({ ok: false, text: CATEGORY_MESSAGES.failed });
-      return;
-    }
-    void run(() => addCategories(client, householdId, suggested, live, true));
+    // The database picks the household from the caller (STEW-188), so no household id is sent.
+    if (!client || !Array.isArray(suggested)) return;
+    const picked = suggested;
+    void run(() => addDefaultCategories(client as unknown as DefaultCategoriesClient, picked));
   }
 
   function rename(category: Category) {
@@ -178,7 +183,7 @@ export default function Categories() {
     );
   }
 
-  if (showSuggestion(isParent, live, dismissed)) {
+  if (Array.isArray(suggested) && showSuggestion(isParent, live, dismissed)) {
     return (
       <ShellPage title={CATEGORY_TEXT.title} back="/home" onRefresh={reload}>
         <Text variant="section" level={2}>
@@ -194,7 +199,7 @@ export default function Categories() {
                 label={CATEGORY_TEXT.remove}
                 variant="secondary"
                 disabled={busy}
-                onPress={() => setSuggested((current) => current.filter((n) => n !== name))}
+                onPress={() => setSuggested((current) => (Array.isArray(current) ? current.filter((n) => n !== name) : current))}
               />
             </View>
           ))}

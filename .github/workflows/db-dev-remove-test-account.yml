@@ -1,0 +1,62 @@
+name: DB dev remove test account
+
+# Dev only. Removes one test account (and its household) so the email can sign up fresh for the
+# Stripe test (supabase/dev-sample/remove-test-account.sql; Joseph, Dec 22). The reviewer's login
+# is guarded. A push to dev that changes the script runs a PREVIEW: it prints what it would remove
+# and rolls everything back. Only a hand-started run with "apply" ticked removes it:
+# Actions, "DB dev remove test account", Run workflow, branch dev, tick apply.
+# Never on pull requests, never on prod.
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - supabase/dev-sample/remove-test-account.sql
+      - .github/workflows/db-dev-remove-test-account.yml
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Save the changes (leave unticked for a preview that rolls back)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-dev-remove-test-account
+  cancel-in-progress: false
+
+jobs:
+  remove-account:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: dev-database
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DEV_DB_URL }}
+      APPLY: ${{ github.event_name == 'workflow_dispatch' && inputs.apply && 'on' || 'off' }}
+    steps:
+      - name: Check target is dev
+        run: |
+          case "$DB_URL" in
+            *epyrsgsmvorxewmuuexr*) echo "::error::The connection string names the prod project. Nothing was run."; exit 1 ;;
+            *poqvothxwmjbtitqtbgh*) echo "Target is the dev project." ;;
+            *) echo "::error::The connection string is missing or does not name the dev project. Nothing was run."; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Remove test account (apply=${{ env.APPLY }})
+        run: |
+          set -o pipefail
+          psql "$DB_URL" -X -v apply="$APPLY" -f supabase/dev-sample/remove-test-account.sql 2>&1 | tee "$RUNNER_TEMP/remove.txt"
+      - name: Result in the job summary
+        if: always()
+        run: |
+          {
+            echo "## Dev remove test account (apply=$APPLY)"
+            echo '```'
+            sed -n -e 's/^.*NOTICE:  //p' -e 's/^.*ERROR:  /ERROR: /p' -e '/^RESULT:/p' "$RUNNER_TEMP/remove.txt" 2>/dev/null || echo 'No output was saved.'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
