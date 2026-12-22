@@ -63,9 +63,10 @@ const fun: Category = { id: 'c-fun', name: 'Fun' };
 const books: Category = { id: 'c-books', name: 'Books' };
 
 describe('starter list', () => {
-  it('is the 11 names in PSDD order', () => {
+  it('is the PSDD names in order, with Charity and Investment before Other', () => {
     expect(STARTER_CATEGORIES).toEqual([
-      'Groceries', 'Eating out', 'Transport', 'Home', 'Bills', 'Fun', 'School', 'Clothes', 'Gifts', 'Savings', 'Other',
+      'Groceries', 'Eating out', 'Transport', 'Home', 'Bills', 'Fun', 'School', 'Clothes', 'Gifts', 'Savings',
+      'Charity', 'Investment', 'Other',
     ]);
   });
 
