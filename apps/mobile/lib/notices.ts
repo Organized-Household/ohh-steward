@@ -3,7 +3,7 @@
 // RLS returns only the caller's own notices and lets them change only read_at (S2.4), so nothing
 // here filters by person.
 import { loadBudgets } from './accounts';
-import { formatMoney } from './money';
+import { familyCurrency, formatMoney } from './money';
 
 /** The notice kinds the phone knows how to word; any other kind is still counted and can be cleared. */
 export type NoticeView =
@@ -143,7 +143,7 @@ export function noticeWords(
   if (notice.kind === 'other') return { title: NOTICE_TEXT.otherTitle, body: NOTICE_TEXT.otherBody };
   if (notice.kind === 'over_daily_limit') {
     const name = names.get(notice.childPersonId)?.trim() || NOTICE_TEXT.child;
-    const currency = currencies.get(notice.budgetId) ?? 'CAD';
+    const currency = currencies.get(notice.budgetId) ?? familyCurrency(currencies.values());
     return {
       title: NOTICE_TEXT.overLimitTitle(name),
       body: NOTICE_TEXT.overLimitBody(formatMoney(notice.amount, currency, 'en-CA'), dayLabel(notice.occurredOn)),

@@ -21,6 +21,7 @@ import homeStyles from '../home.module.css';
 import {
   REGISTER_MESSAGES,
   ageStatementFor,
+  browserCurrency,
   browserTimeZone,
   checkRegisterForm,
   sendRegistration,
@@ -184,7 +185,7 @@ export function RegisterContent({
     event.preventDefault();
     if (!canSubmit(busy, ageConfirmed)) return;
     setMessage(null);
-    const check = checkRegisterForm({ ...fields, plan, period, timeZone: browserTimeZone(), ageConfirmed });
+    const check = checkRegisterForm({ ...fields, plan, period, timeZone: browserTimeZone(), currency: browserCurrency(), ageConfirmed });
     if (!check.ok) {
       setErrors(check.errors);
       return;

@@ -154,6 +154,7 @@ describe('the Individual sign-up says "account", not "household" (DIP-STEW-142)'
       plan: 'individual',
       period: 'monthly',
       timeZone: 'America/Toronto',
+      currency: 'CAD',
       ageConfirmed: true,
     };
     expect(await sendRegistration(base, offline)).toEqual({ kind: 'message', message: REGISTER_MESSAGES.failedIndividual });
@@ -175,6 +176,7 @@ describe('a dropped connection (DIP-STEW-139 D-7)', () => {
       plan: 'family',
       period: 'monthly',
       timeZone: 'America/Toronto',
+      currency: 'CAD',
       ageConfirmed: true,
     };
     const dropped = async (): Promise<Response> => {
@@ -195,6 +197,7 @@ describe('sending the form (D-3, R-1)', () => {
     plan: 'family',
     period: 'yearly',
     timeZone: 'America/Toronto',
+    currency: 'CAD',
     ageConfirmed: true,
   };
   const answer = (status: number, body: unknown) => async () =>

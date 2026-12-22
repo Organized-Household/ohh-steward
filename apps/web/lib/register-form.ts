@@ -1,10 +1,13 @@
 import {
   ageAttestationFor,
   AUTH_MESSAGES,
+  cleanCurrency,
+  DEFAULT_CURRENCY,
   isBillingPeriod,
   isPlanId,
   normalizeEmail,
   passwordBreaksRule,
+  pickCurrency,
   passwordTooLong,
   type BillingPeriod,
   type PlanId,
@@ -67,6 +70,8 @@ export interface RegisterInput {
   plan: PlanId;
   period: BillingPeriod;
   timeZone: string;
+  /** The family's currency, picked from the browser's time zone and language (DIP-STEW-189 D-3, D-5). */
+  currency: string;
   /** The owner ticked the 18+ box. Only the JSON value true counts (DIP-S4.6 D-2). */
   ageConfirmed: true;
 }
@@ -98,6 +103,17 @@ export function browserTimeZone(): string {
     return cleanTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
   } catch {
     return DEFAULT_TIME_ZONE;
+  }
+}
+
+/** The browser's currency pick: time zone first, then the language's region, then CAD (DIP-STEW-189 D-5). */
+export function browserCurrency(): string {
+  try {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const locale = typeof navigator === 'undefined' ? null : navigator.language;
+    return pickCurrency({ timeZone, locale });
+  } catch {
+    return DEFAULT_CURRENCY;
   }
 }
 
@@ -143,6 +159,7 @@ export function checkRegisterForm(raw: unknown): RegisterCheck {
       plan,
       period,
       timeZone: cleanTimeZone(body.timeZone),
+      currency: cleanCurrency(body.currency),
       ageConfirmed: true,
     },
   };

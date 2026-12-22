@@ -25,6 +25,7 @@ const good = {
   plan: 'family',
   period: 'yearly',
   timeZone: 'America/Vancouver',
+  currency: 'PHP',
   ageConfirmed: true,
 };
 
@@ -90,9 +91,16 @@ describe('the sign-up form rules (D-3, R-5)', () => {
         plan: 'family',
         period: 'yearly',
         timeZone: 'America/Vancouver',
+        currency: 'PHP',
         ageConfirmed: true,
       },
     });
+  });
+
+  it('keeps a well-formed currency code and turns anything else into CAD (DIP-STEW-189 D-3)', () => {
+    expect(checkRegisterForm({ ...good, currency: 'USD' })).toMatchObject({ ok: true, value: { currency: 'USD' } });
+    expect(checkRegisterForm({ ...good, currency: 'peso' })).toMatchObject({ ok: true, value: { currency: 'CAD' } });
+    expect(checkRegisterForm({ ...good, currency: undefined })).toMatchObject({ ok: true, value: { currency: 'CAD' } });
   });
 
   it('names each field that is wrong', () => {
