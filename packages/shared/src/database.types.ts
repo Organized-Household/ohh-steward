@@ -265,6 +265,20 @@ isOneToOne: false
       referencedColumns: ["household_id","id"]
     }
                   ]
+                },"default_categories": {
+                  Row: {
+                    "active": boolean,"created_at": string,"id": number,"kind": Database["public"]['Enums']["category_kind"],"name": string,"sort_order": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active"?: boolean,"created_at"?: string,"id"?: never,"kind"?: Database["public"]['Enums']["category_kind"],"name": string,"sort_order": number
+                  }
+                  Update: {
+                    "active"?: boolean,"created_at"?: string,"id"?: never,"kind"?: Database["public"]['Enums']["category_kind"],"name"?: string,"sort_order"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"favourites": {
                   Row: {
                     "amount": number,"balance_record_id": string | null,"budget_id": string,"category_id": string | null,"created_at": string,"description": string,"direction": Database["public"]['Enums']["transaction_direction"],"household_id": string,"id": string,"last_used_at": string,"match_key": string | null,"person_id": string,"use_count": number
@@ -685,6 +699,9 @@ isOneToOne: false
           Functions: {
             "accept_invite":
 { Args: { "p_auth_user_id": string,"p_token_hash": string }; Returns: string
+                           },
+"add_default_categories":
+{ Args: { "p_names"?: (string)[] }; Returns: number
                            },
 "approve_import_rows":
 { Args: { "p_row_ids": (string)[] }; Returns: number
