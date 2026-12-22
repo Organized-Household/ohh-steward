@@ -201,6 +201,8 @@ select is(
   ('categories', 'id'),
   ('categories', 'kind'),
   ('categories', 'name'),
+  ('currency', 'code'),
+  ('currency', 'name'),
   ('daily_limits', 'amount'),
   ('daily_limits', 'child_person_id'),
   ('default_categories', 'kind'),

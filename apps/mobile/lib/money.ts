@@ -56,3 +56,12 @@ export function toAmount(value: unknown): number | null {
   }
   return null;
 }
+
+/**
+ * STEW-189: every budget in a family holds the family's currency (DIP-STEW-189 D-2, D-4), so any
+ * known one stands in for a budget that isn't loaded. CAD only when none is known (D-7).
+ */
+export function familyCurrency(known: Iterable<string>): string {
+  for (const code of known) if (typeof code === 'string' && code.trim() !== '') return code.trim();
+  return 'CAD';
+}

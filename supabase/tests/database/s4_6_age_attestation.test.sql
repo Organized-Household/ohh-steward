@@ -93,16 +93,16 @@ select is((select wording from private.age_attestation_wordings where version = 
 
 -- 2. Only the server may run the function, and only the new form exists -------------------
 select is(has_function_privilege('anon',
-            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text)', 'EXECUTE'),
+            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text, text)', 'EXECUTE'),
           false, 'a visitor cannot run register_household');
 select is(has_function_privilege('authenticated',
-            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text)', 'EXECUTE'),
+            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text, text)', 'EXECUTE'),
           false, 'a signed-in user cannot run register_household');
 select is(has_function_privilege('public',
-            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text)', 'EXECUTE'),
+            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text, text)', 'EXECUTE'),
           false, 'no one by default can run register_household');
 select is(has_function_privilege('service_role',
-            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text)', 'EXECUTE'),
+            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text, text)', 'EXECUTE'),
           true, 'the server can run register_household');
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname = 'register_household'),
@@ -110,10 +110,10 @@ select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.
 select is(to_regprocedure('public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text)'),
           null, 'the old form without the 18+ statement is gone');
 select is((select prosecdef from pg_proc where oid =
-            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text)'::regprocedure),
+            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text, text)'::regprocedure),
           true, 'register_household still runs as its owner');
 select is((select array_to_string(proconfig, ',') from pg_proc where oid =
-            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text)'::regprocedure),
+            'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text, text)'::regprocedure),
           'search_path=""', 'register_household keeps an empty search path');
 
 -- 3. AC2: no 18+ statement, nothing created -------------------------------------------------
@@ -167,7 +167,7 @@ select is((select count(*)::int from information_schema.columns
              and (column_name like '%birth%' or data_type = 'date')),
           0, 'neither the household nor the statement holds a birth date');
 select is((select count(*)::int from pg_proc p, unnest(p.proargnames) as arg
-           where p.oid = 'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text)'::regprocedure
+           where p.oid = 'public.register_household(uuid, text, text, public.plan_kind, public.billing_period, text, text, text)'::regprocedure
              and arg like '%birth%'),
           0, 'register_household takes no birth date');
 select is((select count(*)::int from information_schema.columns

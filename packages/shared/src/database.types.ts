@@ -325,17 +325,23 @@ isOneToOne: false
                   ]
                 },"households": {
                   Row: {
-                    "billing_period": Database["public"]['Enums']["billing_period"],"color_pair": string,"created_at": string,"id": string,"login_code": string,"name": string,"nickname": string | null,"owner_person_id": string,"parent_visibility": boolean,"plan": Database["public"]['Enums']["plan_kind"],"subscription_status": Database["public"]['Enums']["subscription_status"],"time_zone": string
+                    "billing_period": Database["public"]['Enums']["billing_period"],"color_pair": string,"created_at": string,"currency": string,"id": string,"login_code": string,"name": string,"nickname": string | null,"owner_person_id": string,"parent_visibility": boolean,"plan": Database["public"]['Enums']["plan_kind"],"subscription_status": Database["public"]['Enums']["subscription_status"],"time_zone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "billing_period"?: Database["public"]['Enums']["billing_period"],"color_pair"?: string,"created_at"?: string,"id"?: string,"login_code": string,"name": string,"nickname"?: string | null,"owner_person_id": string,"parent_visibility"?: boolean,"plan"?: Database["public"]['Enums']["plan_kind"],"subscription_status"?: Database["public"]['Enums']["subscription_status"],"time_zone": string
+                    "billing_period"?: Database["public"]['Enums']["billing_period"],"color_pair"?: string,"created_at"?: string,"currency"?: string,"id"?: string,"login_code": string,"name": string,"nickname"?: string | null,"owner_person_id": string,"parent_visibility"?: boolean,"plan"?: Database["public"]['Enums']["plan_kind"],"subscription_status"?: Database["public"]['Enums']["subscription_status"],"time_zone": string
                   }
                   Update: {
-                    "billing_period"?: Database["public"]['Enums']["billing_period"],"color_pair"?: string,"created_at"?: string,"id"?: string,"login_code"?: string,"name"?: string,"nickname"?: string | null,"owner_person_id"?: string,"parent_visibility"?: boolean,"plan"?: Database["public"]['Enums']["plan_kind"],"subscription_status"?: Database["public"]['Enums']["subscription_status"],"time_zone"?: string
+                    "billing_period"?: Database["public"]['Enums']["billing_period"],"color_pair"?: string,"created_at"?: string,"currency"?: string,"id"?: string,"login_code"?: string,"name"?: string,"nickname"?: string | null,"owner_person_id"?: string,"parent_visibility"?: boolean,"plan"?: Database["public"]['Enums']["plan_kind"],"subscription_status"?: Database["public"]['Enums']["subscription_status"],"time_zone"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "households_currency_fkey"
+      columns: ["currency"]
+isOneToOne: false
+      referencedRelation: "currency"
+      referencedColumns: ["code"]
+    },{
       foreignKeyName: "households_owner_in_household"
       columns: ["id","owner_person_id"]
 isOneToOne: false
@@ -813,6 +819,11 @@ isOneToOne: false
               "archived_at": string,"can_edit": boolean,"currency": string,"id": string,"is_mine": boolean,"kind": Database["public"]['Enums']["budget_kind"],"name": string,"owner_display_name": string,"owner_role": Database["public"]['Enums']["person_role"]
             }[]
                            },
+"my_household_currency":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "can_change": boolean,"currency": string
+            }[]
+                           },
 "my_idle_timeout":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
@@ -868,7 +879,7 @@ isOneToOne: false
 { Args: { "p_actor": string,"p_person_id": string }; Returns: undefined
                            },
 "register_household":
-{ Args: { "p_age_wording_version": string,"p_auth_user_id": string,"p_billing_period": Database["public"]['Enums']["billing_period"],"p_first_name": string,"p_last_name": string,"p_plan": Database["public"]['Enums']["plan_kind"],"p_time_zone": string }; Returns: string
+{ Args: { "p_age_wording_version": string,"p_auth_user_id": string,"p_billing_period": Database["public"]['Enums']["billing_period"],"p_currency"?: string,"p_first_name": string,"p_last_name": string,"p_plan": Database["public"]['Enums']["plan_kind"],"p_time_zone": string }; Returns: string
                            },
 "remove_person":
 { Args: { "p_person_id": string }; Returns: string
@@ -903,6 +914,9 @@ isOneToOne: false
                            },
 "set_household_color_pair":
 { Args: { "p_pair": string }; Returns: string
+                           },
+"set_household_currency":
+{ Args: { "p_currency": string }; Returns: string
                            },
 "set_household_nickname":
 { Args: { "p_nickname": string }; Returns: string

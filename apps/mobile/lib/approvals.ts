@@ -8,7 +8,7 @@ import { loadBudgets, type Budget } from './accounts';
 import { loadCategories, type Category } from './categories';
 import { loadRecords, shortDate, spendingMoney, type ChildHomeClient, type MoneyRecord } from './child-home';
 import { loadTimeZone, todayIn, type HomeClient } from './home';
-import { formatMoney, toAmount } from './money';
+import { familyCurrency, formatMoney, toAmount } from './money';
 
 export const APPROVALS_PATH = '/approvals';
 
@@ -249,7 +249,7 @@ export async function loadApprovals(client: ApprovalsClient, locale?: string): P
       return {
         request,
         childName: nameOr(names, request.childId),
-        currency: currencyOf.get(request.budgetId) ?? 'CAD',
+        currency: currencyOf.get(request.budgetId) ?? familyCurrency(currencyOf.values()),
         accounts: list.filter((r) => r.kind !== 'goal' && !r.archived),
         moneyLeft: spendingMoney(list),
         dailyLimit: limitOf.get(request.childId) ?? null,
@@ -258,7 +258,7 @@ export async function loadApprovals(client: ApprovalsClient, locale?: string): P
 
     const earlier = earlierRows.map((r) => ({
       id: r.id,
-      what: `${r.description}, ${formatMoney(r.amount, currencyOf.get(r.budgetId) ?? 'CAD', locale)}`,
+      what: `${r.description}, ${formatMoney(r.amount, currencyOf.get(r.budgetId) ?? familyCurrency(currencyOf.values()), locale)}`,
       who: `${nameOr(names, r.childId)} · ${shortDate(todayIn(timeZone, new Date(r.decidedAt ?? r.createdAt)), locale)}`,
       status: r.status as EarlierRow['status'],
     }));
@@ -395,7 +395,7 @@ export async function loadRequestSummary(client: ApprovalsClient, locale?: strin
       count: open.length,
       one:
         open.length === 1 && first
-          ? { name: nameOr(names, first.childId), item: first.description, amount: formatMoney(first.amount, editable.get(first.budgetId) ?? 'CAD', locale) }
+          ? { name: nameOr(names, first.childId), item: first.description, amount: formatMoney(first.amount, editable.get(first.budgetId) ?? familyCurrency(editable.values()), locale) }
           : null,
       names: childNames,
       items: open.map((r) => ({ id: r.id, createdAt: r.createdAt })),

@@ -25,6 +25,7 @@ import {
   type SetupHome,
 } from '../lib/periods';
 import { AddAccountForm } from './AddAccountForm';
+import { CurrencyCard } from './CurrencyCard';
 import { PlanFields } from './PlanFields';
 
 export type SetupMessage = { ok: boolean; text: string } | null;
@@ -133,6 +134,8 @@ export function FirstSetup({
       </Text>
       <Text tone="mid">{PERIOD_TEXT.setupHelp}</Text>
       {banner}
+      {/* STEW-189: the owner sees the family's currency before any money goes in (DIP-STEW-189 D-6). */}
+      <CurrencyCard supabase={supabase} onMessage={onMessage} onChanged={onReload} disabled={busy} refreshKey={home} />
       <Step
         number={1}
         title={PERIOD_TEXT.stepCategories}

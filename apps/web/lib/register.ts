@@ -210,6 +210,7 @@ export function supabaseRegisterDeps(settings: ServerSupabaseSettings): Register
         p_billing_period: input.period,
         p_time_zone: input.timeZone,
         p_age_wording_version: ageWordingVersion,
+        p_currency: input.currency,
       });
       if (!error) return 'created';
       return error.message === 'already_registered' ? 'already_registered' : 'failed';
