@@ -26,6 +26,7 @@ import {
   sendRegistration,
   type RegisterField,
 } from '../../lib/register-form';
+import { CHECKOUT_TAB_KEY, CHECKOUT_TEXT, retryCheckout } from '../../lib/checkout-client';
 import styles from './register.module.css';
 
 // S4.2 sign-up page (DIP-S4.2 D-1, D-2, B-5, R-1), from the WebRegister mockup with the owner's plans
@@ -86,7 +87,7 @@ export function canSubmit(busy: boolean, ageConfirmed: boolean): boolean {
   return ageConfirmed && !busy;
 }
 
-export function RegisterDone({ storeLinks }: { storeLinks: StoreLinks }) {
+export function RegisterDone({ storeLinks, paymentNotStarted = false }: { storeLinks: StoreLinks; paymentNotStarted?: boolean }) {
   return (
     <section className={styles.done} aria-labelledby="register-done">
       <div className={styles.doneIcon} aria-hidden="true">
@@ -99,6 +100,11 @@ export function RegisterDone({ storeLinks }: { storeLinks: StoreLinks }) {
       </h1>
       <p className={styles.doneLead}>{REGISTER_TEXT.doneLead}</p>
       <p className={styles.doneNote}>{REGISTER_TEXT.doneExisting}</p>
+      {paymentNotStarted ? (
+        <p className={styles.doneNote} role="alert">
+          {CHECKOUT_TEXT.paymentNotStarted}
+        </p>
+      ) : null}
       <div className={homeStyles.stores}>
         <StoreButton small="Get it on" name="Google Play" address={storeLinks.googlePlay} />
         <StoreButton small="Download on the" name="App Store" address={storeLinks.appStore} />
@@ -110,7 +116,53 @@ export function RegisterDone({ storeLinks }: { storeLinks: StoreLinks }) {
   );
 }
 
-export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; storeLinks: StoreLinks }) {
+/** STEW-87 B-3: back from Stripe without paying. Shown only while the free test is off. */
+export function CheckoutCancelled() {
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function onTryAgain() {
+    setBusy(true);
+    setMessage(null);
+    const kept = window.sessionStorage.getItem(CHECKOUT_TAB_KEY);
+    const outcome = await retryCheckout(kept, (url, init) => fetch(url, init));
+    if (outcome.kind === 'pay') {
+      window.sessionStorage.setItem(CHECKOUT_TAB_KEY, outcome.sessionId);
+      window.location.assign(outcome.url);
+      return;
+    }
+    setBusy(false);
+    setMessage(outcome.message);
+  }
+
+  return (
+    <section className={styles.done} aria-labelledby="checkout-cancelled">
+      <h1 id="checkout-cancelled" className={`${styles.display} ${styles.title}`}>
+        {CHECKOUT_TEXT.cancelledTitle}
+      </h1>
+      <p className={styles.doneLead}>{CHECKOUT_TEXT.cancelledLead}</p>
+      <button type="button" className={styles.submit} onClick={onTryAgain} disabled={busy}>
+        {busy ? CHECKOUT_TEXT.tryingAgain : CHECKOUT_TEXT.tryAgain}
+      </button>
+      {message ? (
+        <p className={styles.doneNote} role="alert">
+          {message}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+export function RegisterContent({
+  startPlan,
+  storeLinks,
+  paymentCancelled = false,
+}: {
+  startPlan: PlanId;
+  storeLinks: StoreLinks;
+  /** STEW-87 B-3: back from Stripe without paying; the page only sets it while the free test is off. */
+  paymentCancelled?: boolean;
+}) {
   const [plan, setPlan] = useState<PlanId>(startPlan);
   const [period, setPeriod] = useState<BillingPeriod>('yearly');
   const [fields, setFields] = useState<Fields>({ firstName: '', lastName: '', email: '', password: '' });
@@ -119,6 +171,7 @@ export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; 
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const [paymentNotStarted, setPaymentNotStarted] = useState(false);
 
   const fontVariables = {
     '--register-font-display': fonts.display.webStack,
@@ -140,9 +193,16 @@ export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; 
     setBusy(true);
     const outcome = await sendRegistration(check.value, (url, init) => fetch(url, init));
     setBusy(false);
+    if (outcome.kind === 'pay') {
+      // STEW-87 D-4, B-3: keep the session id in this tab for "Try again", then go to Stripe.
+      window.sessionStorage.setItem(CHECKOUT_TAB_KEY, outcome.sessionId);
+      window.location.assign(outcome.url);
+      return;
+    }
     if (outcome.kind === 'check_email') {
       setFields({ firstName: '', lastName: '', email: '', password: '' });
       setAgeConfirmed(false);
+      setPaymentNotStarted(outcome.paymentNotStarted === true);
       setDone(true);
     } else if (outcome.kind === 'fields') {
       setErrors(outcome.errors);
@@ -168,8 +228,10 @@ export function RegisterContent({ startPlan, storeLinks }: { startPlan: PlanId; 
       </header>
 
       <main className={styles.wrap}>
-        {done ? (
-          <RegisterDone storeLinks={storeLinks} />
+        {paymentCancelled ? (
+          <CheckoutCancelled />
+        ) : done ? (
+          <RegisterDone storeLinks={storeLinks} paymentNotStarted={paymentNotStarted} />
         ) : (
           <form className={styles.layout} onSubmit={onSubmit} noValidate>
             <div>

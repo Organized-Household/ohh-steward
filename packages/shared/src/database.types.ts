@@ -703,6 +703,9 @@ isOneToOne: false
 "add_default_categories":
 { Args: { "p_names"?: (string)[] }; Returns: number
                            },
+"apply_stripe_subscription":
+{ Args: { "p_customer_id": string,"p_event_id": string,"p_event_type": string,"p_household_id": string,"p_period_end": string,"p_stripe_status": string,"p_subscription_id": string }; Returns: string
+                           },
 "approve_import_rows":
 { Args: { "p_row_ids": (string)[] }; Returns: number
                            },
@@ -801,6 +804,9 @@ isOneToOne: false
                            },
 "move_money":
 { Args: { "p_amount": number,"p_from": string,"p_to": string }; Returns: string
+                           },
+"my_billing_customer":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "my_budgets":
 { Args: Record<PropertyKey, never>; Returns: {
