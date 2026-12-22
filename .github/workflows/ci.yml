@@ -156,6 +156,15 @@ jobs:
           PGPASSWORD: postgres
           PGDATABASE: postgres
         run: bash supabase/dev-sample/test/test-reel-sample-data.sh
+      - name: Remove test account script (preview, apply, guard)
+        env:
+          # The local stack's fixed development login; not a secret.
+          PGHOST: 127.0.0.1
+          PGPORT: '54322'
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: bash supabase/dev-sample/test/test-remove-test-account.sh
       - name: Generated types match
         run: |
           supabase gen types typescript --schema public > "$RUNNER_TEMP/database.types.ts"
