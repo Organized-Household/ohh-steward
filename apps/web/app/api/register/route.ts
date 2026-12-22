@@ -1,5 +1,6 @@
 import { startCheckout, originOf } from '../../../lib/checkout';
 import { checkoutSetup } from '../../../lib/checkout-stripe';
+import { paymentsOffLine } from '../../../lib/payments';
 import { handleRegister, supabaseRegisterDeps, type StartPayment } from '../../../lib/register';
 import { serverSupabase } from '../../../lib/server-env';
 
@@ -11,6 +12,9 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request): Promise<Response> {
   const settings = serverSupabase();
   const payments = checkoutSetup();
+  // A preview with the free test off means someone is testing payments: say why they're off, by setting name only.
+  const offLine = payments ? null : paymentsOffLine(settings !== null);
+  if (offLine) console.warn(offLine);
   const checkout: StartPayment | null = payments
     ? async (authUserId, email) => {
         const householdId = await payments.deps.householdOfUser(authUserId);

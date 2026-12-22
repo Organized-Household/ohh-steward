@@ -31,6 +31,55 @@ export function paymentSettings(env: Env = process.env, freeTest: boolean = FREE
   return { secretKey, prices: ids as PaymentSettings['prices'] };
 }
 
+/**
+ * Why payments are off, for one server log line on a preview (never a value): each setting that is
+ * missing or malformed, by name. Empty when paymentSettings() would return settings.
+ */
+export function paymentProblems(env: Env = process.env, freeTest: boolean = FREE_TEST): string[] {
+  if (freeTest) return ['NEXT_PUBLIC_FREE_TEST is not "off"'];
+  const problems: string[] = [];
+  const key = env.STRIPE_SECRET_KEY;
+  if (!key) problems.push('STRIPE_SECRET_KEY missing');
+  else if (!TEST_KEY.test(key)) problems.push(`STRIPE_SECRET_KEY is not a secret test key (${keyKind(key)})`);
+  for (const name of PRICE_SETTINGS) {
+    const id = env[name];
+    if (!id) problems.push(`${name} missing`);
+    else if (!PRICE_ID.test(id)) problems.push(`${name} is not a price id`);
+  }
+  return problems;
+}
+
+const PRICE_SETTINGS = [
+  'STRIPE_PRICE_FAMILY_MONTHLY',
+  'STRIPE_PRICE_FAMILY_YEARLY',
+  'STRIPE_PRICE_INDIVIDUAL_MONTHLY',
+  'STRIPE_PRICE_INDIVIDUAL_YEARLY',
+] as const;
+
+/** What kind of key it looks like, from its prefix only; never any part of the key itself. */
+function keyKind(key: string): string {
+  if (key !== key.trim()) return 'has spaces or line breaks around it';
+  if (key.startsWith('pk_')) return 'looks like a publishable key';
+  if (key.startsWith('rk_')) return 'looks like a restricted key';
+  if (key.startsWith('sk_live_')) return 'looks like a live key';
+  return 'unrecognised format';
+}
+
+/**
+ * The one log line for /api/register when payments are off on a preview with the free test off;
+ * null anywhere else (production, dev with the free test on), so normal sign-ups log nothing.
+ */
+export function paymentsOffLine(
+  supabaseReady: boolean,
+  env: Env = process.env,
+  freeTest: boolean = FREE_TEST,
+): string | null {
+  if (env.VERCEL_ENV !== 'preview' || freeTest) return null;
+  const problems = paymentProblems(env, freeTest);
+  if (!supabaseReady) problems.push('SUPABASE_SECRET_KEY missing or malformed');
+  return problems.length ? `[register] payments are off on this preview: ${problems.join('; ')}` : null;
+}
+
 /** The Stripe API version this code was written and tested against (stripe-node 23.4.0). */
 export const STRIPE_API_VERSION = '2026-12-16.endive';
 
