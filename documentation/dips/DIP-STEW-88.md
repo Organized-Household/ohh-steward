@@ -15,7 +15,7 @@ Holding branch `stories/stripe` (STEW-87 merged there, e70cfab).
 - No webhook, no Stripe ids stored, no event table.
 
 ## Plan
-D-1 Migration `20261221050000_stripe_webhook.sql` (new file):
+D-1 Migration `20261222100000_stripe_webhook.sql` (renamed from 20261221050000 on Dec 22 so it sorts after dev's STEW-188 migration; db push applies only newer migrations) (new file):
 - Built as: `private.household_billing (household_id pk -> households on delete cascade, stripe_customer_id, stripe_subscription_id unique, period_end, updated_at)` instead of new households columns, because households has a whole-table select grant and signed-in callers would read the Stripe ids. No client role can read or write it.
 - `private.stripe_events (event_id text primary key, type text not null, household_id uuid, outcome text not null, received_at timestamptz not null default now())`. In `private`, so the API never exposes it.
 - `public.apply_stripe_subscription(p_event_id, p_event_type, p_household_id, p_subscription_id, p_customer_id, p_stripe_status, p_period_end)` returns text; `security definer set search_path = ''` with fully qualified names (review add), execute granted to `service_role` only (revoked from public, anon, authenticated). In one transaction:

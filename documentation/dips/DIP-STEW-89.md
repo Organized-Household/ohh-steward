@@ -14,7 +14,7 @@ Holding branch `stories/stripe` (STEW-87 e70cfab, STEW-88 8ec8b17).
 - STEW-88 keeps the Stripe customer id in `private.household_billing` and sets `households.subscription_status` from the webhook.
 
 ## Plan
-D-1 Migration `20261221060000_my_billing_customer.sql`: `public.my_billing_customer()` returns text; `security definer set search_path = ''`, fully qualified. Uses `private.current_person()`: no person (signed out, or two-step code still owed) -> `not_allowed` (42501); not the owner -> `not_owner` (42501); owner with no Stripe customer yet -> null; else the `cus_` id. Execute granted to `authenticated` only (revoked from public, anon). Read only.
+D-1 Migration `20261222100100_my_billing_customer.sql` (renamed from 20261221060000 on Dec 22, same reason as DIP-STEW-88): `public.my_billing_customer()` returns text; `security definer set search_path = ''`, fully qualified. Uses `private.current_person()`: no person (signed out, or two-step code still owed) -> `not_allowed` (42501); not the owner -> `not_owner` (42501); owner with no Stripe customer yet -> null; else the `cus_` id. Execute granted to `authenticated` only (revoked from public, anon). Read only.
 D-2 Page `/account` ("Sign in to manage", same card layout as `/register`). 404 while the free test is on (public sees nothing).
 - Sign in with email and password (Supabase in the browser, session kept in memory only, not saved in the browser). If the person has two-step sign-in, the page asks for the 6-digit code (shared `twoStepCode` and messages, as on the phone).
 - After sign-in it calls `POST /api/billing/portal` with the access token:
