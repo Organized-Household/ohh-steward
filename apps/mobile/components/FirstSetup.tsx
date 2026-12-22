@@ -6,10 +6,10 @@
 import { Banner, Button, Card, Text } from '@ohh/shared/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useRouter } from 'expo-router';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { ACCOUNTS_PATH, asAccountsClient } from '../lib/accounts';
-import { addCategories, STARTER_CATEGORIES } from '../lib/categories';
+import { addDefaultCategories, CATEGORY_TEXT, loadDefaultCategories, type DefaultCategoriesClient } from '../lib/categories';
 import {
   asPeriodsClient,
   linesFrom,
@@ -68,6 +68,18 @@ export function FirstSetup({
     onBusyChange?.(next);
   };
   const [reopened, setReopened] = useState<ReopenableStep | null>(null);
+  // STEW-188: the starter names come from the database's default list; 'error' when it can't be read.
+  const defaultsClient = useMemo(() => supabase as unknown as DefaultCategoriesClient, [supabase]);
+  const [starter, setStarter] = useState<string[] | null | 'error'>(null);
+  useEffect(() => {
+    let active = true;
+    void loadDefaultCategories(defaultsClient).then((defaults) => {
+      if (active) setStarter(defaults && defaults.length > 0 ? defaults.map((d) => d.name) : 'error');
+    });
+    return () => {
+      active = false;
+    };
+  }, [defaultsClient]);
 
   const banner = message ? <Banner tone={message.ok ? 'notice' : 'error'} title={message.text} /> : null;
 
@@ -101,10 +113,10 @@ export function FirstSetup({
   const liveNames = [...live].sort((a, b) => a.name.localeCompare(b.name)).map((c) => c.name);
 
   async function useStarter() {
-    if (busy || !householdId) return;
+    if (busy || !Array.isArray(starter)) return;
     setBusy(true);
     onMessage(null);
-    const result = await addCategories(supabase, householdId, STARTER_CATEGORIES, [], true);
+    const result = await addDefaultCategories(defaultsClient);
     if (result.ok || result.reload) await onReload();
     onMessage({ ok: result.ok, text: result.message });
     setBusy(false);
@@ -130,9 +142,15 @@ export function FirstSetup({
       >
         {steps.categories === 'todo' ? (
           <View style={{ gap: 12 }}>
-            <Text>{STARTER_CATEGORIES.join(', ')}</Text>
+            {Array.isArray(starter) ? (
+              <Text>{starter.join(', ')}</Text>
+            ) : starter === 'error' ? (
+              <Text tone="mid">{CATEGORY_TEXT.defaultsFailed}</Text>
+            ) : null}
             <View style={ROW}>
-              <Button label={PERIOD_TEXT.useStarter} onPress={() => void useStarter()} disabled={busy} />
+              {Array.isArray(starter) ? (
+                <Button label={PERIOD_TEXT.useStarter} onPress={() => void useStarter()} disabled={busy} />
+              ) : null}
               <Button label={PERIOD_TEXT.editCategories} variant="secondary" onPress={() => router.push('/categories')} />
             </View>
           </View>

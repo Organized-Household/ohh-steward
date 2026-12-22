@@ -228,7 +228,7 @@ export async function addCategoryForRow(
   categories: readonly Category[],
 ): Promise<NewCategoryResult> {
   if (!householdId) return { ok: false, message: ENTRY_MESSAGES.failed };
-  const added = await addCategories(categoryClient, householdId, [typed], categories, false, row.direction === 'income' ? 'income' : 'expense');
+  const added = await addCategories(categoryClient, householdId, [typed], categories, row.direction === 'income' ? 'income' : 'expense');
   if (!added.ok) return { ok: false, message: added.message };
   const fresh = await loadCategories(categoryClient);
   const key = sameNameKey(typed);
