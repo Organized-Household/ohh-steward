@@ -12,7 +12,7 @@ import { kindOf, type CategoryKind } from './home';
 /** Same limit as the database's categories name check (characters a person sees). */
 export const CATEGORY_NAME_MAX = 60;
 
-/** The starter list (PSDD §8 item 1), in this order. */
+/** The starter list (PSDD §8 item 1), in this order. Charity and Investment added Dec 22 (Joseph). */
 export const STARTER_CATEGORIES = [
   'Groceries',
   'Eating out',
@@ -24,6 +24,8 @@ export const STARTER_CATEGORIES = [
   'Clothes',
   'Gifts',
   'Savings',
+  'Charity',
+  'Investment',
   'Other',
 ] as const;
 
