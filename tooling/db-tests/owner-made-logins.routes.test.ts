@@ -76,11 +76,11 @@ async function household(name: string, ownerName: string): Promise<{ id: string;
   const code = await sql(
     `begin;
      set constraints all deferred;
-     insert into public.households (id, name, owner_person_id, time_zone) values (:'id', :'name', :'owner', 'America/Toronto');
-     insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+     insert into steward.households (id, name, owner_person_id, time_zone) values (:'id', :'name', :'owner', 'America/Toronto');
+     insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
        values (:'owner', :'id', :'auth', :'owner_name', 'parent', 'email');
      commit;
-     select login_code from public.households where id = :'id';`,
+     select login_code from steward.households where id = :'id';`,
     { id, name, owner: ownerId, auth: authId, owner_name: ownerName },
   );
   households.push(id);
@@ -93,7 +93,7 @@ async function emailParent(householdId: string, name: string): Promise<EmailAdul
   const authId = await authUser(email, password);
   const personId = randomUUID();
   await sql(
-    `insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+    `insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
      values (:'id', :'household', :'auth', :'name', 'parent', 'email');`,
     { id: personId, household: householdId, auth: authId, name },
   );
@@ -104,7 +104,7 @@ async function child(householdId: string, name: string, username: string, pin: s
   const authId = await authUser(`${randomUUID()}@kids.ohh-steward.invalid`, pin);
   const personId = randomUUID();
   await sql(
-    `insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, username, birth_month)
+    `insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type, username, birth_month)
      values (:'id', :'household', :'auth', :'name', 'child', 'username_pin', :'username', date_trunc('month', current_date - interval '11 years')::date);`,
     { id: personId, household: householdId, auth: authId, name, username },
   );
@@ -179,7 +179,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const id of households) await psql(`delete from public.households where id = :'id';`, { id });
+  for (const id of households) await psql(`delete from steward.households where id = :'id';`, { id });
   for (const id of authUsers) await admin.auth.admin.deleteUser(id);
 });
 
@@ -200,7 +200,7 @@ describe('a parent adds an adult (D-4)', () => {
 
     const row = await sql(
       `select p.id || '|' || p.auth_user_id || '|' || p.sign_in_type || '|' || (t.person_id is not null) || '|' || u.email
-       from public.people p join auth.users u on u.id = p.auth_user_id
+       from steward.people p join auth.users u on u.id = p.auth_user_id
        left join private.temporary_passwords t on t.person_id = p.id
        where p.household_id = :'h' and p.username = 'test_auntie';`,
       { h: a.id },
@@ -223,7 +223,7 @@ describe('a parent adds an adult (D-4)', () => {
     ));
     expect(made.status).toBe(200);
     secrets.push(String(made.json!.temporaryPassword));
-    const madeAuth = await sql(`select auth_user_id from public.people where household_id = :'h' and username = 'test_uncle';`, { h: a.id });
+    const madeAuth = await sql(`select auth_user_id from steward.people where household_id = :'h' and username = 'test_uncle';`, { h: a.id });
     authUsers.push(madeAuth);
     const taken = await answer(await handleAddAdult(
       post('/api/people/add-adult', { displayName: 'Other', role: 'parent', username: 'sam_logins' }, second.accessToken),
@@ -272,7 +272,7 @@ describe('setting their own password (D-4; build note 1)', () => {
     const refreshed = await createClient(url!, publishableKey!, noSession).auth.refreshSession({ refresh_token: directSession.refreshToken });
     expect(refreshed.data.session).toBeNull();
     expect(await sql(`select count(*) from private.temporary_passwords where person_id = :'id';`, { id: auntieId })).toBe('0');
-    expect(await sql(`select after::text from public.audit_events where kind = 'password_set' and row_id = :'id';`, { id: auntieId }))
+    expect(await sql(`select after::text from steward.audit_events where kind = 'password_set' and row_id = :'id';`, { id: auntieId }))
       .toBe('{"password": "set"}');
   });
 
@@ -305,7 +305,7 @@ describe('the owner resets an adult password (B-2; build note 1)', () => {
     expect((await answer(await handleUsernameSignIn(signIn(a.code, 'test_auntie', NEW_PASSWORD), supabaseMemberLoginDeps(settings)))).status).toBe(401);
     const again = await answer(await handleUsernameSignIn(signIn(a.code, 'test_auntie', temporary), supabaseMemberLoginDeps(settings)));
     expect(again.json).toEqual({ error: 'password_change_required' });
-    expect(await sql(`select actor_person_id || '|' || after::text from public.audit_events where kind = 'password_reset' and row_id = :'id';`, { id: auntieId }))
+    expect(await sql(`select actor_person_id || '|' || after::text from steward.audit_events where kind = 'password_reset' and row_id = :'id';`, { id: auntieId }))
       .toBe(`${a.owner.personId}|{"password": "reset"}`);
   });
 
@@ -383,7 +383,7 @@ describe('no secrets anywhere (build note 4)', () => {
 
   it('no history row holds a password, the hidden address or the email', async () => {
     const history = await sql(
-      `select coalesce(string_agg(coalesce(before::text, '') || coalesce(after::text, ''), ' '), '') from public.audit_events where household_id = :'h';`,
+      `select coalesce(string_agg(coalesce(before::text, '') || coalesce(after::text, ''), ' '), '') from steward.audit_events where household_id = :'h';`,
       { h: a.id },
     );
     for (const secret of [...secrets, 'ohh-steward.invalid']) expect(history).not.toContain(secret);

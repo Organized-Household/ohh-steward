@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from './supabase-client';
 import { ageAttestationFor } from '@ohh/shared';
 import { jsonResponse, readSmallJson } from './kid-sign-in';
 import { checkRegisterForm, type RegisterInput } from './register-form';

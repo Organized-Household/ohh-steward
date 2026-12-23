@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from './supabase-client';
 import type Stripe from 'stripe';
 import type { CustomerAnswer, PortalDeps } from './billing-portal';
 import { paymentSettings, stripeClient } from './payments';

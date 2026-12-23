@@ -78,11 +78,11 @@ async function household(name: string, ownerName: string): Promise<{ id: string;
   const code = await sql(
     `begin;
      set constraints all deferred;
-     insert into public.households (id, name, owner_person_id, time_zone) values (:'id', :'name', :'owner', 'America/Toronto');
-     insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+     insert into steward.households (id, name, owner_person_id, time_zone) values (:'id', :'name', :'owner', 'America/Toronto');
+     insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
        values (:'owner', :'id', :'auth', :'owner_name', 'parent', 'email');
      commit;
-     select login_code from public.households where id = :'id';`,
+     select login_code from steward.households where id = :'id';`,
     { id, name, owner: ownerId, auth: authId, owner_name: ownerName },
   );
   households.push(id);
@@ -100,7 +100,7 @@ async function child(householdId: string, name: string, username: string, pin: s
   const authId = await authUser(email, pin);
   const personId = randomUUID();
   await sql(
-    `insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, username, birth_month)
+    `insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type, username, birth_month)
      values (:'id', :'household', :'auth', :'name', 'child', 'username_pin', :'username', date_trunc('month', current_date - interval '11 years')::date);`,
     { id: personId, household: householdId, auth: authId, name, username },
   );
@@ -122,7 +122,7 @@ async function adult(householdId: string, name: string, role: 'parent' | 'other_
   const authId = await authUser(email, password);
   const personId = randomUUID();
   await sql(
-    `insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+    `insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
      values (:'id', :'household', :'auth', :'name', :'role', 'email', case when :'role' = 'child' then date_trunc('month', current_date - interval '20 years')::date end);`,
     { id: personId, household: householdId, auth: authId, name, role },
   );
@@ -178,7 +178,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const id of households) await psql(`delete from public.households where id = :'id';`, { id });
+  for (const id of households) await psql(`delete from steward.households where id = :'id';`, { id });
   for (const id of authUsers) await admin.auth.admin.deleteUser(id);
 });
 
@@ -190,14 +190,14 @@ describe('remove through the route (TC-5.5-1)', () => {
     expect((await answer(await handlePeopleManage(manage(outsider, 'remove', aunt.personId), deps()))).json).toEqual({ error: 'not_allowed' });
     const own = await adultToken(aunt);
     expect((await answer(await handlePeopleManage(manage(own, 'remove', kid.personId), deps()))).json).toEqual({ error: 'not_allowed' });
-    expect(await sql(`select status from public.people where id = :'id';`, { id: aunt.personId })).toBe('active');
+    expect(await sql(`select status from steward.people where id = :'id';`, { id: aunt.personId })).toBe('active');
     expect(await blocked(aunt.authId)).toBe(false);
   });
 
   it('removes a child: the database step, then the sign-in is blocked', async () => {
     expect((await handleKidSignIn(kidSignIn(home.code, 'kai', PIN), supabaseKidSignInDeps(settings))).status).toBe(200);
     expect((await handlePeopleManage(manage(ownerToken, 'remove', kid.personId), deps())).status).toBe(204);
-    expect(await sql(`select status from public.people where id = :'id';`, { id: kid.personId })).toBe('removed');
+    expect(await sql(`select status from steward.people where id = :'id';`, { id: kid.personId })).toBe('removed');
     expect(await blocked(kid.authId)).toBe(true);
     expect((await handleKidSignIn(kidSignIn(home.code, 'kai', PIN), supabaseKidSignInDeps(settings))).status).toBe(401);
   });
@@ -215,7 +215,7 @@ describe('remove through the route (TC-5.5-1)', () => {
     expect((await handlePeopleManage(manage(ownerToken, 'remove', aunt.personId), deps())).status).toBe(204);
     expect(await blocked(aunt.authId)).toBe(true);
     expect(
-      await sql(`select count(*) from public.audit_events where kind = 'person_status_changed' and row_id = :'id';`, { id: aunt.personId }),
+      await sql(`select count(*) from steward.audit_events where kind = 'person_status_changed' and row_id = :'id';`, { id: aunt.personId }),
     ).toBe('1');
   });
 });
@@ -223,7 +223,7 @@ describe('remove through the route (TC-5.5-1)', () => {
 describe('restore through the route (TC-5.5-4)', () => {
   it('restores the other adult, who can sign in again', async () => {
     expect((await handlePeopleManage(manage(ownerToken, 'restore', aunt.personId), deps())).status).toBe(204);
-    expect(await sql(`select status from public.people where id = :'id';`, { id: aunt.personId })).toBe('active');
+    expect(await sql(`select status from steward.people where id = :'id';`, { id: aunt.personId })).toBe('active');
     expect(await blocked(aunt.authId)).toBe(false);
     expect(await canSignIn(aunt)).toBe(true);
   });
@@ -232,13 +232,13 @@ describe('restore through the route (TC-5.5-4)', () => {
 describe('delete for good through the route (TC-5.5-3)', () => {
   it('refuses a removed child under 18', async () => {
     expect((await answer(await handlePeopleManage(manage(ownerToken, 'delete', kid.personId), deps()))).json).toEqual({ error: 'not_allowed' });
-    expect(await sql(`select count(*) from public.people where id = :'id';`, { id: kid.personId })).toBe('1');
+    expect(await sql(`select count(*) from steward.people where id = :'id';`, { id: kid.personId })).toBe('1');
   });
 
   it('deletes a removed grown child and their sign-in', async () => {
     expect((await handlePeopleManage(manage(ownerToken, 'remove', grown.personId), deps())).status).toBe(204);
     expect((await handlePeopleManage(manage(ownerToken, 'delete', grown.personId), deps())).status).toBe(204);
-    expect(await sql(`select count(*) from public.people where id = :'id';`, { id: grown.personId })).toBe('0');
+    expect(await sql(`select count(*) from steward.people where id = :'id';`, { id: grown.personId })).toBe('0');
     expect(await sql(`select count(*) from auth.users where id = :'id';`, { id: grown.authId })).toBe('0');
   });
 });

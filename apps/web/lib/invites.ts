@@ -8,7 +8,7 @@ import {
   type AppEnv,
   type InviteRole,
 } from '@ohh/shared';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from './supabase-client';
 import { jsonResponse, readSmallJson } from './kid-sign-in';
 import { RegisterLimiter, callerAddress } from './register';
 import type { ServerSupabaseSettings } from './server-env';

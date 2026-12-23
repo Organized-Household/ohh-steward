@@ -44,13 +44,13 @@ const parentsOwner = randomUUID();
 const setup = `
 begin;
 set constraints all deferred;
-insert into public.households (id, name, owner_person_id, time_zone)
+insert into steward.households (id, name, owner_person_id, time_zone)
   values (:'household', 'Race Test Home', :'owner', 'UTC');
-insert into public.people (id, household_id, display_name, role, sign_in_type)
+insert into steward.people (id, household_id, display_name, role, sign_in_type)
   values (:'owner', :'household', 'Race Owner', 'parent', 'email');
-insert into public.people (household_id, display_name, role, sign_in_type)
+insert into steward.people (household_id, display_name, role, sign_in_type)
   values (:'household', 'Race Parent', 'parent', 'none');
-insert into public.people (household_id, display_name, role, sign_in_type)
+insert into steward.people (household_id, display_name, role, sign_in_type)
   select :'household', 'Race Member ' || g, 'other_adult', 'none' from generate_series(1, 4) g;
 commit;
 `;
@@ -58,39 +58,39 @@ commit;
 const parentsSetup = `
 begin;
 set constraints all deferred;
-insert into public.households (id, name, owner_person_id, time_zone)
+insert into steward.households (id, name, owner_person_id, time_zone)
   values (:'household', 'Race Parents Home', :'owner', 'UTC');
-insert into public.people (id, household_id, display_name, role, sign_in_type)
+insert into steward.people (id, household_id, display_name, role, sign_in_type)
   values (:'owner', :'household', 'Race Parents Owner', 'parent', 'email');
 commit;
 `;
 
 const insertOne = `
 begin;
-insert into public.people (household_id, display_name, role, sign_in_type)
-  values (:'household', :'name', :'role'::public.person_role, 'none');
+insert into steward.people (household_id, display_name, role, sign_in_type)
+  values (:'household', :'name', :'role'::steward.person_role, 'none');
 select pg_sleep(:'hold'::double precision);
 commit;
 `;
 
 const countActive = `
-select count(*) from public.people
+select count(*) from steward.people
 where household_id = :'household' and status = 'active' and deleted_at is null;
 `;
 
 const countParents = `
-select count(*) from public.people
+select count(*) from steward.people
 where household_id = :'household' and role = 'parent' and status = 'active' and deleted_at is null;
 `;
 
 const countLiveBudgets = `
-select count(*) from public.budgets
+select count(*) from steward.budgets
 where household_id = :'household' and archived_at is null and deleted_at is null;
 `;
 
 afterAll(async () => {
-  await psql('delete from public.households where id = :\'household\';', { household });
-  await psql('delete from public.households where id = :\'household\';', { household: parentsHousehold });
+  await psql('delete from steward.households where id = :\'household\';', { household });
+  await psql('delete from steward.households where id = :\'household\';', { household: parentsHousehold });
 });
 
 describe('7-person limit under concurrency (S2.1 AC3, STEW-161)', () => {

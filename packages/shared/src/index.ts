@@ -16,3 +16,4 @@ export * from './two-step';
 export * from './connection';
 export * from './change-password';
 export * from './region-currency';
+export * from './db-schema';

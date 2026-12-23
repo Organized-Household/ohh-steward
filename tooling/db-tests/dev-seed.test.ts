@@ -62,9 +62,9 @@ insert into auth.users (id, instance_id, aud, role, email, is_anonymous, created
   (:'anonymous', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', null, true, now(), now());
 begin;
 set constraints all deferred;
-insert into public.households (id, name, owner_person_id, time_zone)
+insert into steward.households (id, name, owner_person_id, time_zone)
   values (:'household', 'Seed Existing Home', :'person', 'UTC');
-insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
   values (:'person', :'household', :'existing', 'Seed Existing Owner', 'parent', 'email');
 commit;
 `;
@@ -73,7 +73,7 @@ commit;
 // status and whether it owns its household.
 const describeUser = `
 select count(*) || ':' || coalesce(string_agg(p.role || '/' || p.status || '/' || (h.owner_person_id = p.id), ','), '')
-from public.people p join public.households h on h.id = p.household_id
+from steward.people p join steward.households h on h.id = p.household_id
 where p.auth_user_id = :'uid';
 `;
 
@@ -81,13 +81,13 @@ const saveIdleAs = `
 begin;
 select set_config('request.jwt.claims', json_build_object('sub', :'uid', 'role', 'authenticated')::text, true);
 set local role authenticated;
-select public.set_my_idle_timeout(5);
+select steward.set_my_idle_timeout(5);
 rollback;
 `;
 
 afterAll(async () => {
   await sql(
-    `delete from public.households where id in (select household_id from public.people where auth_user_id in (:'fresh', :'existing', :'child', :'anonymous'));
+    `delete from steward.households where id in (select household_id from steward.people where auth_user_id in (:'fresh', :'existing', :'child', :'anonymous'));
      delete from auth.users where id in (:'fresh', :'existing', :'child', :'anonymous');`,
     ids,
   );
@@ -108,7 +108,7 @@ describe('dev test households seed', () => {
 
     expect(await sql(describeUser, { uid: ids.fresh })).toBe('1:parent/active/true');
     expect(await sql(describeUser, { uid: ids.existing })).toBe('1:parent/active/true');
-    expect(await sql(`select household_id from public.people where auth_user_id = :'uid'`, { uid: ids.existing })).toBe(
+    expect(await sql(`select household_id from steward.people where auth_user_id = :'uid'`, { uid: ids.existing })).toBe(
       existingHousehold,
     );
     expect(await sql(describeUser, { uid: ids.child })).toBe('0:');
@@ -116,7 +116,7 @@ describe('dev test households seed', () => {
     expect(
       await sql(
         `select h.name || '|' || h.time_zone || '|' || p.display_name || '|' || p.sign_in_type
-         from public.people p join public.households h on h.id = p.household_id where p.auth_user_id = :'uid'`,
+         from steward.people p join steward.households h on h.id = p.household_id where p.auth_user_id = :'uid'`,
         { uid: ids.fresh },
       ),
     ).toBe('Test household|America/Toronto|Test parent|email');

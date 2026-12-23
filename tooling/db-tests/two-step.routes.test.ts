@@ -103,8 +103,8 @@ async function household(name: string, ownerName: string): Promise<{ id: string;
   await sql(
     `begin;
      set constraints all deferred;
-     insert into public.households (id, name, owner_person_id, time_zone) values (:'id', :'name', :'owner', 'America/Toronto');
-     insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+     insert into steward.households (id, name, owner_person_id, time_zone) values (:'id', :'name', :'owner', 'America/Toronto');
+     insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
        values (:'owner', :'id', :'auth', :'owner_name', 'parent', 'email');
      commit;`,
     { id, name, owner: owner.personId, auth: owner.authId, owner_name: ownerName },
@@ -117,7 +117,7 @@ async function parent(householdId: string, name: string): Promise<Adult> {
   const person = await login();
   person.personId = randomUUID();
   await sql(
-    `insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+    `insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
      values (:'id', :'household', :'auth', :'name', 'parent', 'email');`,
     { id: person.personId, household: householdId, auth: person.authId, name },
   );
@@ -198,7 +198,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const id of households) await psql(`delete from public.households where id = :'id';`, { id });
+  for (const id of households) await psql(`delete from steward.households where id = :'id';`, { id });
   for (const id of authUsers) await admin.auth.admin.deleteUser(id);
 });
 
@@ -243,13 +243,13 @@ describe('accepting an invite with an existing account (D-6, build note 4)', () 
     const first = await handleInviteAccept(acceptRequest(await accessToken(client), inviteToken), deps, { limiter: new RegisterLimiter() });
     expect(first.status).toBe(403);
     expect(await first.json()).toEqual({ error: 'two_step_needed' });
-    expect(await sql(`select count(*) from public.people where auth_user_id = :'id';`, { id: bea.authId })).toBe('0');
+    expect(await sql(`select count(*) from steward.people where auth_user_id = :'id';`, { id: bea.authId })).toBe('0');
 
     const passed = await passCode(client, await freshCode(beaSecret));
     expect(passed.ok).toBe(true);
     const second = await handleInviteAccept(acceptRequest(passed.token!, inviteToken), deps, { limiter: new RegisterLimiter() });
     expect(second.status).toBe(200);
-    expect(await sql(`select count(*) from public.people where auth_user_id = :'id';`, { id: bea.authId })).toBe('1');
+    expect(await sql(`select count(*) from steward.people where auth_user_id = :'id';`, { id: bea.authId })).toBe('1');
   });
 });
 
@@ -274,13 +274,13 @@ describe('a parent turns off another person\'s two-step (B-2, D-5)', () => {
     expect(data?.factors.length).toBe(0);
     expect(
       await sql(
-        `select count(*) from public.audit_events where kind = 'two_step_removed' and row_id = :'id' and actor_person_id = :'by';`,
+        `select count(*) from steward.audit_events where kind = 'two_step_removed' and row_id = :'id' and actor_person_id = :'by';`,
         { id: blake.personId!, by: home.owner.personId! },
       ),
     ).toBe('1');
     expect(
       await sql(
-        `select payload->>'removed_by_name' from public.notices where kind = 'two_step_removed' and recipient_person_id = :'id';`,
+        `select payload->>'removed_by_name' from steward.notices where kind = 'two_step_removed' and recipient_person_id = :'id';`,
         { id: blake.personId! },
       ),
     ).toBe('Quinn Step');
@@ -295,7 +295,7 @@ describe('a parent turns off another person\'s two-step (B-2, D-5)', () => {
     expect(again.status).toBe(409);
     expect(await again.json()).toEqual({ error: 'nothing_to_remove' });
     expect(
-      await sql(`select count(*) from public.audit_events where kind = 'two_step_removed' and row_id = :'id';`, { id: blake.personId! }),
+      await sql(`select count(*) from steward.audit_events where kind = 'two_step_removed' and row_id = :'id';`, { id: blake.personId! }),
     ).toBe('1');
     expect((await after.auth.refreshSession()).error).toBeNull();
     expect(await seesHousehold(after)).toBe(1);

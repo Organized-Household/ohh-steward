@@ -1,5 +1,6 @@
 // The Supabase clients on the phone (DIP-S3.1 §2).
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { type SupabaseClient } from '@supabase/supabase-js';
+import { createClient } from './steward-client';
 import * as SecureStore from 'expo-secure-store';
 import { AppState } from 'react-native';
 import type { EnvConfig } from '@ohh/shared';

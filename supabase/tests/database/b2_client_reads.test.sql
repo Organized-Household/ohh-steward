@@ -6,7 +6,7 @@
 -- Runs with `supabase test db` against a fresh local stack; everything rolls back. Invented names.
 begin;
 create extension if not exists pgtap with schema extensions;
-set local search_path = public, extensions;
+set local search_path = steward, public, extensions;
 
 select plan(23);
 
@@ -27,9 +27,9 @@ begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
   set constraints all deferred;
-  insert into public.households (id, name, owner_person_id, time_zone)
+  insert into steward.households (id, name, owner_person_id, time_zone)
     values (v_household, p_name, v_owner, 'America/Toronto');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
     values (v_owner, v_household, v_user, p_owner, 'parent', 'email');
   set constraints all immediate;
   insert into t_ids values (p_name, v_household), (p_owner, v_owner);
@@ -37,7 +37,7 @@ begin
   return v_household;
 end $$;
 
-create function pg_temp.add_person(p_household text, p_name text, p_role public.person_role,
+create function pg_temp.add_person(p_household text, p_name text, p_role steward.person_role,
                                    p_birth date default null) returns uuid
 language plpgsql as $$
 declare
@@ -46,7 +46,7 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
     values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', date_trunc('month', p_birth)::date);
   insert into t_ids values (p_name, v_id);
   insert into t_users values (p_name, v_user);
@@ -79,7 +79,7 @@ end $$;
 create function pg_temp.me_as(p_name text) returns text
 language sql as $$
   select pg_temp.value_as(p_name,
-    format($q$select string_agg((m.person_id = %L)::text || '/' || m.is_minor, ';') from public.my_person() m$q$,
+    format($q$select string_agg((m.person_id = %L)::text || '/' || m.is_minor, ';') from steward.my_person() m$q$,
            pg_temp.id(p_name)))
 $$;
 
@@ -88,7 +88,7 @@ create function pg_temp.people_as(p_name text) returns text
 language sql as $$
   select pg_temp.value_as(p_name,
     $q$select string_agg(h.display_name || '/' || coalesce(h.is_minor::text, 'null'), ';' order by h.display_name)
-         from public.household_people() h$q$)
+         from steward.household_people() h$q$)
 $$;
 
 -- Setup: household a with parent Avery (owner), parent Blake, other adult Gran, child Sam (11)
@@ -101,35 +101,35 @@ select pg_temp.add_person('a', 'Lee', 'child', (current_date - interval '19 year
 select pg_temp.make_household('b', 'Pat');
 
 -- Shape and privileges ---------------------------------------------------------------
-select is((select pg_get_function_result('public.my_person()'::regprocedure)),
+select is((select pg_get_function_result('steward.my_person()'::regprocedure)),
   'TABLE(display_name text, role person_role, is_owner boolean, person_id uuid, is_minor boolean, body_font text, color_pair text)',
   'my_person() returns display_name, role, is_owner, person_id, is_minor, body_font and color_pair (S1.7; STEW-144)');
-select is((select pg_get_function_result('public.household_people()'::regprocedure)),
+select is((select pg_get_function_result('steward.household_people()'::regprocedure)),
   'TABLE(id uuid, display_name text, role person_role, is_owner boolean, sign_in_type sign_in_type, username text, is_minor boolean)',
   'household_people() adds is_minor to its columns');
-select ok((select prosecdef from pg_proc where oid = 'public.my_person()'::regprocedure),
+select ok((select prosecdef from pg_proc where oid = 'steward.my_person()'::regprocedure),
   'my_person() is security definer');
-select ok((select prosecdef from pg_proc where oid = 'public.household_people()'::regprocedure),
+select ok((select prosecdef from pg_proc where oid = 'steward.household_people()'::regprocedure),
   'household_people() is security definer');
-select ok((select proconfig @> array['search_path=""'] from pg_proc where oid = 'public.my_person()'::regprocedure),
+select ok((select proconfig @> array['search_path=""'] from pg_proc where oid = 'steward.my_person()'::regprocedure),
   'my_person() has an empty search_path');
-select ok((select proconfig @> array['search_path=""'] from pg_proc where oid = 'public.household_people()'::regprocedure),
+select ok((select proconfig @> array['search_path=""'] from pg_proc where oid = 'steward.household_people()'::regprocedure),
   'household_people() has an empty search_path');
-select ok(has_function_privilege('authenticated', 'public.my_person()', 'EXECUTE'),
+select ok(has_function_privilege('authenticated', 'steward.my_person()', 'EXECUTE'),
   'signed-in callers can run my_person()');
-select ok(has_function_privilege('authenticated', 'public.household_people()', 'EXECUTE'),
+select ok(has_function_privilege('authenticated', 'steward.household_people()', 'EXECUTE'),
   'signed-in callers can run household_people()');
-select ok(not has_function_privilege('anon', 'public.my_person()', 'EXECUTE'),
+select ok(not has_function_privilege('anon', 'steward.my_person()', 'EXECUTE'),
   'anonymous callers cannot run my_person()');
-select ok(not has_function_privilege('anon', 'public.household_people()', 'EXECUTE'),
+select ok(not has_function_privilege('anon', 'steward.household_people()', 'EXECUTE'),
   'anonymous callers cannot run household_people()');
 select ok(not exists (
     select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-    where p.oid = 'public.my_person()'::regprocedure and a.grantee = 0),
+    where p.oid = 'steward.my_person()'::regprocedure and a.grantee = 0),
   'my_person() is not granted to public');
 select ok(not exists (
     select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-    where p.oid = 'public.household_people()'::regprocedure and a.grantee = 0),
+    where p.oid = 'steward.household_people()'::regprocedure and a.grantee = 0),
   'household_people() is not granted to public');
 
 -- my_person(): the caller's own id and under-18 flag only ------------------------------
@@ -285,11 +285,11 @@ select is(
   ('transactions', 'updated_by')
 -- client-reads:end
   ) v(t, c)
-   where not has_column_privilege('authenticated', 'public.' || t, c, 'SELECT')),
+   where not has_column_privilege('authenticated', 'steward.' || t, c, 'SELECT')),
   '{}'::text[],
   'signed-in callers can read every column the apps select');
-select ok(not has_column_privilege('authenticated', 'public.people', 'birth_month', 'SELECT')
-          and not has_column_privilege('authenticated', 'public.people', 'auth_user_id', 'SELECT'),
+select ok(not has_column_privilege('authenticated', 'steward.people', 'birth_month', 'SELECT')
+          and not has_column_privilege('authenticated', 'steward.people', 'auth_user_id', 'SELECT'),
   'signed-in callers still cannot read people.birth_month or people.auth_user_id');
 
 select * from finish();

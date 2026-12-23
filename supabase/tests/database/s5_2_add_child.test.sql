@@ -2,13 +2,13 @@
 -- Runs with `supabase test db` against a fresh local stack; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-set local search_path = public, extensions;
+set local search_path = steward, public, extensions;
 
 -- Refuse to run on a database that already holds households (never a shared or hosted
 -- database), like the S2.5 access suite. The whole file stops here, which CI reports as a failure.
 do $$
 begin
-  if exists (select 1 from public.households) then
+  if exists (select 1 from steward.households) then
     raise exception 'add-child tests: the database is not empty; they run only on a fresh local database';
   end if;
 end $$;
@@ -33,32 +33,32 @@ begin
 end $$;
 
 create function pg_temp.make_household(p_name text, p_owner text,
-                                       p_plan public.plan_kind default 'family') returns uuid
+                                       p_plan steward.plan_kind default 'family') returns uuid
 language plpgsql as $$
 declare
   v_household uuid := gen_random_uuid();
   v_owner uuid := gen_random_uuid();
 begin
   set constraints all deferred;
-  insert into public.households (id, name, owner_person_id, time_zone, plan)
+  insert into steward.households (id, name, owner_person_id, time_zone, plan)
     values (v_household, p_name, v_owner, 'America/Toronto', p_plan);
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
     values (v_owner, v_household, pg_temp.new_user(), p_owner, 'parent', 'email');
   set constraints all immediate;
   insert into t_ids values (p_name, v_household), (p_owner, v_owner);
   return v_household;
 end $$;
 
-create function pg_temp.add_person(p_household text, p_name text, p_role public.person_role,
+create function pg_temp.add_person(p_household text, p_name text, p_role steward.person_role,
                                    p_birth date default null, p_username text default null) returns uuid
 language plpgsql as $$
 declare
   v_id uuid := gen_random_uuid();
 begin
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type,
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type,
                              birth_month, username)
     values (v_id, pg_temp.id(p_household), pg_temp.new_user(p_username is not null), p_name, p_role,
-            case when p_username is null then 'email' else 'username_pin' end::public.sign_in_type,
+            case when p_username is null then 'email' else 'username_pin' end::steward.sign_in_type,
             date_trunc('month', p_birth)::date, p_username);
   insert into t_ids values (p_name, v_id);
   return v_id;
@@ -78,7 +78,7 @@ declare
   v_hint text;
 begin
   if p_person is not null then
-    select auth_user_id into v_user from public.people where id = pg_temp.id(p_person);
+    select auth_user_id into v_user from steward.people where id = pg_temp.id(p_person);
     perform set_config('request.jwt.claims', json_build_object('sub', v_user)::text, true);
   end if;
   begin
@@ -103,7 +103,7 @@ create function pg_temp.prepare(p_person text, p_name text, p_birth date, p_type
 returns text
 language sql as $$
   select pg_temp.call_as(p_person, format(
-    'select public.prepare_add_child(%L, %L::integer, %L::integer, %L::public.sign_in_type, %L)::text',
+    'select steward.prepare_add_child(%L, %L::integer, %L::integer, %L::steward.sign_in_type, %L)::text',
     p_name, extract(year from p_birth)::int, extract(month from p_birth)::int, p_type, p_username))
 $$;
 
@@ -113,7 +113,7 @@ create function pg_temp.create(p_actor uuid, p_name text, p_birth date, p_type t
 language plpgsql as $$
 declare
   v_result text := pg_temp.call_as(null, format(
-    'select public.create_child(%L::uuid, %L, %L::integer, %L::integer, %L::public.sign_in_type, %L, %L::uuid)::text',
+    'select steward.create_child(%L::uuid, %L, %L::integer, %L::integer, %L::steward.sign_in_type, %L, %L::uuid)::text',
     p_actor, p_name, extract(year from p_birth)::int, extract(month from p_birth)::int, p_type, p_username, p_auth));
 begin
   if p_key is not null and v_result !~ '^error:' then
@@ -139,28 +139,28 @@ select is(pg_temp.make_household('Elm', 'Ava')::text is not null, true, 'setup: 
 select is(pg_temp.add_person('Elm', 'Oli', 'other_adult') is not null, true, 'setup: Oli');
 select is(pg_temp.add_person('Elm', 'Maya', 'child', date '2015-06-01', 'maya') is not null, true, 'setup: Maya');
 select is(pg_temp.add_person('Elm', 'Ray', 'parent') is not null, true, 'setup: Ray');
-select is(pg_temp.state_of(format($$update public.people set status = 'removed' where id = %L$$, pg_temp.id('Ray'))),
+select is(pg_temp.state_of(format($$update steward.people set status = 'removed' where id = %L$$, pg_temp.id('Ray'))),
           'ok', 'setup: Ray removed');
 select is(pg_temp.make_household('Hearth', 'Hal')::text is not null, true, 'setup: Hearth household');
 select is(pg_temp.make_household('Solo', 'Sol', 'individual')::text is not null, true, 'setup: Solo household');
 
 -- 1. Who may call what --------------------------------------------------------------
-select is(has_function_privilege('authenticated', 'public.prepare_add_child(text, integer, integer, public.sign_in_type, text)', 'execute'),
+select is(has_function_privilege('authenticated', 'steward.prepare_add_child(text, integer, integer, steward.sign_in_type, text)', 'execute'),
           true, 'authenticated may call prepare_add_child');
-select is(has_function_privilege('anon', 'public.prepare_add_child(text, integer, integer, public.sign_in_type, text)', 'execute'),
+select is(has_function_privilege('anon', 'steward.prepare_add_child(text, integer, integer, steward.sign_in_type, text)', 'execute'),
           false, 'anon may not call prepare_add_child');
-select is(has_function_privilege('authenticated', 'public.create_child(uuid, text, integer, integer, public.sign_in_type, text, uuid)', 'execute'),
+select is(has_function_privilege('authenticated', 'steward.create_child(uuid, text, integer, integer, steward.sign_in_type, text, uuid)', 'execute'),
           false, 'authenticated may not call create_child');
-select is(has_function_privilege('anon', 'public.create_child(uuid, text, integer, integer, public.sign_in_type, text, uuid)', 'execute'),
+select is(has_function_privilege('anon', 'steward.create_child(uuid, text, integer, integer, steward.sign_in_type, text, uuid)', 'execute'),
           false, 'anon may not call create_child');
-select is(has_function_privilege('service_role', 'public.create_child(uuid, text, integer, integer, public.sign_in_type, text, uuid)', 'execute'),
+select is(has_function_privilege('service_role', 'steward.create_child(uuid, text, integer, integer, steward.sign_in_type, text, uuid)', 'execute'),
           true, 'service_role may call create_child');
-select is(has_function_privilege('authenticated', 'public.household_people()', 'execute'),
+select is(has_function_privilege('authenticated', 'steward.household_people()', 'execute'),
           true, 'authenticated may call household_people');
-select is(has_function_privilege('anon', 'public.household_people()', 'execute'),
+select is(has_function_privilege('anon', 'steward.household_people()', 'execute'),
           false, 'anon may not call household_people');
 select is(pg_temp.call_as('Ava', format(
-            'select public.create_child(%L::uuid, %L, 2018, 1, %L::public.sign_in_type, null, null)::text',
+            'select steward.create_child(%L::uuid, %L, 2018, 1, %L::steward.sign_in_type, null, null)::text',
             pg_temp.id('Ava'), 'Leo', 'none')) ~ '^error:42501:', true,
           'a parent cannot call create_child directly');
 
@@ -186,11 +186,11 @@ select is(pg_temp.prepare('Ava', 'Leo', (pg_temp.today() - interval '25 years 1 
 select is(pg_temp.prepare('Ava', 'Leo', pg_temp.today(), 'none'), pg_temp.id('Ava')::text, 'AC5: this month is allowed');
 select is(pg_temp.prepare('Ava', 'Leo', (pg_temp.today() - interval '25 years')::date, 'none'), pg_temp.id('Ava')::text,
           'AC5: this month 25 years ago is allowed');
-select is(pg_temp.call_as('Ava', $$select public.prepare_add_child('Leo', 2018, 13, 'none', null)::text$$),
+select is(pg_temp.call_as('Ava', $$select steward.prepare_add_child('Leo', 2018, 13, 'none', null)::text$$),
           'error:22023:birth_date_out_of_range', 'a month of 13 is refused');
-select is(pg_temp.call_as('Ava', $$select public.prepare_add_child('Leo', 2018, 0, 'none', null)::text$$),
+select is(pg_temp.call_as('Ava', $$select steward.prepare_add_child('Leo', 2018, 0, 'none', null)::text$$),
           'error:22023:birth_date_out_of_range', 'a month of 0 is refused');
-select is(pg_temp.call_as('Ava', $$select public.prepare_add_child('Leo', 2018, null, 'none', null)::text$$),
+select is(pg_temp.call_as('Ava', $$select steward.prepare_add_child('Leo', 2018, null, 'none', null)::text$$),
           'error:22023:details_missing', 'a year with no month is refused');
 select is(pg_temp.prepare('Ava', 'Leo', date '2018-01-01', 'username_pin', 'maya'), 'error:P0001:username_taken',
           'a username already used in the household is refused');
@@ -199,27 +199,27 @@ select is(pg_temp.prepare('Ava', 'Leo', date '2018-01-01', 'username_pin', 'maya
 select is(pg_temp.create(pg_temp.id('Ava'), ' Leo ', date '2018-01-01', 'none', null, null, 'Leo') ~ '^error:', false,
           'AC1: a parent adds Leo with no app access');
 select is((select concat_ws('|', display_name, role, sign_in_type, auth_user_id is null, household_id = pg_temp.id('Elm'))
-           from public.people where id = pg_temp.id('Leo')),
+           from steward.people where id = pg_temp.id('Leo')),
           'Leo|child|none|t|t', 'AC1, AC3: Leo is a child in Elm, trimmed, with no sign-in');
-select is((select count(*)::int from public.budgets where owner_person_id = pg_temp.id('Leo') and kind = 'personal'
+select is((select count(*)::int from steward.budgets where owner_person_id = pg_temp.id('Leo') and kind = 'personal'
            and archived_at is null), 1, 'AC1: Leo has a personal budget');
 select is(pg_temp.call_as('Ava', format(
-            $$insert into public.balance_records (household_id, budget_id, kind, name, currency, opening_balance)
-              select household_id, id, 'account', 'Wallet', 'CAD', 0 from public.budgets where owner_person_id = %L
+            $$insert into steward.balance_records (household_id, budget_id, kind, name, currency, opening_balance)
+              select household_id, id, 'account', 'Wallet', 'CAD', 0 from steward.budgets where owner_person_id = %L
               returning is_main_spending::text$$, pg_temp.id('Leo'))),
           'true', 'AC3, AC4: the parent adds Leo''s first account and it is his main spending account');
 
 -- 5. Create: username and PIN (AC2) ------------------------------------------------------
 select is(pg_temp.create(pg_temp.id('Hal'), 'Zoe', date '2016-03-01', 'username_pin', 'zoe', pg_temp.new_user(true), 'Zoe') ~ '^error:',
           false, 'AC2: Hal adds Zoe with a username and PIN');
-select is((select household_id from public.people where id = pg_temp.id('Zoe')), pg_temp.id('Hearth'),
+select is((select household_id from steward.people where id = pg_temp.id('Zoe')), pg_temp.id('Hearth'),
           'R-1: the household comes from the actor''s row');
 select is(pg_temp.call_as(null, format(
-            $$select person_id::text from public.kid_sign_in_begin((select login_code from public.households where id = %L), 'zoe')$$,
+            $$select person_id::text from steward.kid_sign_in_begin((select login_code from steward.households where id = %L), 'zoe')$$,
             pg_temp.id('Hearth'))),
           pg_temp.id('Zoe')::text, 'AC2: the child sign-in finds Zoe by household code and username');
 select is(pg_temp.create(pg_temp.id('Hal'), 'Zed', date '2016-03-01', 'username_pin', 'zed',
-                         (select auth_user_id from public.people where id = pg_temp.id('Zoe'))),
+                         (select auth_user_id from steward.people where id = pg_temp.id('Zoe'))),
           'error:22023:unknown_user', 'a sign-in already used by someone is refused');
 select is(pg_temp.create(pg_temp.id('Hal'), 'Zed', date '2016-03-01', 'username_pin', 'zed', pg_temp.new_user(false)),
           'error:22023:unknown_user', 'a sign-in that is not a hidden child address is refused');
@@ -248,7 +248,7 @@ select is(pg_temp.create(pg_temp.id('Ava'), 'Ivy', date '2018-01-01', 'none', nu
 select is(pg_temp.prepare('Ava', 'Ivy', date '2018-01-01', 'none'), 'error:P0001:limit_reached:A family can have 5 children',
           'AC: with 5 children and other adults prepare refuses too');
 -- Gil only filled a place for the checks above.
-update public.people set status = 'removed' where id = pg_temp.id('Gil');
+update steward.people set status = 'removed' where id = pg_temp.id('Gil');
 select is(pg_temp.prepare('Hal', 'Sam', date '2018-01-01', 'username_pin', 'sam'), pg_temp.id('Hal')::text,
           'R-2: prepare sees username sam free');
 select is(pg_temp.add_person('Hearth', 'Sammy', 'child', date '2015-03-01', 'sam') is not null, true,
@@ -259,23 +259,23 @@ select is(pg_temp.prepare('Sol', 'Ivy', date '2018-01-01', 'none'), 'error:P0001
           'the Individual plan has no place for a child');
 
 -- 8. The birth month rule on every path (B-4; DIP-S5.7) --------------------------------------
-select is(pg_temp.state_of(format('update public.people set birth_month = %L where id = %L',
+select is(pg_temp.state_of(format('update steward.people set birth_month = %L where id = %L',
                                   date_trunc('month', pg_temp.today() + interval '1 month')::date, pg_temp.id('Maya'))),
           '22023:birth_date_out_of_range', 'B-4: a birth month changed to next month is refused');
-select is(pg_temp.state_of(format('update public.people set birth_month = %L where id = %L',
+select is(pg_temp.state_of(format('update steward.people set birth_month = %L where id = %L',
                                   date_trunc('month', pg_temp.today() - interval '25 years 1 month')::date, pg_temp.id('Maya'))),
           '22023:birth_date_out_of_range', 'B-4: a birth month changed to over 25 years ago is refused');
 
 -- 9. The People list (B-3, B-6) --------------------------------------------------------------
 select is(pg_temp.call_as('Ava', $$select string_agg(concat_ws(':', display_name, role, is_owner, sign_in_type, username), ',' order by display_name)
-                                   from public.household_people()$$),
+                                   from steward.household_people()$$),
           'Ava:parent:t:email,Fay:child:f:email,Leo:child:f:none,Maya:child:f:username_pin:maya,Oli:other_adult:f:email',
           'a parent sees the active people with how children sign in; never Ray (removed)');
 select is(pg_temp.call_as('Maya', $$select count(*) filter (where sign_in_type is not null or username is not null)::text || '/' || count(*)::text
-                                    from public.household_people()$$),
+                                    from steward.household_people()$$),
           '0/5', 'a child sees the names but no sign-in details');
 select is(pg_temp.call_as('Oli', $$select count(*) filter (where sign_in_type is not null or username is not null)::text || '/' || count(*)::text
-                                   from public.household_people()$$),
+                                   from steward.household_people()$$),
           '0/5', 'an other adult sees the names but no sign-in details');
 
 select * from finish();

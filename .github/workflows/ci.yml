@@ -167,7 +167,7 @@ jobs:
         run: bash supabase/dev-sample/test/test-remove-test-account.sh
       - name: Generated types match
         run: |
-          supabase gen types typescript --schema public > "$RUNNER_TEMP/database.types.ts"
+          supabase gen types typescript --schema steward > "$RUNNER_TEMP/database.types.ts"
           diff -u packages/shared/src/database.types.ts "$RUNNER_TEMP/database.types.ts"
       - name: Upload the generated types when they differ
         if: failure()

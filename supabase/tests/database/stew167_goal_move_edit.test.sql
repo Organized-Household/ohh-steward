@@ -3,13 +3,13 @@
 -- Invented names only. Runs with `supabase test db` against a fresh local stack; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-set local search_path = public, extensions;
+set local search_path = steward, public, extensions;
 
 -- Refuse to run on a database that already holds households (never a shared or hosted
 -- database), like the S2.5 access suite. The whole file stops here, which CI reports as a failure.
 do $$
 begin
-  if exists (select 1 from public.households) then
+  if exists (select 1 from steward.households) then
     raise exception 'goal move edit tests: the database is not empty; they run only on a fresh local database';
   end if;
 end $$;
@@ -32,16 +32,16 @@ begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
   set constraints all deferred;
-  insert into public.households (id, name, owner_person_id, time_zone)
+  insert into steward.households (id, name, owner_person_id, time_zone)
     values (v_household, p_name, v_owner, 'America/Toronto');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
     values (v_owner, v_household, v_user, p_owner, 'parent', 'email');
   set constraints all immediate;
   insert into t_ids values (p_name, v_household), (p_owner, v_owner);
   return v_household;
 end $$;
 
-create function pg_temp.add_person(p_household text, p_name text, p_role public.person_role,
+create function pg_temp.add_person(p_household text, p_name text, p_role steward.person_role,
                                    p_birth date default null) returns uuid
 language plpgsql as $$
 declare
@@ -50,7 +50,7 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
     values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', date_trunc('month', p_birth)::date);
   insert into t_ids values (p_name, v_id);
   return v_id;
@@ -62,7 +62,7 @@ language plpgsql as $$
 declare
   v_user uuid;
 begin
-  select auth_user_id into v_user from public.people where id = pg_temp.id(p_person);
+  select auth_user_id into v_user from steward.people where id = pg_temp.id(p_person);
   perform set_config('request.jwt.claims', json_build_object('sub', v_user)::text, true);
 end $$;
 
@@ -111,21 +111,21 @@ begin
 end $$;
 
 create function pg_temp.budget_of(p_person text) returns uuid
-language sql as $$ select id from public.budgets where owner_person_id = pg_temp.id(p_person) $$;
+language sql as $$ select id from steward.budgets where owner_person_id = pg_temp.id(p_person) $$;
 create function pg_temp.today() returns date
 language sql as $$ select (now() at time zone 'America/Toronto')::date $$;
 
-create function pg_temp.make_record(p_name text, p_budget uuid, p_kind public.balance_record_kind,
+create function pg_temp.make_record(p_name text, p_budget uuid, p_kind steward.balance_record_kind,
                                     p_opening numeric default 0, p_target numeric default null,
                                     p_main boolean default false) returns uuid
 language plpgsql as $$
 declare
   v_id uuid;
 begin
-  insert into public.balance_records (household_id, budget_id, kind, name, currency, opening_balance,
+  insert into steward.balance_records (household_id, budget_id, kind, name, currency, opening_balance,
                                       target_amount, is_main_spending)
     select household_id, id, p_kind, p_name, currency, p_opening, p_target, p_main
-    from public.budgets where id = p_budget
+    from steward.budgets where id = p_budget
     returning id into v_id;
   insert into t_ids values (p_name, v_id);
   return v_id;
@@ -137,7 +137,7 @@ create function pg_temp.move_as(p_name text, p_person text, p_goal text, p_accou
 language plpgsql as $$
 declare
   v_id uuid;
-  v_sql text := format('select public.move_goal_money(%L, %L, %s, %L)', pg_temp.id(p_goal), pg_temp.id(p_account),
+  v_sql text := format('select steward.move_goal_money(%L, %L, %s, %L)', pg_temp.id(p_goal), pg_temp.id(p_account),
                        p_amount, p_direction);
 begin
   perform pg_temp.claims_for(p_person);
@@ -151,22 +151,22 @@ end $$;
 
 create function pg_temp.change_sql(p_move text, p_amount numeric, p_day date, p_note text) returns text
 language sql as $$
-  select format('select public.change_goal_move(%L, %L, %L, %L)', pg_temp.id(p_move), p_amount, p_day, p_note)
+  select format('select steward.change_goal_move(%L, %L, %L, %L)', pg_temp.id(p_move), p_amount, p_day, p_note)
 $$;
 create function pg_temp.del_sql(p_move text, p_deleted boolean) returns text
 language sql as $$
-  select format('select public.set_goal_move_deleted(%L, %L)', pg_temp.id(p_move), p_deleted)
+  select format('select steward.set_goal_move_deleted(%L, %L)', pg_temp.id(p_move), p_deleted)
 $$;
 create function pg_temp.balance(p_record text) returns numeric
 language sql as $$
-  select current_balance from public.balance_record_totals where balance_record_id = pg_temp.id(p_record)
+  select current_balance from steward.balance_record_totals where balance_record_id = pg_temp.id(p_record)
 $$;
 create function pg_temp.halves(p_move text, p_where text default 'true') returns bigint
 language plpgsql as $$
 declare
   v_count bigint;
 begin
-  execute format('select count(*) from public.transactions where transfer_id = %L and (%s)', pg_temp.id(p_move), p_where)
+  execute format('select count(*) from steward.transactions where transfer_id = %L and (%s)', pg_temp.id(p_move), p_where)
     into v_count;
   return v_count;
 end $$;
@@ -174,7 +174,7 @@ end $$;
 create function pg_temp.mismatched_moves() returns bigint
 language sql as $$
   select count(*) from (
-    select transfer_id from public.transactions where transfer_id is not null
+    select transfer_id from steward.transactions where transfer_id is not null
     group by transfer_id
     having count(distinct amount) > 1 or count(distinct occurred_on) > 1 or count(distinct (deleted_at is null)) > 1
   ) bad
@@ -186,14 +186,14 @@ select pg_temp.add_person('Oaks', 'Kit', 'child', (current_date - interval '10 y
 select pg_temp.add_person('Oaks', 'Lee', 'child', (current_date - interval '20 years')::date);
 select pg_temp.add_person('Oaks', 'Ada', 'other_adult');
 select pg_temp.make_household('Elms', 'Eve');
-update public.people set first_signed_in_at = now() where id = pg_temp.id('Lee');
+update steward.people set first_signed_in_at = now() where id = pg_temp.id('Lee');
 insert into t_ids values ('KitB', pg_temp.budget_of('Kit')), ('LeeB', pg_temp.budget_of('Lee'));
 select pg_temp.make_record('KitCash', pg_temp.id('KitB'), 'account', 100, null, true);
 select pg_temp.make_record('KitBike', pg_temp.id('KitB'), 'goal', 0, 150);
 select pg_temp.make_record('LeeCash', pg_temp.id('LeeB'), 'account', 50, null, true);
 select pg_temp.make_record('LeeCar', pg_temp.id('LeeB'), 'goal', 0, 5000);
 -- The bike goal was made a month ago, so earlier days can be picked.
-update public.balance_records set created_at = now() - interval '30 days' where id = pg_temp.id('KitBike');
+update steward.balance_records set created_at = now() - interval '30 days' where id = pg_temp.id('KitBike');
 
 select pg_temp.move_as('A', 'Kit', 'KitBike', 'KitCash', 30, 'in');
 select pg_temp.move_as('B', 'Kit', 'KitBike', 'KitCash', 20, 'in');
@@ -202,13 +202,13 @@ select pg_temp.move_as('L', 'Lee', 'LeeCar', 'LeeCash', 10, 'in');
 
 -- A leftover move into the bike goal, made the way move_leftover makes one (B-2).
 select pg_temp.claims_for('Kit');
-insert into public.periods (household_id, budget_id, start_date, end_date)
+insert into steward.periods (household_id, budget_id, start_date, end_date)
   values (pg_temp.id('Oaks'), pg_temp.id('KitB'), date '2026-01-01', date '2026-01-31');
 insert into t_ids values ('LeftT', gen_random_uuid());
-insert into public.leftover_moves (household_id, budget_id, period_id, transfer_id, amount)
+insert into steward.leftover_moves (household_id, budget_id, period_id, transfer_id, amount)
   select pg_temp.id('Oaks'), pg_temp.id('KitB'), p.id, pg_temp.id('LeftT'), 5
-  from public.periods p where p.budget_id = pg_temp.id('KitB');
-insert into public.transactions (household_id, budget_id, balance_record_id, direction, amount, description, occurred_on, transfer_id)
+  from steward.periods p where p.budget_id = pg_temp.id('KitB');
+insert into steward.transactions (household_id, budget_id, balance_record_id, direction, amount, description, occurred_on, transfer_id)
   values (pg_temp.id('Oaks'), pg_temp.id('KitB'), pg_temp.id('KitCash'), 'expense', 5, 'Leftover from January to KitBike', pg_temp.today(), pg_temp.id('LeftT')),
          (pg_temp.id('Oaks'), pg_temp.id('KitB'), pg_temp.id('KitBike'), 'income', 5, 'Leftover from January', pg_temp.today(), pg_temp.id('LeftT'));
 select set_config('request.jwt.claims', '', true);
@@ -271,20 +271,20 @@ select matches(pg_temp.error_as('Kit', pg_temp.del_sql('B', false)), '^P0001 mov
 -- A move with one half gone can't come back (reviewer condition).
 select pg_temp.move_as('D', 'Kit', 'KitBike', 'KitCash', 3, 'in');
 select is(pg_temp.try_as('Kit', pg_temp.del_sql('D', true)), 'ok:1', 'delete: a fourth move');
-delete from public.transactions where transfer_id = pg_temp.id('D') and balance_record_id = pg_temp.id('KitCash');
+delete from steward.transactions where transfer_id = pg_temp.id('D') and balance_record_id = pg_temp.id('KitCash');
 select matches(pg_temp.error_as('Kit', pg_temp.del_sql('D', false)), '^P0001 move_unavailable', 'undo: refused when one half is gone');
 select is(pg_temp.halves('D', 'deleted_at is not null'), 1::bigint, 'undo: the half that is left stays deleted');
-delete from public.transactions where transfer_id = pg_temp.id('D');
+delete from steward.transactions where transfer_id = pg_temp.id('D');
 
 -- 4. Who may (D-3, D-7) ------------------------------------------------------------------------------
 select is(pg_temp.try_as('Pat', pg_temp.change_sql('C', 39, pg_temp.today(), null)), 'ok:1', 'who: a parent changes an under-18 child''s move');
-select is((select count(*) from public.audit_events where kind = 'child_budget_edit' and table_name = 'transactions'
-  and actor_person_id = pg_temp.id('Pat') and row_id in (select id from public.transactions where transfer_id = pg_temp.id('C'))
+select is((select count(*) from steward.audit_events where kind = 'child_budget_edit' and table_name = 'transactions'
+  and actor_person_id = pg_temp.id('Pat') and row_id in (select id from steward.transactions where transfer_id = pg_temp.id('C'))
   and (before ->> 'amount')::numeric = 40 and (after ->> 'amount')::numeric = 39), 2::bigint,
   'who: History has a row for each half, with the old and new amount');
 select is(pg_temp.try_as('Pat', pg_temp.del_sql('C', true)), 'ok:1', 'who: a parent deletes an under-18 child''s move');
-select is((select count(*) from public.audit_events where kind = 'child_budget_edit' and table_name = 'transactions'
-  and actor_person_id = pg_temp.id('Pat') and row_id in (select id from public.transactions where transfer_id = pg_temp.id('C'))
+select is((select count(*) from steward.audit_events where kind = 'child_budget_edit' and table_name = 'transactions'
+  and actor_person_id = pg_temp.id('Pat') and row_id in (select id from steward.transactions where transfer_id = pg_temp.id('C'))
   and before ->> 'deleted_at' is null and after ->> 'deleted_at' is not null), 2::bigint, 'who: and History shows both halves deleted');
 select is(pg_temp.try_as('Pat', pg_temp.del_sql('C', false)), 'ok:1', 'who: and brings it back');
 select is(pg_temp.try_as('Lee', pg_temp.change_sql('L', 12, pg_temp.today(), null)), 'ok:1', 'who: a grown child changes their own move');
@@ -298,25 +298,25 @@ select is(pg_temp.halves('L', 'amount = 12'), 2::bigint, 'who: refused calls cha
 -- 5. Which moves (D-2, B-2) ----------------------------------------------------------------------------
 select matches(pg_temp.error_as('Kit', pg_temp.change_sql('LeftT', 4, pg_temp.today(), null)), '^P0001 move_unavailable', 'which: a leftover move stays fixed');
 select matches(pg_temp.error_as('Kit', pg_temp.del_sql('LeftT', true)), '^P0001 move_unavailable', 'which: and can''t be deleted');
-select matches(pg_temp.error_as('Kit', format('select public.change_goal_move(%L, 5, %L, null)', gen_random_uuid(), pg_temp.today())),
+select matches(pg_temp.error_as('Kit', format('select steward.change_goal_move(%L, 5, %L, null)', gen_random_uuid(), pg_temp.today())),
   '^42501 not_allowed', 'which: an unknown move reads as not allowed');
-select is(pg_temp.try_as('Kit', format('update public.transactions set amount = 1 where transfer_id = %L', pg_temp.id('B'))), 'P0001',
+select is(pg_temp.try_as('Kit', format('update steward.transactions set amount = 1 where transfer_id = %L', pg_temp.id('B'))), 'P0001',
   'which: a client still can''t change a half directly (transfer_locked)');
 select pg_temp.move_as('P', 'Kit', 'KitBike', 'KitCash', 1, 'in');
-update public.balance_records set archived_at = now() where id = pg_temp.id('KitBike');
+update steward.balance_records set archived_at = now() where id = pg_temp.id('KitBike');
 select matches(pg_temp.error_as('Kit', pg_temp.change_sql('P', 2, pg_temp.today(), null)), '^P0001 goal_unavailable', 'which: a goal put away can''t have its moves changed');
-update public.balance_records set archived_at = null where id = pg_temp.id('KitBike');
+update steward.balance_records set archived_at = null where id = pg_temp.id('KitBike');
 
 -- 6. Both halves always match, and grants (reviewer conditions) -------------------------------------
 select is(pg_temp.mismatched_moves(), 0::bigint, 'every goal move''s halves share one amount, one date and one deleted state');
-select ok(not has_function_privilege('anon', 'public.change_goal_move(uuid, numeric, date, text)', 'execute'), 'grants: anon can''t change a move');
-select ok(not has_function_privilege('anon', 'public.set_goal_move_deleted(uuid, boolean)', 'execute'), 'grants: anon can''t delete a move');
-select ok(has_function_privilege('authenticated', 'public.change_goal_move(uuid, numeric, date, text)', 'execute'), 'grants: signed-in people can call change');
-select ok(has_function_privilege('authenticated', 'public.set_goal_move_deleted(uuid, boolean)', 'execute'), 'grants: and delete');
+select ok(not has_function_privilege('anon', 'steward.change_goal_move(uuid, numeric, date, text)', 'execute'), 'grants: anon can''t change a move');
+select ok(not has_function_privilege('anon', 'steward.set_goal_move_deleted(uuid, boolean)', 'execute'), 'grants: anon can''t delete a move');
+select ok(has_function_privilege('authenticated', 'steward.change_goal_move(uuid, numeric, date, text)', 'execute'), 'grants: signed-in people can call change');
+select ok(has_function_privilege('authenticated', 'steward.set_goal_move_deleted(uuid, boolean)', 'execute'), 'grants: and delete');
 select ok(not has_function_privilege('authenticated', 'private.lock_move(uuid)', 'execute'), 'grants: the lock helper is private (lock_move since STEW-168)');
 select ok(not has_function_privilege('authenticated', 'private.goal_balance_after(uuid, numeric, numeric)', 'execute'), 'grants: and the balance helper');
 select is((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where n.nspname in ('public', 'private') and p.proname in ('change_goal_move', 'set_goal_move_deleted', 'lock_move', 'goal_balance_after')
+  where n.nspname in ('steward', 'private') and p.proname in ('change_goal_move', 'set_goal_move_deleted', 'lock_move', 'goal_balance_after')
   and p.prosecdef and p.proconfig @> array['search_path=""']), 4::bigint, 'all four run as owner with an empty search_path');
 
 select * from finish();

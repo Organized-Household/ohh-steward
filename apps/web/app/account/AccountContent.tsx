@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { TWO_STEP_CODE_TEXT, fonts } from '@ohh/shared';
 import { Input } from '@ohh/shared/ui';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { type SupabaseClient } from '@supabase/supabase-js';
+import { createClient } from '../../lib/supabase-client';
 import { BrandEmblem } from '../brand-emblem';
 import {
   ACCOUNT_TEXT,
