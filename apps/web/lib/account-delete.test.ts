@@ -31,6 +31,8 @@ function fakeDeps(over: Partial<AccountDeleteDeps> = {}, outcome: DeleteOutcome 
       calls.push(`hasPerson:${id}`);
       return false;
     },
+    // STEW-190: no other app uses the sign-in unless a test says so (not recorded in calls).
+    signInInUse: async () => false,
     deleteSignIn: async (id) => {
       calls.push(`deleteSignIn:${id}`);
       return true;
@@ -188,5 +190,46 @@ describe('the database answer (deleteOutcome)', () => {
     expect(() => deleteOutcome(null, { code: '23503', message: 'fk' })).toThrow();
     expect(() => deleteOutcome('not-a-uuid', null)).toThrow();
     expect(() => deleteOutcome(42, null)).toThrow();
+  });
+});
+
+describe('STEW-190: a login another OHh app still uses is kept', () => {
+  const inUse = (answer: boolean | Error, calls: string[]) => async (id: string) => {
+    calls.push(`inUse:${id}`);
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
+
+  it('deletes the Steward account but keeps the login when Keeper uses it', async () => {
+    const { calls, logs, deps } = fakeDeps();
+    deps.signInInUse = inUse(true, calls);
+    const res = await handleAccountDelete(post({}), deps);
+    expect(res.status).toBe(204);
+    expect(calls).toEqual(['getUser:my-token', 'deleteMine:my-token:-', `inUse:${ME}`]);
+    expect(logs).toEqual([`account-delete: Auth user ${ME} kept: still used by another app`]);
+  });
+
+  it('deletes the login when nothing else uses it', async () => {
+    const { calls, deps } = fakeDeps();
+    deps.signInInUse = inUse(false, calls);
+    const res = await handleAccountDelete(post({}), deps);
+    expect(res.status).toBe(204);
+    expect(calls).toEqual(['getUser:my-token', 'deleteMine:my-token:-', `inUse:${ME}`, `deleteSignIn:${ME}`]);
+  });
+
+  it('keeps the login and asks for a retry when the check fails', async () => {
+    const { calls, deps } = fakeDeps();
+    deps.signInInUse = inUse(new Error('down'), calls);
+    const res = await handleAccountDelete(post({}), deps);
+    expect(res.status).toBe(500);
+    expect(calls).not.toContain(`deleteSignIn:${ME}`);
+  });
+
+  it('a retry with no Steward person keeps a login Keeper uses', async () => {
+    const { calls, deps } = fakeDeps({}, { ok: false, error: 'not_allowed' });
+    deps.signInInUse = inUse(true, calls);
+    const res = await handleAccountDelete(post({}), deps);
+    expect(res.status).toBe(204);
+    expect(calls).not.toContain(`deleteSignIn:${ME}`);
   });
 });

@@ -2,13 +2,13 @@
 -- Runs with `supabase test db` against a fresh local stack; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-set local search_path = public, extensions;
+set local search_path = steward, public, extensions;
 
 -- Refuse to run on a database that already holds households (never a shared or hosted
 -- database), like the S2.5 access suite. The whole file stops here, which CI reports as a failure.
 do $$
 begin
-  if exists (select 1 from public.households) then
+  if exists (select 1 from steward.households) then
     raise exception 'rename person tests: the database is not empty; they run only on a fresh local database';
   end if;
 end $$;
@@ -31,16 +31,16 @@ begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
   set constraints all deferred;
-  insert into public.households (id, name, owner_person_id, time_zone)
+  insert into steward.households (id, name, owner_person_id, time_zone)
     values (v_household, p_name, v_owner, 'America/Toronto');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
     values (v_owner, v_household, v_user, p_owner, 'parent', 'email');
   set constraints all immediate;
   insert into t_ids values (p_name, v_household), (p_owner, v_owner);
   return v_household;
 end $$;
 
-create function pg_temp.add_person(p_household text, p_name text, p_role public.person_role,
+create function pg_temp.add_person(p_household text, p_name text, p_role steward.person_role,
                                    p_birth date default null) returns uuid
 language plpgsql as $$
 declare
@@ -49,18 +49,18 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
     values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', date_trunc('month', p_birth)::date);
   insert into t_ids values (p_name, v_id);
   return v_id;
 end $$;
 
 create function pg_temp.name_of(p_person text) returns text
-language sql as $$ select display_name from public.people where id = pg_temp.id(p_person) $$;
+language sql as $$ select display_name from steward.people where id = pg_temp.id(p_person) $$;
 
 create function pg_temp.name_events(p_person text) returns bigint
 language sql as $$
-  select count(*) from public.audit_events where kind = 'name_changed' and row_id = pg_temp.id(p_person)
+  select count(*) from steward.audit_events where kind = 'name_changed' and row_id = pg_temp.id(p_person)
 $$;
 
 -- Runs rename_person as the named caller under `authenticated`: the saved name or the SQLSTATE.
@@ -70,11 +70,11 @@ declare
   v_user uuid;
   v_result text;
 begin
-  select auth_user_id into v_user from public.people where id = pg_temp.id(p_caller);
+  select auth_user_id into v_user from steward.people where id = pg_temp.id(p_caller);
   perform set_config('request.jwt.claims', json_build_object('sub', coalesce(v_user, gen_random_uuid()))::text, true);
   begin
     set local role authenticated;
-    v_result := coalesce(public.rename_person(p_target, p_name), '<null>');
+    v_result := coalesce(steward.rename_person(p_target, p_name), '<null>');
     reset role;
   exception when others then
     reset role;
@@ -90,7 +90,7 @@ declare
   v_user uuid;
   v_result text := 'ok';
 begin
-  select auth_user_id into v_user from public.people where id = pg_temp.id(p_caller);
+  select auth_user_id into v_user from steward.people where id = pg_temp.id(p_caller);
   perform set_config('request.jwt.claims', json_build_object('sub', v_user)::text, true);
   begin
     set local role authenticated;
@@ -112,32 +112,32 @@ begin
   perform pg_temp.add_person('a', 'Blake', 'parent');
   perform pg_temp.add_person('a', 'Casey', 'other_adult');
   perform pg_temp.add_person('a', 'Sam', 'child', (current_date - interval '11 years')::date);
-  update public.people set sign_in_type = 'username_pin', username = 'sam_oak' where id = pg_temp.id('Sam');
+  update steward.people set sign_in_type = 'username_pin', username = 'sam_oak' where id = pg_temp.id('Sam');
   perform pg_temp.add_person('a', 'Jules', 'child', (current_date - interval '19 years')::date);
   perform pg_temp.make_household('b', 'Pat');
   perform pg_temp.add_person('b', 'Quinn', 'child', (current_date - interval '9 years')::date);
   perform pg_temp.make_household('c', 'Olive');
   -- Rory is removed before the second parent joins: a family has at most 2 active parents (STEW-161).
   perform pg_temp.add_person('c', 'Rory', 'parent');
-  update public.people set status = 'removed' where id = pg_temp.id('Rory');
+  update steward.people set status = 'removed' where id = pg_temp.id('Rory');
   perform pg_temp.add_person('c', 'Morgan', 'parent');
   -- c has 3 parents, as a household from before STEW-161 can (B-2 (a)). The limit trigger is off
   -- only while Nico is set up.
-  alter table public.people disable trigger people_limit;
+  alter table steward.people disable trigger people_limit;
   perform pg_temp.add_person('c', 'Nico', 'parent');
-  alter table public.people enable trigger people_limit;
+  alter table steward.people enable trigger people_limit;
   perform pg_temp.add_person('c', 'Dana', 'other_adult');
-  update public.people set status = 'removed', deleted_at = now() where id = pg_temp.id('Dana');
+  update steward.people set status = 'removed', deleted_at = now() where id = pg_temp.id('Dana');
 end $$;
 
 -- Shape and grants (D-1) ---------------------------------------------------------------
-select has_function('public', 'rename_person', array['uuid', 'text'], 'rename_person(uuid, text) exists');
-select is_definer('public', 'rename_person', array['uuid', 'text'], 'rename_person is security definer');
-select ok((select proconfig from pg_proc where oid = 'public.rename_person(uuid, text)'::regprocedure)
+select has_function('steward', 'rename_person', array['uuid', 'text'], 'rename_person(uuid, text) exists');
+select is_definer('steward', 'rename_person', array['uuid', 'text'], 'rename_person is security definer');
+select ok((select proconfig from pg_proc where oid = 'steward.rename_person(uuid, text)'::regprocedure)
           @> array['search_path=""'], 'rename_person pins an empty search_path');
-select ok(not has_function_privilege('anon', 'public.rename_person(uuid, text)', 'EXECUTE'), 'anon cannot run rename_person');
-select ok(not has_function_privilege('public', 'public.rename_person(uuid, text)', 'EXECUTE'), 'public cannot run rename_person');
-select ok(has_function_privilege('authenticated', 'public.rename_person(uuid, text)', 'EXECUTE'), 'authenticated can run rename_person');
+select ok(not has_function_privilege('anon', 'steward.rename_person(uuid, text)', 'EXECUTE'), 'anon cannot run rename_person');
+select ok(not has_function_privilege('public', 'steward.rename_person(uuid, text)', 'EXECUTE'), 'public cannot run rename_person');
+select ok(has_function_privilege('authenticated', 'steward.rename_person(uuid, text)', 'EXECUTE'), 'authenticated can run rename_person');
 
 -- The owner renames anyone in the household (D-1, AC1) ----------------------------------
 select is(pg_temp.rename_as('Avery', pg_temp.id('Sam'), 'Sammy'), 'Sammy', 'the owner renames a child');
@@ -185,18 +185,18 @@ select is(pg_temp.name_of('Sam'), 'Leo', 'the trimmed name is what is stored');
 
 -- Sign-in, username and role are untouched (owner, Dec 15: children can't change their username) --
 select ok((select role = 'child' and sign_in_type = 'username_pin' and status = 'active' and username = 'sam_oak'
-           from public.people where id = pg_temp.id('Sam')), 'renaming changes no role, status, username or sign-in');
-select ok(not has_column_privilege('authenticated', 'public.people', 'username', 'UPDATE'),
+           from steward.people where id = pg_temp.id('Sam')), 'renaming changes no role, status, username or sign-in');
+select ok(not has_column_privilege('authenticated', 'steward.people', 'username', 'UPDATE'),
           'the app has no update right on usernames');
-select is(pg_temp.try_as('Sam', format('update public.people set username = %L where id = %L', 'sam_new', pg_temp.id('Sam'))),
+select is(pg_temp.try_as('Sam', format('update steward.people set username = %L where id = %L', 'sam_new', pg_temp.id('Sam'))),
           '42501', 'a child cannot change their own username directly');
 
 -- History (D-3, B-2 (b), AC1) ---------------------------------------------------------------
-select ok((select count(*) = 1 from public.audit_events
+select ok((select count(*) = 1 from steward.audit_events
            where kind = 'name_changed' and row_id = pg_temp.id('Casey')
              and actor_person_id = pg_temp.id('Avery') and before is null and after = '{}'::jsonb),
           'a name change is in history with who did it and no name text');
-select is((select count(*) from public.audit_events where kind = 'name_changed'
+select is((select count(*) from steward.audit_events where kind = 'name_changed'
            and (before::text ilike '%Sam%' or after::text ilike '%Sam%' or before::text ilike '%Leo%' or after::text ilike '%Leo%')),
           0::bigint, 'history keeps no old or new name');
 select is((select pg_temp.name_events('Avery')), 1::bigint, 'refused renames add nothing to history');
@@ -205,7 +205,7 @@ select is(pg_temp.rename_as('Avery', pg_temp.id('Blake'), 'Blake'), 'Blake', 'sa
 select is(pg_temp.name_events('Blake')::text, current_setting('t.before'), 'saving the same name adds nothing to history');
 
 -- The app still cannot change a name directly; S3.7's session rules hold -------------------
-select is(pg_temp.try_as('Avery', format('update public.people set display_name = %L where id = %L', 'Hack', pg_temp.id('Sam'))),
+select is(pg_temp.try_as('Avery', format('update steward.people set display_name = %L where id = %L', 'Hack', pg_temp.id('Sam'))),
           '42501', 'a direct update of a name is refused');
 insert into private.temporary_passwords (person_id, set_by) values (pg_temp.id('Casey'), pg_temp.id('Avery'));
 select is(pg_temp.rename_as('Casey', pg_temp.id('Casey'), 'Nope'), '42501', 'rename_person is refused while a temporary password stands');

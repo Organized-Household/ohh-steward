@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from './supabase-client';
 import { resetRedirectUrl } from '@ohh/shared';
 import { webAppEnv } from './env';
 import type { ServerSupabaseSettings } from './server-env';

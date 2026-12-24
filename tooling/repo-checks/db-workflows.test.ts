@@ -118,7 +118,7 @@ describe('db-dev-seed.yml (dev test households)', () => {
 
   it('the seed only adds rows, for accounts with no person, and never touches child addresses', () => {
     const seed = read('supabase/dev-seed/test-households.sql');
-    expect(seed).toContain('not exists (select 1 from public.people p where p.auth_user_id = u.id)');
+    expect(seed).toContain('not exists (select 1 from steward.people p where p.auth_user_id = u.id)');
     expect(seed).toContain("u.email not ilike '%@kids.ohh-steward.invalid'");
     expect(seed).not.toMatch(/\b(update|delete|truncate|drop|alter|grant|revoke)\b/i);
     expect(seed).not.toMatch(/@(?!kids\.ohh-steward\.invalid)[a-z0-9-]+\.[a-z]/i);

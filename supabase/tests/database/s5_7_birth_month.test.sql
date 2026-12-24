@@ -2,12 +2,12 @@
 -- Runs with `supabase test db` against a fresh local stack; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-set local search_path = public, extensions;
+set local search_path = steward, public, extensions;
 
 -- Refuse to run on a database that already holds households (never a shared or hosted database).
 do $$
 begin
-  if exists (select 1 from public.households) then
+  if exists (select 1 from steward.households) then
     raise exception 'birth month tests: the database is not empty; they run only on a fresh local database';
   end if;
 end $$;
@@ -21,7 +21,7 @@ create function pg_temp.id(p_name text) returns uuid
 language sql as $$ select id from t_ids where name = p_name $$;
 
 create function pg_temp.today(p_household text) returns date
-language sql as $$ select (now() at time zone time_zone)::date from public.households where id = pg_temp.id(p_household) $$;
+language sql as $$ select (now() at time zone time_zone)::date from steward.households where id = pg_temp.id(p_household) $$;
 
 create function pg_temp.make_household(p_key text, p_name text, p_owner_name text, p_time_zone text) returns void
 language plpgsql as $$
@@ -30,9 +30,9 @@ declare
   v_owner uuid := gen_random_uuid();
 begin
   set constraints all deferred;
-  insert into public.households (id, name, owner_person_id, time_zone)
+  insert into steward.households (id, name, owner_person_id, time_zone)
     values (v_household, p_name, v_owner, p_time_zone);
-  insert into public.people (id, household_id, display_name, role, sign_in_type)
+  insert into steward.people (id, household_id, display_name, role, sign_in_type)
     values (v_owner, v_household, p_owner_name, 'parent', 'email');
   set constraints all immediate;
   insert into t_ids values (p_key, v_household), (p_key || '_owner', v_owner);
@@ -43,7 +43,7 @@ language plpgsql as $$
 declare
   v_id uuid := gen_random_uuid();
 begin
-  insert into public.people (id, household_id, display_name, role, sign_in_type, birth_month)
+  insert into steward.people (id, household_id, display_name, role, sign_in_type, birth_month)
     values (v_id, pg_temp.id(p_household), p_name, 'child', 'none', p_birth_month);
   insert into t_ids values (p_key, v_id);
 end $$;
@@ -75,20 +75,20 @@ language sql as $$
   select coalesce((select data_type from information_schema.columns
                    where table_schema = p_schema and table_name = p_table and column_name = p_column), 'none')
 $$;
-select is(pg_temp.col_type('public', 'people', 'birth_date'), 'none', 'people has no birth date column any more');
-select is(pg_temp.col_type('public', 'people', 'birth_month'), 'date', 'people has a birth month column, a date (always the 1st)');
+select is(pg_temp.col_type('steward', 'people', 'birth_date'), 'none', 'people has no birth date column any more');
+select is(pg_temp.col_type('steward', 'people', 'birth_month'), 'date', 'people has a birth month column, a date (always the 1st)');
 select is(pg_temp.col_type('private', 'invites', 'birth_date'), 'none', 'invites have no birth date column any more');
 select is(pg_temp.col_type('private', 'invites', 'birth_month'), 'date', 'invites have a birth month column, a date');
 select pg_temp.add_child('k_kid', 'k', 'Veera Aalto', pg_temp.month_before('k', 10));
-select is(pg_temp.state_of(format('update public.people set birth_month = %L where id = %L',
+select is(pg_temp.state_of(format('update steward.people set birth_month = %L where id = %L',
                                   pg_temp.month_before('k', 10) + 14, pg_temp.id('k_kid'))),
           '23514', 'a birth month that is not the 1st is refused');
 select ok(exists (select 1 from pg_constraint where conrelid = 'private.invites'::regclass and conname = 'invites_birth_month_first_day')
-          and exists (select 1 from pg_constraint where conrelid = 'public.people'::regclass and conname = 'people_birth_month_first_day'),
+          and exists (select 1 from pg_constraint where conrelid = 'steward.people'::regclass and conname = 'people_birth_month_first_day'),
           'people and invites keep only the 1st of a month');
-select ok(not has_column_privilege('authenticated', 'public.people', 'birth_month', 'SELECT')
-          and not has_column_privilege('authenticated', 'public.people', 'birth_month', 'INSERT')
-          and not has_column_privilege('authenticated', 'public.people', 'birth_month', 'UPDATE'),
+select ok(not has_column_privilege('authenticated', 'steward.people', 'birth_month', 'SELECT')
+          and not has_column_privilege('authenticated', 'steward.people', 'birth_month', 'INSERT')
+          and not has_column_privilege('authenticated', 'steward.people', 'birth_month', 'UPDATE'),
           'signed-in callers may not read or write the birth month directly, as before');
 
 -- 2. When a child counts as 18 (B-2) --------------------------------------------------------
@@ -111,10 +111,10 @@ select ok(not private.is_minor(pg_temp.id('k_past')), 'Kiritimati: from the 1st 
 select ok(private.is_minor(pg_temp.id('p_in')), 'Pago Pago: in the 18th birthday month there, under 18');
 select ok(not private.is_minor(pg_temp.id('p_past')), 'Pago Pago: from the 1st of the month after, 18');
 select is(private.is_minor(pg_temp.id('k_in')),
-          private.minor_on((select birth_month from public.people where id = pg_temp.id('k_in')), pg_temp.today('k')),
+          private.minor_on((select birth_month from steward.people where id = pg_temp.id('k_in')), pg_temp.today('k')),
           'Kiritimati: is_minor reads the date in the household time zone');
 select is(private.is_minor(pg_temp.id('p_in')),
-          private.minor_on((select birth_month from public.people where id = pg_temp.id('p_in')), pg_temp.today('p')),
+          private.minor_on((select birth_month from steward.people where id = pg_temp.id('p_in')), pg_temp.today('p')),
           'Pago Pago: is_minor reads the date in the household time zone');
 
 -- 3. The month range (B-4) ------------------------------------------------------------------
@@ -128,39 +128,39 @@ select is(pg_temp.state_of(format('select private.child_birth_month(%L, 2015, 13
 select is(pg_temp.state_of(format('select private.child_birth_month(%L, 99, 6)', pg_temp.id('p'))), '22023', 'a two-digit year is refused');
 
 -- 4. Old signatures are gone; the new ones keep the same grants (approval note 2) -----------
-select ok(to_regprocedure('public.create_child(uuid, text, date, public.sign_in_type, text, uuid)') is null
-          and to_regprocedure('public.prepare_add_child(text, date, public.sign_in_type, text)') is null
-          and to_regprocedure('private.check_new_child(uuid, text, date, public.sign_in_type, text)') is null,
+select ok(to_regprocedure('steward.create_child(uuid, text, date, steward.sign_in_type, text, uuid)') is null
+          and to_regprocedure('steward.prepare_add_child(text, date, steward.sign_in_type, text)') is null
+          and to_regprocedure('private.check_new_child(uuid, text, date, steward.sign_in_type, text)') is null,
           'add a child: the forms that took a date are gone');
-select ok(to_regprocedure('public.create_invite(text, public.person_role, date, text)') is null
-          and to_regprocedure('private.check_new_invite(uuid, text, public.person_role, date, text)') is null,
+select ok(to_regprocedure('steward.create_invite(text, steward.person_role, date, text)') is null
+          and to_regprocedure('private.check_new_invite(uuid, text, steward.person_role, date, text)') is null,
           'invites: the forms that took a date are gone');
 select ok(to_regprocedure('private.check_child_birth_date()') is null, 'the old birth date trigger function is gone');
-select ok(not has_function_privilege('anon', 'public.prepare_add_child(text, integer, integer, public.sign_in_type, text)', 'execute')
-          and has_function_privilege('authenticated', 'public.prepare_add_child(text, integer, integer, public.sign_in_type, text)', 'execute'),
+select ok(not has_function_privilege('anon', 'steward.prepare_add_child(text, integer, integer, steward.sign_in_type, text)', 'execute')
+          and has_function_privilege('authenticated', 'steward.prepare_add_child(text, integer, integer, steward.sign_in_type, text)', 'execute'),
           'prepare_add_child: signed-in callers only, as before');
-select ok(not has_function_privilege('anon', 'public.create_child(uuid, text, integer, integer, public.sign_in_type, text, uuid)', 'execute')
-          and not has_function_privilege('authenticated', 'public.create_child(uuid, text, integer, integer, public.sign_in_type, text, uuid)', 'execute')
-          and has_function_privilege('service_role', 'public.create_child(uuid, text, integer, integer, public.sign_in_type, text, uuid)', 'execute'),
+select ok(not has_function_privilege('anon', 'steward.create_child(uuid, text, integer, integer, steward.sign_in_type, text, uuid)', 'execute')
+          and not has_function_privilege('authenticated', 'steward.create_child(uuid, text, integer, integer, steward.sign_in_type, text, uuid)', 'execute')
+          and has_function_privilege('service_role', 'steward.create_child(uuid, text, integer, integer, steward.sign_in_type, text, uuid)', 'execute'),
           'create_child: the server only, as before');
-select ok(not has_function_privilege('anon', 'public.create_invite(text, public.person_role, integer, integer, text)', 'execute')
-          and has_function_privilege('authenticated', 'public.create_invite(text, public.person_role, integer, integer, text)', 'execute'),
+select ok(not has_function_privilege('anon', 'steward.create_invite(text, steward.person_role, integer, integer, text)', 'execute')
+          and has_function_privilege('authenticated', 'steward.create_invite(text, steward.person_role, integer, integer, text)', 'execute'),
           'create_invite: signed-in callers only, as before');
-select ok(not has_function_privilege('authenticated', 'private.check_new_child(uuid, text, integer, integer, public.sign_in_type, text)', 'execute')
-          and not has_function_privilege('authenticated', 'private.check_new_invite(uuid, text, public.person_role, integer, integer, text)', 'execute')
+select ok(not has_function_privilege('authenticated', 'private.check_new_child(uuid, text, integer, integer, steward.sign_in_type, text)', 'execute')
+          and not has_function_privilege('authenticated', 'private.check_new_invite(uuid, text, steward.person_role, integer, integer, text)', 'execute')
           and not has_function_privilege('authenticated', 'private.child_birth_month(uuid, integer, integer)', 'execute')
           and not has_function_privilege('authenticated', 'private.minor_on(date, date)', 'execute')
           and not has_function_privilege('authenticated', 'private.adult_from(date)', 'execute'),
           'the private helpers are not callable by signed-in callers');
 select is((select count(*)::int from pg_proc p
-           where p.oid in (to_regprocedure('public.prepare_add_child(text, integer, integer, public.sign_in_type, text)'),
-                           to_regprocedure('public.create_child(uuid, text, integer, integer, public.sign_in_type, text, uuid)'),
-                           to_regprocedure('public.create_invite(text, public.person_role, integer, integer, text)'),
-                           to_regprocedure('private.check_new_child(uuid, text, integer, integer, public.sign_in_type, text)'),
-                           to_regprocedure('private.check_new_invite(uuid, text, public.person_role, integer, integer, text)'))
+           where p.oid in (to_regprocedure('steward.prepare_add_child(text, integer, integer, steward.sign_in_type, text)'),
+                           to_regprocedure('steward.create_child(uuid, text, integer, integer, steward.sign_in_type, text, uuid)'),
+                           to_regprocedure('steward.create_invite(text, steward.person_role, integer, integer, text)'),
+                           to_regprocedure('private.check_new_child(uuid, text, integer, integer, steward.sign_in_type, text)'),
+                           to_regprocedure('private.check_new_invite(uuid, text, steward.person_role, integer, integer, text)'))
              and p.prosecdef and p.proconfig = array['search_path=""']), 5,
           'the five new forms run as definer with an empty search path, as before');
-select is(pg_temp.state_of($$select public.prepare_add_child('Leo', '2018-01-01'::date, 'none', null)$$), '42883',
+select is(pg_temp.state_of($$select steward.prepare_add_child('Leo', '2018-01-01'::date, 'none', null)$$), '42883',
           'a call that sends a full date finds no function');
 
 select * from finish();

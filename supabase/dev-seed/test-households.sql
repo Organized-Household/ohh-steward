@@ -23,14 +23,14 @@ begin
       and u.email not ilike '%@kids.ohh-steward.invalid'
       and u.deleted_at is null
       and coalesce(u.is_anonymous, false) = false
-      and not exists (select 1 from public.people p where p.auth_user_id = u.id)
+      and not exists (select 1 from steward.people p where p.auth_user_id = u.id)
     order by u.created_at, u.id
   loop
     v_household := gen_random_uuid();
     v_person := gen_random_uuid();
-    insert into public.households (id, name, owner_person_id, time_zone)
+    insert into steward.households (id, name, owner_person_id, time_zone)
       values (v_household, 'Test household', v_person, 'America/Toronto');
-    insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+    insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
       values (v_person, v_household, v_user.id, 'Test parent', 'parent', 'email');
     v_count := v_count + 1;
   end loop;

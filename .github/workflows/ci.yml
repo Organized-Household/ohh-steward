@@ -2,8 +2,8 @@ name: CI
 
 on:
   pull_request:
-    # stories/family-testing, -2, -3, stories/batch-4, -5, -6 and stories/stripe: holding branches (owner, Dec 13, 14, 20 and 21)
-    branches: [dev, main, stories/family-testing, stories/family-testing-2, stories/family-testing-3, stories/batch-4, stories/batch-5, stories/batch-6, stories/stripe]
+    # stories/family-testing, -2, -3, stories/batch-4, -5, -6 stories/stripe and stories/keeper-share: holding branches (owner, Dec 13, 14, 20, 21 and 23)
+    branches: [dev, main, stories/family-testing, stories/family-testing-2, stories/family-testing-3, stories/batch-4, stories/batch-5, stories/batch-6, stories/stripe, stories/keeper-share]
 
 permissions:
   contents: read
@@ -167,7 +167,7 @@ jobs:
         run: bash supabase/dev-sample/test/test-remove-test-account.sh
       - name: Generated types match
         run: |
-          supabase gen types typescript --schema public > "$RUNNER_TEMP/database.types.ts"
+          supabase gen types typescript --schema steward > "$RUNNER_TEMP/database.types.ts"
           diff -u packages/shared/src/database.types.ts "$RUNNER_TEMP/database.types.ts"
       - name: Upload the generated types when they differ
         if: failure()

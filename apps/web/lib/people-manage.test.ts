@@ -34,6 +34,9 @@ function fakeDeps(over: Partial<PeopleManageDeps> = {}, outcome: ChangeOutcome =
       calls.push(`unblock:${id}`);
       return true;
     },
+    // STEW-190: no other app uses the sign-in unless a test says so (not recorded in calls).
+    signInInUse: async () => false,
+    signInUsedByOtherApp: async () => false,
     deleteSignIn: async (id) => {
       calls.push(`deleteSignIn:${id}`);
       return true;
@@ -163,5 +166,83 @@ describe('the database answer (changeOutcome)', () => {
   });
   it('blocks for 100 years', () => {
     expect(BAN_DURATION).toBe('876000h');
+  });
+});
+
+describe('STEW-190: deleting a member keeps a login another OHh app still uses', () => {
+  it('lifts Steward\'s own ban instead of deleting when Keeper uses the login', async () => {
+    const { calls, logs, deps } = fakeDeps();
+    deps.signInInUse = async (id) => {
+      calls.push(`inUse:${id}`);
+      return true;
+    };
+    expect((await handlePeopleManage(post({ action: 'delete', personId: PERSON }), deps)).status).toBe(204);
+    expect(calls).toContain(`inUse:${PERSON_AUTH}`);
+    expect(calls).toContain(`unblock:${PERSON_AUTH}`);
+    expect(calls).not.toContain(`deleteSignIn:${PERSON_AUTH}`);
+    expect(logs).toEqual([`people-manage: Auth user ${PERSON_AUTH} kept: still used by another app`]);
+  });
+
+  it('deletes the login when nothing else uses it', async () => {
+    const { calls, deps } = fakeDeps();
+    deps.signInInUse = async (id) => {
+      calls.push(`inUse:${id}`);
+      return false;
+    };
+    expect((await handlePeopleManage(post({ action: 'delete', personId: PERSON }), deps)).status).toBe(204);
+    expect(calls).toContain(`deleteSignIn:${PERSON_AUTH}`);
+    expect(calls).not.toContain(`unblock:${PERSON_AUTH}`);
+  });
+
+  it('deletes nothing and reports when the check fails', async () => {
+    const { calls, deps } = fakeDeps();
+    deps.signInInUse = async () => {
+      throw new Error('down');
+    };
+    expect((await handlePeopleManage(post({ action: 'delete', personId: PERSON }), deps)).status).toBe(500);
+    expect(calls).not.toContain(`deleteSignIn:${PERSON_AUTH}`);
+  });
+
+  it('remove and restore never ask', async () => {
+    const { deps } = fakeDeps();
+    let asked = false;
+    deps.signInInUse = async () => {
+      asked = true;
+      return true;
+    };
+    await handlePeopleManage(post({ action: 'remove', personId: PERSON }), deps);
+    await handlePeopleManage(post({ action: 'restore', personId: PERSON }), deps);
+    expect(asked).toBe(false);
+  });
+});
+
+describe('STEW-192: removing a member never bans a login another OHh app uses', () => {
+  it('skips the ban and logs when Keeper uses the login', async () => {
+    const { calls, logs, deps } = fakeDeps();
+    deps.signInUsedByOtherApp = async () => true;
+    expect((await handlePeopleManage(post({ action: 'remove', personId: PERSON }), deps)).status).toBe(204);
+    expect(calls).not.toContain(`block:${PERSON_AUTH}`);
+    expect(logs).toEqual([`people-manage: Auth user ${PERSON_AUTH} not blocked: still used by another app`]);
+  });
+
+  it('bans as before when nothing else uses it', async () => {
+    const { calls, deps } = fakeDeps();
+    expect((await handlePeopleManage(post({ action: 'remove', personId: PERSON }), deps)).status).toBe(204);
+    expect(calls).toContain(`block:${PERSON_AUTH}`);
+  });
+
+  it('does not ban when the check fails', async () => {
+    const { calls, deps } = fakeDeps();
+    deps.signInUsedByOtherApp = async () => {
+      throw new Error('down');
+    };
+    expect((await handlePeopleManage(post({ action: 'remove', personId: PERSON }), deps)).status).toBe(204);
+    expect(calls).not.toContain(`block:${PERSON_AUTH}`);
+  });
+
+  it('restore still unblocks', async () => {
+    const { calls, deps } = fakeDeps();
+    expect((await handlePeopleManage(post({ action: 'restore', personId: PERSON }), deps)).status).toBe(204);
+    expect(calls).toContain(`unblock:${PERSON_AUTH}`);
   });
 });

@@ -3,12 +3,12 @@
 -- as PostgREST sends it. Runs with `supabase test db` against a fresh local stack; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-set local search_path = public, extensions;
+set local search_path = steward, public, extensions;
 
 -- Refuse to run on a database that already holds households (never a shared or hosted database).
 do $$
 begin
-  if exists (select 1 from public.households) then
+  if exists (select 1 from steward.households) then
     raise exception 'visibility switch tests: the database is not empty; they run only on a fresh local database';
   end if;
 end $$;
@@ -31,16 +31,16 @@ begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
   set constraints all deferred;
-  insert into public.households (id, name, owner_person_id, time_zone)
+  insert into steward.households (id, name, owner_person_id, time_zone)
     values (v_household, p_name, v_owner, 'America/Toronto');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
     values (v_owner, v_household, v_user, p_owner, 'parent', 'email');
   set constraints all immediate;
   insert into t_ids values (p_name, v_household), (p_owner, v_owner);
   return v_household;
 end $$;
 
-create function pg_temp.add_person(p_household text, p_name text, p_role public.person_role,
+create function pg_temp.add_person(p_household text, p_name text, p_role steward.person_role,
                                    p_birth date default null) returns uuid
 language plpgsql as $$
 declare
@@ -49,7 +49,7 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
     values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', date_trunc('month', p_birth)::date);
   insert into t_ids values (p_name, v_id);
   return v_id;
@@ -61,7 +61,7 @@ language plpgsql as $$
 declare
   v_user uuid;
 begin
-  select auth_user_id into v_user from public.people where id = pg_temp.id(p_person);
+  select auth_user_id into v_user from steward.people where id = pg_temp.id(p_person);
   perform set_config('request.jwt.claims', json_build_object('sub', v_user)::text, true);
 end $$;
 
@@ -103,32 +103,32 @@ end $$;
 
 
 create function pg_temp.budget_of(p_person text) returns uuid
-language sql as $$ select id from public.budgets where owner_person_id = pg_temp.id(p_person) $$;
+language sql as $$ select id from steward.budgets where owner_person_id = pg_temp.id(p_person) $$;
 create function pg_temp.household_budget(p_household text) returns uuid
-language sql as $$ select id from public.budgets where household_id = pg_temp.id(p_household) and kind = 'household' $$;
+language sql as $$ select id from steward.budgets where household_id = pg_temp.id(p_household) and kind = 'household' $$;
 
 -- The phone's save, as the named person: 'ok:<rows>' or the SQLSTATE.
 create function pg_temp.switch_as(p_person text, p_household text, p_value boolean) returns text
 language sql as $$
   select pg_temp.try_as(p_person, format(
-    'update public.households set parent_visibility = %L where id = %L returning parent_visibility', p_value, pg_temp.id(p_household)))
+    'update steward.households set parent_visibility = %L where id = %L returning parent_visibility', p_value, pg_temp.id(p_household)))
 $$;
 
 create function pg_temp.visibility(p_household text) returns boolean
-language sql as $$ select parent_visibility from public.households where id = pg_temp.id(p_household) $$;
+language sql as $$ select parent_visibility from steward.households where id = pg_temp.id(p_household) $$;
 
 -- Whether a budget is in the named person's my_budgets() (the picker's list).
 create function pg_temp.lists(p_person text, p_budget uuid) returns boolean
 language sql as $$
-  select pg_temp.count_as(p_person, format('select count(*) from public.my_budgets() where id = %L', p_budget)) = 1
+  select pg_temp.count_as(p_person, format('select count(*) from steward.my_budgets() where id = %L', p_budget)) = 1
 $$;
 
 create function pg_temp.unread_as(p_person text) returns bigint
-language sql as $$ select pg_temp.count_as(p_person, 'select count(*) from public.notices where read_at is null') $$;
+language sql as $$ select pg_temp.count_as(p_person, 'select count(*) from steward.notices where read_at is null') $$;
 
 create function pg_temp.history(p_household text) returns bigint
 language sql as $$
-  select count(*) from public.audit_events where household_id = pg_temp.id(p_household) and kind = 'visibility_changed'
+  select count(*) from steward.audit_events where household_id = pg_temp.id(p_household) and kind = 'visibility_changed'
 $$;
 
 -- Setup ------------------------------------------------------------------------------
@@ -150,7 +150,7 @@ select is(pg_temp.unread_as('Pat'), 0::bigint, 'the owner who made the change ha
 select is(pg_temp.unread_as('Kit'), 0::bigint, 'a child has none');
 select is(pg_temp.unread_as('Ada'), 0::bigint, 'an other adult has none');
 select is(pg_temp.history('Oaks'), 1::bigint, 'the history has one visibility entry');
-select is((select actor_person_id from public.audit_events where household_id = pg_temp.id('Oaks') and kind = 'visibility_changed'),
+select is((select actor_person_id from steward.audit_events where household_id = pg_temp.id('Oaks') and kind = 'visibility_changed'),
   pg_temp.id('Pat'), 'the history entry names the owner');
 
 -- AC2 (TC-5.3-2): the pickers change at once ------------------------------------------
@@ -160,7 +160,7 @@ select ok(pg_temp.lists('Sam', pg_temp.household_budget('Oaks')) and pg_temp.lis
   'both still have the household budget');
 select ok(pg_temp.lists('Sam', pg_temp.budget_of('Kit')) and pg_temp.lists('Sam', pg_temp.budget_of('Sam')),
   'the other parent still has their own and the child''s budget');
-select is(pg_temp.count_as('Sam', format('select count(*) from public.budgets where id = %L', pg_temp.budget_of('Pat'))), 0::bigint,
+select is(pg_temp.count_as('Sam', format('select count(*) from steward.budgets where id = %L', pg_temp.budget_of('Pat'))), 0::bigint,
   'the owner''s budget is not readable to the other parent at all');
 
 -- Turning it back on -------------------------------------------------------------------
@@ -179,9 +179,9 @@ select is(pg_temp.switch_as('Ada', 'Oaks', false), '42501', 'an other adult''s s
 select is(pg_temp.switch_as('Eve', 'Oaks', false), 'ok:0', 'another household''s owner reaches no row');
 select is(pg_temp.visibility('Oaks'), true, 'the setting is unchanged after every refusal');
 select ok(pg_temp.unread_as('Sam') = 2 and pg_temp.history('Oaks') = 2, 'the refusals write no notice and no history');
-select is(pg_temp.try_as('Pat', format('update public.households set name = %L where id = %L', 'Other', pg_temp.id('Oaks'))),
+select is(pg_temp.try_as('Pat', format('update steward.households set name = %L where id = %L', 'Other', pg_temp.id('Oaks'))),
   '42501', 'the owner''s update reaches parent visibility only');
-select ok(not has_table_privilege('anon', 'public.households', 'update'), 'anon cannot update households');
+select ok(not has_table_privilege('anon', 'steward.households', 'update'), 'anon cannot update households');
 select is(pg_temp.visibility('Elms'), true, 'the other household is untouched');
 
 select * from finish();

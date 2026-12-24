@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from './supabase-client';
 import type Stripe from 'stripe';
 import { PLAN_IDS, BILLING_PERIODS, type BillingPeriod, type PlanId } from '@ohh/shared';
 import type { CheckoutDeps, HouseholdForCheckout, SessionSummary } from './checkout';

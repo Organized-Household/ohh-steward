@@ -2,7 +2,8 @@
 
 import type { CSSProperties, FormEvent } from 'react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   BILLING_PERIODS,
   PLAN_IDS,
@@ -23,11 +24,14 @@ import {
   ageStatementFor,
   browserCurrency,
   browserTimeZone,
+  checkExistingRegisterForm,
   checkRegisterForm,
   sendRegistration,
   type RegisterField,
 } from '../../lib/register-form';
 import { CHECKOUT_TAB_KEY, CHECKOUT_TEXT, retryCheckout } from '../../lib/checkout-client';
+import { createClient } from '../../lib/supabase-client';
+import { EXISTING_TEXT, sendExisting, signInExisting, verifyExistingCode, type ExistingAuth } from '../../lib/register-existing-client';
 import styles from './register.module.css';
 
 // S4.2 sign-up page (DIP-S4.2 D-1, D-2, B-5, R-1), from the WebRegister mockup with the owner's plans
@@ -88,7 +92,16 @@ export function canSubmit(busy: boolean, ageConfirmed: boolean): boolean {
   return ageConfirmed && !busy;
 }
 
-export function RegisterDone({ storeLinks, paymentNotStarted = false }: { storeLinks: StoreLinks; paymentNotStarted?: boolean }) {
+export function RegisterDone({
+  storeLinks,
+  paymentNotStarted = false,
+  existing = false,
+}: {
+  storeLinks: StoreLinks;
+  paymentNotStarted?: boolean;
+  /** STEW-193: a household made for an existing OHh login; no email to check. */
+  existing?: boolean;
+}) {
   return (
     <section className={styles.done} aria-labelledby="register-done">
       <div className={styles.doneIcon} aria-hidden="true">
@@ -97,10 +110,10 @@ export function RegisterDone({ storeLinks, paymentNotStarted = false }: { storeL
         </svg>
       </div>
       <h1 id="register-done" className={`${styles.display} ${styles.title}`}>
-        {REGISTER_TEXT.doneTitle}
+        {existing ? EXISTING_TEXT.doneTitle : REGISTER_TEXT.doneTitle}
       </h1>
-      <p className={styles.doneLead}>{REGISTER_TEXT.doneLead}</p>
-      <p className={styles.doneNote}>{REGISTER_TEXT.doneExisting}</p>
+      <p className={styles.doneLead}>{existing ? EXISTING_TEXT.doneLead : REGISTER_TEXT.doneLead}</p>
+      {existing ? null : <p className={styles.doneNote}>{REGISTER_TEXT.doneExisting}</p>}
       {paymentNotStarted ? (
         <p className={styles.doneNote} role="alert">
           {CHECKOUT_TEXT.paymentNotStarted}
@@ -158,11 +171,14 @@ export function RegisterContent({
   startPlan,
   storeLinks,
   paymentCancelled = false,
+  existing,
 }: {
   startPlan: PlanId;
   storeLinks: StoreLinks;
   /** STEW-87 B-3: back from Stripe without paying; the page only sets it while the free test is off. */
   paymentCancelled?: boolean;
+  /** STEW-193: "Sign in to start Steward" with an existing OHh login (/register/existing). */
+  existing?: { supabaseUrl: string; publishableKey: string };
 }) {
   const [plan, setPlan] = useState<PlanId>(startPlan);
   const [period, setPeriod] = useState<BillingPeriod>('yearly');
@@ -173,6 +189,16 @@ export function RegisterContent({
   const [done, setDone] = useState(false);
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [paymentNotStarted, setPaymentNotStarted] = useState(false);
+  // STEW-193: the existing login's client (memory only), and its two-step code when it has one.
+  const authRef = useRef<SupabaseClient | null>(null);
+  const [needCode, setNeedCode] = useState(false);
+  const [code, setCode] = useState('');
+  useEffect(() => {
+    if (!existing) return;
+    authRef.current = createClient(existing.supabaseUrl, existing.publishableKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+  }, [existing]);
 
   const fontVariables = {
     '--register-font-display': fonts.display.webStack,
@@ -181,10 +207,49 @@ export function RegisterContent({
 
   const field = (name: keyof Fields) => (text: string) => setFields((current) => ({ ...current, [name]: text }));
 
+  async function onSubmitExisting() {
+    const client = authRef.current;
+    const check = checkExistingRegisterForm({ ...fields, plan, period, timeZone: browserTimeZone(), currency: browserCurrency(), ageConfirmed });
+    if (!check.ok || !client) {
+      if (!check.ok) setErrors(check.errors);
+      return;
+    }
+    setErrors({});
+    setBusy(true);
+    const auth = client.auth as unknown as ExistingAuth;
+    const step = needCode ? await verifyExistingCode(code, auth) : await signInExisting(fields.email, fields.password, auth);
+    if (step.kind !== 'token') {
+      setBusy(false);
+      if (step.kind === 'code') setNeedCode(true);
+      else setMessage(step.message);
+      return;
+    }
+    const outcome = await sendExisting(check.value, step.token, (url, init) => fetch(url, init));
+    setBusy(false);
+    if (outcome.kind === 'pay') {
+      window.sessionStorage.setItem(CHECKOUT_TAB_KEY, outcome.sessionId);
+      window.location.assign(outcome.url);
+      return;
+    }
+    if (outcome.kind === 'created') {
+      setFields({ firstName: '', lastName: '', email: '', password: '' });
+      setPaymentNotStarted(outcome.paymentNotStarted === true);
+      setDone(true);
+    } else if (outcome.kind === 'fields') {
+      setErrors(outcome.errors);
+    } else {
+      setMessage(outcome.message);
+    }
+  }
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSubmit(busy, ageConfirmed)) return;
     setMessage(null);
+    if (existing) {
+      await onSubmitExisting();
+      return;
+    }
     const check = checkRegisterForm({ ...fields, plan, period, timeZone: browserTimeZone(), currency: browserCurrency(), ageConfirmed });
     if (!check.ok) {
       setErrors(check.errors);
@@ -232,12 +297,12 @@ export function RegisterContent({
         {paymentCancelled ? (
           <CheckoutCancelled />
         ) : done ? (
-          <RegisterDone storeLinks={storeLinks} paymentNotStarted={paymentNotStarted} />
+          <RegisterDone storeLinks={storeLinks} paymentNotStarted={paymentNotStarted} existing={Boolean(existing)} />
         ) : (
           <form className={styles.layout} onSubmit={onSubmit} noValidate>
             <div>
-              <h1 className={`${styles.display} ${styles.title}`}>{planText.title}</h1>
-              <p className={styles.lead}>{planText.lead}</p>
+              <h1 className={`${styles.display} ${styles.title}`}>{existing ? EXISTING_TEXT.title : planText.title}</h1>
+              <p className={styles.lead}>{existing ? EXISTING_TEXT.lead : planText.lead}</p>
 
               <section className={styles.card} aria-labelledby="plan-step">
                 <h2 id="plan-step" className={`${styles.display} ${styles.cardTitle}`}>
@@ -290,7 +355,7 @@ export function RegisterContent({
 
               <section className={styles.card} aria-labelledby="about-step">
                 <h2 id="about-step" className={`${styles.display} ${styles.cardTitle}`}>
-                  {REGISTER_TEXT.aboutStep}
+                  {existing ? EXISTING_TEXT.aboutStep : REGISTER_TEXT.aboutStep}
                 </h2>
                 <div className={styles.fields}>
                   <Input id="first-name" label="First name" value={fields.firstName} onChangeText={field('firstName')} maxLength={60} error={errors.firstName} />
@@ -300,14 +365,30 @@ export function RegisterContent({
                     id="password"
                     label="Password"
                     type="password"
-                    autoComplete="new-password"
-                    hint={AUTH_MESSAGES.passwordRule}
+                    autoComplete={existing ? 'current-password' : 'new-password'}
+                    hint={existing ? undefined : AUTH_MESSAGES.passwordRule}
                     value={fields.password}
                     onChangeText={field('password')}
                     error={errors.password}
                   />
+                  {existing && needCode ? (
+                    <Input
+                      id="two-step-code"
+                      label={EXISTING_TEXT.code}
+                      hint={EXISTING_TEXT.codeHint}
+                      keyboard="number-pad"
+                      maxLength={6}
+                      value={code}
+                      onChangeText={setCode}
+                    />
+                  ) : null}
                 </div>
                 <p className={styles.note}>{planText.nameNote}</p>
+                {existing ? null : (
+                  <p className={styles.note}>
+                    {EXISTING_TEXT.link} <Link href="/register/existing">{EXISTING_TEXT.linkAction}</Link>
+                  </p>
+                )}
               </section>
             </div>
 

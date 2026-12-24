@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from './supabase-client';
 import type Stripe from 'stripe';
 import { householdIdFrom, type SubscriptionNow, type VerifiedEvent, type WebhookDeps } from './stripe-webhook';
 import { paymentSettings, stripeClient } from './payments';

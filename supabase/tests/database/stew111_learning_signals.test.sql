@@ -3,13 +3,13 @@
 -- Invented names only. Runs with `supabase test db` against a fresh local stack; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-set local search_path = public, extensions;
+set local search_path = steward, public, extensions;
 
 -- Refuse to run on a database that already holds households (never a shared or hosted
 -- database), like the S2.5 access suite. The whole file stops here, which CI reports as a failure.
 do $$
 begin
-  if exists (select 1 from public.households) then
+  if exists (select 1 from steward.households) then
     raise exception 'learning signals tests: the database is not empty; they run only on a fresh local database';
   end if;
 end $$;
@@ -30,16 +30,16 @@ begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
   set constraints all deferred;
-  insert into public.households (id, name, owner_person_id, time_zone)
+  insert into steward.households (id, name, owner_person_id, time_zone)
     values (v_household, p_name, v_owner, 'America/Toronto');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
     values (v_owner, v_household, v_user, p_owner, 'parent', 'email');
   set constraints all immediate;
   insert into t_ids values (p_name, v_household), (p_owner, v_owner);
   return v_household;
 end $$;
 
-create function pg_temp.add_person(p_household text, p_name text, p_role public.person_role,
+create function pg_temp.add_person(p_household text, p_name text, p_role steward.person_role,
                                    p_birth date default null) returns uuid
 language plpgsql as $$
 declare
@@ -48,7 +48,7 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
     values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', date_trunc('month', p_birth)::date);
   insert into t_ids values (p_name, v_id);
   return v_id;
@@ -60,7 +60,7 @@ language plpgsql as $$
 declare
   v_user uuid;
 begin
-  select auth_user_id into v_user from public.people where id = pg_temp.id(p_person);
+  select auth_user_id into v_user from steward.people where id = pg_temp.id(p_person);
   perform set_config('request.jwt.claims', json_build_object('sub', v_user)::text, true);
 end $$;
 
@@ -109,19 +109,19 @@ create function pg_temp.today() returns date
 language sql as $$ select (now() at time zone 'America/Toronto')::date $$;
 
 create function pg_temp.budget_of(p_person text) returns uuid
-language sql as $$ select id from public.budgets where owner_person_id = pg_temp.id(p_person) and kind = 'personal' $$;
+language sql as $$ select id from steward.budgets where owner_person_id = pg_temp.id(p_person) and kind = 'personal' $$;
 
 -- A balance record made directly (as the test owner).
-create function pg_temp.make_record(p_name text, p_person text, p_kind public.balance_record_kind,
+create function pg_temp.make_record(p_name text, p_person text, p_kind steward.balance_record_kind,
                                     p_opening numeric default 0, p_target numeric default null) returns uuid
 language plpgsql as $$
 declare
   v_id uuid;
 begin
-  insert into public.balance_records (household_id, budget_id, kind, name, currency, opening_balance,
+  insert into steward.balance_records (household_id, budget_id, kind, name, currency, opening_balance,
                                       target_amount, is_main_spending)
     select household_id, id, p_kind, p_name, currency, p_opening, p_target, p_kind = 'account'
-    from public.budgets where id = pg_temp.budget_of(p_person)
+    from steward.budgets where id = pg_temp.budget_of(p_person)
     returning id into v_id;
   insert into t_ids values (p_name, v_id);
   return v_id;
@@ -129,7 +129,7 @@ end $$;
 
 -- An entry made directly in a named record, signed in as the named person (the trigger needs one).
 create function pg_temp.entry(p_name text, p_person text, p_record text, p_category text, p_amount numeric,
-                              p_on date, p_direction public.transaction_direction default 'expense',
+                              p_on date, p_direction steward.transaction_direction default 'expense',
                               p_transfer uuid default null)
 returns uuid
 language plpgsql as $$
@@ -137,11 +137,11 @@ declare
   v_id uuid;
 begin
   perform pg_temp.claims_for(p_person);
-  insert into public.transactions (household_id, budget_id, balance_record_id, category_id, direction,
+  insert into steward.transactions (household_id, budget_id, balance_record_id, category_id, direction,
                                    amount, description, occurred_on, transfer_id)
     select r.household_id, r.budget_id, r.id, pg_temp.id(p_category), p_direction, p_amount, 'Test',
            p_on, p_transfer
-    from public.balance_records r where r.id = pg_temp.id(p_record)
+    from steward.balance_records r where r.id = pg_temp.id(p_record)
     returning id into v_id;
   perform set_config('request.jwt.claims', '', true);
   insert into t_ids values (p_name, v_id);
@@ -153,7 +153,7 @@ create function pg_temp.delete_entry(p_person text, p_name text) returns void
 language plpgsql as $$
 begin
   perform pg_temp.claims_for(p_person);
-  update public.transactions set deleted_at = now() where id = pg_temp.id(p_name);
+  update steward.transactions set deleted_at = now() where id = pg_temp.id(p_name);
   perform set_config('request.jwt.claims', '', true);
 end $$;
 
@@ -162,9 +162,9 @@ end $$;
 create function pg_temp.entered_ago(p_name text, p_days int) returns void
 language plpgsql as $$
 begin
-  alter table public.transactions disable trigger transactions_people;
-  update public.transactions set created_at = pg_temp.ago(p_days) where id = pg_temp.id(p_name);
-  alter table public.transactions enable trigger transactions_people;
+  alter table steward.transactions disable trigger transactions_people;
+  update steward.transactions set created_at = pg_temp.ago(p_days) where id = pg_temp.id(p_name);
+  alter table steward.transactions enable trigger transactions_people;
 end $$;
 
 -- Total rows in every table in public, to show the report changes nothing.
@@ -176,7 +176,7 @@ declare
   v_total bigint := 0;
 begin
   for v_table in select format('%I.%I', table_schema, table_name) from information_schema.tables
-                 where table_schema = 'public' and table_type = 'BASE TABLE' loop
+                 where table_schema = 'steward' and table_type = 'BASE TABLE' loop
     execute 'select count(*) from ' || v_table into v_count;
     v_total := v_total + v_count;
   end loop;
@@ -202,12 +202,12 @@ select pg_temp.add_person('Oaks', 'Lee', 'child', (current_date - interval '20 y
 select pg_temp.add_person('Oaks', 'Gus', 'child', (current_date - interval '12 years')::date);
 select pg_temp.make_household('Elms', 'Eve');
 select pg_temp.add_person('Elms', 'Ivy', 'child', (current_date - interval '9 years')::date);
-insert into public.categories (household_id, name) values (pg_temp.id('Oaks'), 'Food');
-insert into public.categories (household_id, name, kind) values (pg_temp.id('Oaks'), 'Pay', 'income');
-insert into t_ids select name, id from public.categories;
+insert into steward.categories (household_id, name) values (pg_temp.id('Oaks'), 'Food');
+insert into steward.categories (household_id, name, kind) values (pg_temp.id('Oaks'), 'Pay', 'income');
+insert into t_ids select name, id from steward.categories;
 
 -- Kit (10) joined 3 weeks ago, so 4 weeks are counted (that week to this one).
-update public.people set created_at = pg_temp.ago(21) where id = pg_temp.id('Kit');
+update steward.people set created_at = pg_temp.ago(21) where id = pg_temp.id('Kit');
 select pg_temp.make_record('KitCash', 'Kit', 'account', 100);
 -- M1: Kit's own entries this week, 1 week ago and 2 weeks ago.
 select pg_temp.entry('E0', 'Kit', 'KitCash', 'Pay', 3, pg_temp.today(), 'income');
@@ -230,13 +230,13 @@ select pg_temp.make_record('KitBike', 'Kit', 'goal', 500, 500);
 select pg_temp.make_record('KitTrip', 'Kit', 'goal', 100, 300);
 select pg_temp.make_record('KitDone', 'Kit', 'goal', 50, 50);
 select pg_temp.make_record('KitGone', 'Kit', 'goal', 900, 100);
-update public.balance_records set archived_at = now() where id = pg_temp.id('KitDone');
-update public.balance_records set deleted_at = now() where id = pg_temp.id('KitGone');
+update steward.balance_records set archived_at = now() where id = pg_temp.id('KitDone');
+update steward.balance_records set deleted_at = now() where id = pg_temp.id('KitGone');
 
 -- M3: a daily limit of 5 set 5 days ago, so 5 days are counted (5 days ago to yesterday).
-insert into public.daily_limits (household_id, child_person_id, amount)
+insert into steward.daily_limits (household_id, child_person_id, amount)
   values (pg_temp.id('Oaks'), pg_temp.id('Kit'), 5);
-update public.daily_limits set created_at = pg_temp.ago(5) where child_person_id = pg_temp.id('Kit');
+update steward.daily_limits set created_at = pg_temp.ago(5) where child_person_id = pg_temp.id('Kit');
 -- Over the limit 3 days ago (counts), 2 days ago but deleted (doesn't), today (not over yet),
 -- and 7 days ago, before the limit was set (doesn't).
 select pg_temp.entry('Over3', 'Kit', 'KitCash', 'Food', 10, pg_temp.today() - 3);
@@ -248,7 +248,7 @@ select pg_temp.entry('Over7', 'Kit', 'KitCash', 'Food', 10, pg_temp.today() - 7)
 select pg_temp.entry('Fine1', 'Kit', 'KitCash', 'Food', 4, pg_temp.today() - 1);
 
 -- Gus is deleted; Lee is 20; Pat is a parent; Max has nothing at all.
-update public.people set deleted_at = now() where id = pg_temp.id('Gus');
+update steward.people set deleted_at = now() where id = pg_temp.id('Gus');
 
 select plan(22);
 
@@ -287,8 +287,8 @@ select is((select array_agg(a order by n) from pg_proc, unnest(proargnames) with
         'goals_total', 'days_within_limit', 'days_counted']::text[],
   'D-8 1: the output columns are labels and counts only');
 select is((select count(*) from private.learning_signals() s
-           where exists (select 1 from public.people p where position(p.display_name in s::text) > 0)
-              or exists (select 1 from public.households h where position(h.name in s::text) > 0)),
+           where exists (select 1 from steward.people p where position(p.display_name in s::text) > 0)
+              or exists (select 1 from steward.households h where position(h.name in s::text) > 0)),
   0::bigint, 'D-8 1: no person or household name appears anywhere in the output');
 select ok((select bool_and(household_label ~ '^household-[0-9a-f]{8}$' and child_label ~ '^child-[0-9a-f]{8}$')
            from private.learning_signals()),

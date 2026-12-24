@@ -1,5 +1,5 @@
 import { HIDDEN_CHILD_EMAIL_DOMAIN, checkAddChild, type AddChildError, type AddChildInput } from '@ohh/shared';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from './supabase-client';
 import { jsonResponse, readSmallJson } from './kid-sign-in';
 import type { ServerSupabaseSettings } from './server-env';
 

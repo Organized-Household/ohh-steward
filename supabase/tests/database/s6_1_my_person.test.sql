@@ -3,7 +3,7 @@
 -- Runs with `supabase test db` against a fresh local stack; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-set local search_path = public, extensions;
+set local search_path = steward, public, extensions;
 
 select plan(16);
 
@@ -24,9 +24,9 @@ begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
   set constraints all deferred;
-  insert into public.households (id, name, owner_person_id, time_zone)
+  insert into steward.households (id, name, owner_person_id, time_zone)
     values (v_household, p_name, v_owner, 'America/Toronto');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
     values (v_owner, v_household, v_user, p_owner, 'parent', 'email');
   set constraints all immediate;
   insert into t_ids values (p_name, v_household), (p_owner, v_owner);
@@ -34,7 +34,7 @@ begin
   return v_household;
 end $$;
 
-create function pg_temp.add_person(p_household text, p_name text, p_role public.person_role,
+create function pg_temp.add_person(p_household text, p_name text, p_role steward.person_role,
                                    p_birth date default null) returns uuid
 language plpgsql as $$
 declare
@@ -43,7 +43,7 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
     values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', date_trunc('month', p_birth)::date);
   insert into t_ids values (p_name, v_id);
   insert into t_users values (p_name, v_user);
@@ -76,7 +76,7 @@ begin
     select coalesce(string_agg(m.display_name || '/' || m.role || '/' || m.is_owner, ';'
                                order by m.display_name), '')
       into v_result
-      from public.my_person() m;
+      from steward.my_person() m;
     reset role;
   exception when others then
     reset role;
@@ -95,32 +95,32 @@ select pg_temp.add_person('a', 'Gran', 'other_adult');
 select pg_temp.add_person('a', 'Sam', 'child', (current_date - interval '11 years')::date);
 -- Rory is removed before Dana is added, so the household stays within 5 active people.
 select pg_temp.add_person('a', 'Rory', 'other_adult');
-update public.people set status = 'removed' where id = pg_temp.id('Rory');
+update steward.people set status = 'removed' where id = pg_temp.id('Rory');
 select pg_temp.add_person('a', 'Dana', 'other_adult');
-update public.people set deleted_at = now() where id = pg_temp.id('Dana');
+update steward.people set deleted_at = now() where id = pg_temp.id('Dana');
 select pg_temp.make_household('b', 'Pat');
 select pg_temp.add_stranger('Quinn');
 
 -- Shape -------------------------------------------------------------------------------
 select ok(
   (select pg_get_function_result(p.oid) from pg_proc p
-     where p.oid = 'public.my_person()'::regprocedure)
+     where p.oid = 'steward.my_person()'::regprocedure)
   = 'TABLE(display_name text, role person_role, is_owner boolean, person_id uuid, is_minor boolean, body_font text, color_pair text)',
   'my_person() returns display_name, role, is_owner, person_id, is_minor, the caller''s own body_font and color_pair only (batch 2 people-columns fix; S1.7; STEW-144)');
-select ok((select prosecdef from pg_proc where oid = 'public.my_person()'::regprocedure),
+select ok((select prosecdef from pg_proc where oid = 'steward.my_person()'::regprocedure),
   'my_person() is security definer');
 select ok((select proconfig @> array['search_path=""'] from pg_proc
-             where oid = 'public.my_person()'::regprocedure),
+             where oid = 'steward.my_person()'::regprocedure),
   'my_person() has an empty search_path');
 
 -- Grants --------------------------------------------------------------------------------
-select ok(has_function_privilege('authenticated', 'public.my_person()', 'EXECUTE'),
+select ok(has_function_privilege('authenticated', 'steward.my_person()', 'EXECUTE'),
   'signed-in callers can run my_person()');
-select ok(not has_function_privilege('anon', 'public.my_person()', 'EXECUTE'),
+select ok(not has_function_privilege('anon', 'steward.my_person()', 'EXECUTE'),
   'anonymous callers cannot run my_person()');
 select ok(not exists (
     select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-    where p.oid = 'public.my_person()'::regprocedure and a.grantee = 0),
+    where p.oid = 'steward.my_person()'::regprocedure and a.grantee = 0),
   'my_person() is not granted to public');
 
 -- TC-6.1-1: each person gets their own row ------------------------------------------
@@ -138,7 +138,7 @@ select is(pg_temp.me_as('Quinn'), '', 'an account with no person gets no row');
 select is(pg_temp.me_as('Rory'), '', 'a removed person gets no row');
 select is(pg_temp.me_as('Dana'), '', 'a deleted person gets no row');
 select is(pg_temp.me_as('Pat'), 'Pat/parent/true', 'a parent of another household gets only their own row');
-select ok(not has_column_privilege('authenticated', 'public.people', 'auth_user_id', 'SELECT'),
+select ok(not has_column_privilege('authenticated', 'steward.people', 'auth_user_id', 'SELECT'),
   'signed-in callers still cannot read people.auth_user_id');
 
 select * from finish();
