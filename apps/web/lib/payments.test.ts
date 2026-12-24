@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { paymentProblems, paymentSettings, paymentsOffLine } from './payments';
+import { paymentProblems, paymentSettings, paymentsOffLine, stripeTestMode } from './payments';
 
 // Why payments are off on the stories/stripe preview, by setting name only (never a value).
 const KEY = 'sk_test_' + 'A1b2C3d4E5f6G7h8I9j0';
@@ -64,5 +64,14 @@ describe('paymentProblems', () => {
     ]);
     expect(paymentProblems({ ...good, STRIPE_SECRET_KEY: '   ' }, false)).toEqual(['STRIPE_SECRET_KEY missing']);
     expect(paymentSettings({ ...good, STRIPE_PRICE_FAMILY_YEARLY: '"price_1UpJeTDxyi6ez7ZB"' }, false)).toBeNull();
+  });
+});
+
+describe('stripeTestMode (test-card banner)', () => {
+  it('is on only with test-mode Stripe settings and the free test off', () => {
+    expect(stripeTestMode(good, false)).toBe(true);
+    expect(stripeTestMode(good, true)).toBe(false);
+    expect(stripeTestMode({ ...good, STRIPE_SECRET_KEY: 'sk_live_' + 'A1b2C3d4E5f6G7h8I9j0' }, false)).toBe(false);
+    expect(stripeTestMode({}, false)).toBe(false);
   });
 });

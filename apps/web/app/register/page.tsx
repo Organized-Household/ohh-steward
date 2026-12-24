@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { STORE_LINKS } from '@ohh/shared';
+import { stripeTestMode } from '../../lib/payments';
 import { FREE_TEST } from '../home-content';
 import { REGISTER_METADATA, initialPlan } from './plan';
 import { RegisterContent } from './register-content';
@@ -18,6 +19,11 @@ export default async function RegisterPage({ searchParams }: { searchParams: Sea
   // STEW-87 B-3: the "payment wasn't finished" view exists only while the free test is off.
   const paymentCancelled = !FREE_TEST && params.payment === 'cancelled';
   return (
-    <RegisterContent startPlan={initialPlan(params.plan)} storeLinks={STORE_LINKS} paymentCancelled={paymentCancelled} />
+    <RegisterContent
+      startPlan={initialPlan(params.plan)}
+      storeLinks={STORE_LINKS}
+      paymentCancelled={paymentCancelled}
+      stripeTest={stripeTestMode()}
+    />
   );
 }

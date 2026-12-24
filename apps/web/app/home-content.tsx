@@ -23,6 +23,8 @@ export const FREE_TEST = freeTestFrom(process.env.NEXT_PUBLIC_FREE_TEST);
 
 export const FREE_TEST_TEXT = {
   banner: "Free while we test. No card needed, and you won't be charged.",
+  // Owner, Dec 23: while Stripe runs in test mode (dev), testers pay with Stripe's public test card.
+  stripeTestBanner: "Testing: use card 4242 4242 4242 4242, any future date and any CVC. You won't be charged.",
   pricesLine: 'These are the prices after launch. Testers use it free.',
   join: 'Join the free test',
 } as const;
@@ -32,12 +34,16 @@ export function planButtonText(plan: Plan['id'], freeTest: boolean = FREE_TEST):
   return freeTest ? FREE_TEST_TEXT.join : PLAN_TEXT[plan].choose;
 }
 
-/** STEW-175: the banner at the top of the home and register pages, only while FREE_TEST. */
-export function FreeTestBanner({ freeTest = FREE_TEST }: { freeTest?: boolean }) {
-  if (!freeTest) return null;
+/**
+ * STEW-175: the banner at the top of the home and register pages while FREE_TEST. Owner, Dec 23: with the
+ * free test off, it comes back with the test-card words while Stripe runs in test mode (stripeTest, worked
+ * out on the server from the sk_test_ key, so it can't show with a live key).
+ */
+export function FreeTestBanner({ freeTest = FREE_TEST, stripeTest = false }: { freeTest?: boolean; stripeTest?: boolean }) {
+  if (!freeTest && !stripeTest) return null;
   return (
     <div className={styles.freeTest} role="note">
-      {FREE_TEST_TEXT.banner}
+      {freeTest ? FREE_TEST_TEXT.banner : FREE_TEST_TEXT.stripeTestBanner}
     </div>
   );
 }
@@ -206,7 +212,7 @@ export function StoreButton({ small, name, address }: { small: string; name: str
   );
 }
 
-export function HomeContent({ storeLinks }: { storeLinks: StoreLinks }) {
+export function HomeContent({ storeLinks, stripeTest = false }: { storeLinks: StoreLinks; stripeTest?: boolean }) {
   const fontVariables = {
     '--home-font-display': fonts.display.webStack,
     '--home-font-body': fonts.body.webStack,
@@ -214,7 +220,7 @@ export function HomeContent({ storeLinks }: { storeLinks: StoreLinks }) {
 
   return (
     <div className={styles.page} style={fontVariables}>
-      <FreeTestBanner />
+      <FreeTestBanner stripeTest={stripeTest} />
       <header className={styles.wrap}>
         <nav className={styles.nav} aria-label="Main">
           <a href="#top" className={styles.brand} aria-label="Steward home">
