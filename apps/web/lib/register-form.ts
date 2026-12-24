@@ -236,3 +236,26 @@ export function payAnswer(
   if (parsed.origin !== CHECKOUT_ORIGIN) return null;
   return { kind: 'pay', url: parsed.toString(), sessionId };
 }
+
+// STEW-193 (DIP-STEW-193 D-1): the short form for an existing OHh login, which brings its own email.
+export type ExistingFields = Omit<RegisterInput, 'email' | 'password'>;
+
+/** The sign-up rules without email and password, which come from the login. */
+export function checkExistingRegisterForm(raw: unknown):
+  | { ok: true; value: ExistingFields }
+  | { ok: false; errors: Partial<Record<RegisterField, string>> } {
+  const body = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+  // Placeholders stand in for the two fields this form doesn't have; they are dropped below.
+  const check = checkRegisterForm({ ...body, email: 'existing-login@example.com', password: 'Existing1login' });
+  if (!check.ok) {
+    const errors = { ...check.errors };
+    delete errors.email;
+    delete errors.password;
+    return { ok: false, errors };
+  }
+  const value: Partial<RegisterInput> = { ...check.value };
+  delete value.email;
+  delete value.password;
+  return { ok: true, value: value as ExistingFields };
+}
+
