@@ -1,5 +1,5 @@
 import { parsePeopleManageBody, type PeopleManageAction } from '@ohh/shared';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from './supabase-client';
 import { emptyResponse, jsonResponse, readSmallJson } from './kid-sign-in';
 import type { ServerSupabaseSettings } from './server-env';
 

@@ -20,7 +20,8 @@ if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(url)) {
 }
 
 const settings = { url, publishableKey, secretKey };
-const noSession = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
+// STEW-191: Steward's tables and functions are in the steward schema.
+const noSession = { db: { schema: 'steward' }, auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
 const admin = createClient(url, secretKey, noSession);
 
 interface Run {
@@ -78,11 +79,11 @@ async function household(name: string, ownerName: string): Promise<{ id: string;
   const code = await sql(
     `begin;
      set constraints all deferred;
-     insert into public.households (id, name, owner_person_id, time_zone) values (:'id', :'name', :'owner', 'America/Toronto');
-     insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+     insert into steward.households (id, name, owner_person_id, time_zone) values (:'id', :'name', :'owner', 'America/Toronto');
+     insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
        values (:'owner', :'id', :'auth', :'owner_name', 'parent', 'email');
      commit;
-     select login_code from public.households where id = :'id';`,
+     select login_code from steward.households where id = :'id';`,
     { id, name, owner: ownerId, auth: authId, owner_name: ownerName },
   );
   households.push(id);
@@ -100,7 +101,7 @@ async function child(householdId: string, name: string, username: string, pin: s
   const authId = await authUser(email, pin);
   const personId = randomUUID();
   await sql(
-    `insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, username, birth_month)
+    `insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type, username, birth_month)
      values (:'id', :'household', :'auth', :'name', 'child', 'username_pin', :'username', date_trunc('month', current_date - interval '11 years')::date);`,
     { id: personId, household: householdId, auth: authId, name, username },
   );
@@ -173,7 +174,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const id of households) await psql(`delete from public.households where id = :'id';`, { id });
+  for (const id of households) await psql(`delete from steward.households where id = :'id';`, { id });
   for (const id of authUsers) await admin.auth.admin.deleteUser(id);
 });
 
@@ -200,10 +201,10 @@ describe('child sign-in through the route (TC-3.2-1, TC-3.2-5)', () => {
   });
 
   it('sets first_signed_in_at on the first sign-in and keeps it on the second', async () => {
-    const first = await sql(`select first_signed_in_at from public.people where id = :'id';`, { id: sam.personId });
+    const first = await sql(`select first_signed_in_at from steward.people where id = :'id';`, { id: sam.personId });
     expect(first).not.toBe('');
     expect((await handleKidSignIn(signInRequest(a.code, 'sam', PIN), countedDeps().deps)).status).toBe(200);
-    expect(await sql(`select first_signed_in_at from public.people where id = :'id';`, { id: sam.personId })).toBe(first);
+    expect(await sql(`select first_signed_in_at from steward.people where id = :'id';`, { id: sam.personId })).toBe(first);
   });
 
   it('keeps the PIN only as Auth\'s hash', async () => {
@@ -301,7 +302,7 @@ describe('PIN reset by a parent (TC-3.2-2, D-7)', () => {
 
     const rows = await sql(
       `select actor_person_id || '|' || table_name || '|' || coalesce(before::text, 'null') || '|' || after::text
-       from public.audit_events where kind = 'pin_reset' and row_id = :'id';`,
+       from steward.audit_events where kind = 'pin_reset' and row_id = :'id';`,
       { id: sam.personId },
     );
     expect(rows).toBe(`${a.owner.personId}|people|null|{"pin": "reset"}`);
@@ -327,7 +328,7 @@ describe('PIN reset by a parent (TC-3.2-2, D-7)', () => {
     expect((await answer(await handleResetPin(resetRequest('not-a-token', sam.personId, '999000'), deps))).json).toEqual({
       error: 'not_signed_in',
     });
-    expect(await sql(`select count(*) from public.audit_events where kind = 'pin_reset' and row_id = :'id';`, { id: sam.personId })).toBe('1');
+    expect(await sql(`select count(*) from steward.audit_events where kind = 'pin_reset' and row_id = :'id';`, { id: sam.personId })).toBe('1');
   });
 
   it('ends a pause, so the new PIN works at once', async () => {

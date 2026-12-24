@@ -9,28 +9,28 @@ q() { psql -X -A -t -v ON_ERROR_STOP=1 -c "$1"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 snapshot() {
-  q "select md5(coalesce((select string_agg(x::text, '|' order by x::text) from public.transactions x), '')
-             || coalesce((select string_agg(x::text, '|' order by x::text) from public.balance_records x), '')
-             || coalesce((select string_agg(x::text, '|' order by x::text) from public.budget_lines x), '')
-             || coalesce((select string_agg(x::text, '|' order by x::text) from public.categories x), '')
-             || coalesce((select string_agg(x::text, '|' order by x::text) from public.periods x), ''))"
+  q "select md5(coalesce((select string_agg(x::text, '|' order by x::text) from steward.transactions x), '')
+             || coalesce((select string_agg(x::text, '|' order by x::text) from steward.balance_records x), '')
+             || coalesce((select string_agg(x::text, '|' order by x::text) from steward.budget_lines x), '')
+             || coalesce((select string_agg(x::text, '|' order by x::text) from steward.categories x), '')
+             || coalesce((select string_agg(x::text, '|' order by x::text) from steward.periods x), ''))"
 }
 aldryn() {
-  q "select md5(coalesce((select string_agg(x::text, '|' order by x::text) from public.transactions x
-                          join public.budgets b on b.id = x.budget_id join public.people p on p.id = b.owner_person_id
+  q "select md5(coalesce((select string_agg(x::text, '|' order by x::text) from steward.transactions x
+                          join steward.budgets b on b.id = x.budget_id join steward.people p on p.id = b.owner_person_id
                           where p.display_name like 'Aldryn%'), '')
-             || coalesce((select string_agg(x::text, '|' order by x::text) from public.balance_records x
-                          join public.budgets b on b.id = x.budget_id join public.people p on p.id = b.owner_person_id
+             || coalesce((select string_agg(x::text, '|' order by x::text) from steward.balance_records x
+                          join steward.budgets b on b.id = x.budget_id join steward.people p on p.id = b.owner_person_id
                           where p.display_name like 'Aldryn%'), ''))"
 }
 budget_of() {  # live entries, live accounts, this month's lines for one person
-  q "select (select count(*) from public.transactions t where t.budget_id = b.id and t.deleted_at is null)
-            || ',' || (select string_agg(r.name, '/' order by r.name) from public.balance_records r
+  q "select (select count(*) from steward.transactions t where t.budget_id = b.id and t.deleted_at is null)
+            || ',' || (select string_agg(r.name, '/' order by r.name) from steward.balance_records r
                        where r.budget_id = b.id and r.archived_at is null and r.deleted_at is null)
-            || ',' || (select count(*) from public.budget_lines l join public.periods pe on pe.id = l.period_id
+            || ',' || (select count(*) from steward.budget_lines l join steward.periods pe on pe.id = l.period_id
                        where pe.budget_id = b.id
                          and pe.start_date = date_trunc('month', now() at time zone 'America/Toronto')::date)
-     from public.budgets b join public.people p on p.id = b.owner_person_id
+     from steward.budgets b join steward.people p on p.id = b.owner_person_id
      where b.kind = 'personal' and p.display_name = '$1'"
 }
 
@@ -55,12 +55,12 @@ for run in 1 2; do
 done
 
 # The kept holding account had its opening balance reset; the messy account is archived, not deleted.
-got=$(q "select count(*) from public.balance_records r join public.budgets b on b.id = r.budget_id
-         join public.people p on p.id = b.owner_person_id
+got=$(q "select count(*) from steward.balance_records r join steward.budgets b on b.id = r.budget_id
+         join steward.people p on p.id = b.owner_person_id
          where p.display_name = 'Owner test' and r.name = 'Messy account' and r.archived_at is not null")
 [ "$got" = "1" ] || fail "messy account not archived: $got"
-got=$(q "select opening_balance from public.balance_records r join public.budgets b on b.id = r.budget_id
-         join public.people p on p.id = b.owner_person_id
+got=$(q "select opening_balance from steward.balance_records r join steward.budgets b on b.id = r.budget_id
+         join steward.people p on p.id = b.owner_person_id
          where p.display_name = 'Owner test' and r.name = 'wardrobe'")
 [ "$got" = "120.00" ] || fail "wardrobe opening balance: $got"
 

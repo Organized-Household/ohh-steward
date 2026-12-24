@@ -2,7 +2,8 @@
 
 import { AUTH_MESSAGES, CONNECTION_TEXT } from '@ohh/shared';
 import { Input } from '@ohh/shared/ui';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { type SupabaseClient } from '@supabase/supabase-js';
+import { createClient } from '../../lib/supabase-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { changePassword, openRecoveryLink } from './reset-flow';
 

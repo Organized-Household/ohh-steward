@@ -22,19 +22,19 @@ make_household() {  # name, owner email, child email (optional)
   begin
     insert into auth.users (id, aud, role, email) values (u, 'authenticated', 'authenticated', '$2');
     set constraints all deferred;
-    insert into public.households (id, name, owner_person_id, time_zone) values (h, '$1', o, 'America/Toronto');
-    insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+    insert into steward.households (id, name, owner_person_id, time_zone) values (h, '$1', o, 'America/Toronto');
+    insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
       values (o, h, u, 'Owner', 'parent', 'email');
     set constraints all immediate;
     if '$3' <> '' then
       insert into auth.users (id, aud, role, email) values (cu, 'authenticated', 'authenticated', '$3');
-      insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+      insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
         values (c, h, cu, 'Kid', 'child', 'email', date '2015-04-01');
     end if;
   end \$\$"
 }
 run() { psql -X -v ON_ERROR_STOP=1 -v remove_hash="$RH" -v keep_hash="$KH" "$@" -f supabase/dev-sample/remove-test-account.sql 2>&1; }
-state() { q "select (select count(*) from public.households) || ',' || (select count(*) from auth.users) || ',' || (select count(*) from public.people) || ',' || (select count(*) from public.budgets)"; }
+state() { q "select (select count(*) from steward.households) || ',' || (select count(*) from auth.users) || ',' || (select count(*) from steward.people) || ',' || (select count(*) from steward.budgets)"; }
 
 make_household 'Remove test' "$REMOVE" remove-kid@example.invalid
 make_household 'Keep test' "$KEEP" ''
@@ -49,8 +49,8 @@ grep -q 'Sign-ins: 2' /tmp/remove-preview.txt || fail "preview did not count the
 echo "== apply"
 run -v apply=on | tee /tmp/remove-apply.txt
 grep -q 'RESULT: applied' /tmp/remove-apply.txt || fail "apply did not finish"
-[ "$(q "select count(*) from public.households where name = 'Remove test'")" = 0 ] || fail "household still there"
-[ "$(q "select count(*) from public.households where name = 'Keep test'")" = 1 ] || fail "the other household went"
+[ "$(q "select count(*) from steward.households where name = 'Remove test'")" = 0 ] || fail "household still there"
+[ "$(q "select count(*) from steward.households where name = 'Keep test'")" = 1 ] || fail "the other household went"
 [ "$(q "select count(*) from auth.users where email in ('$REMOVE', 'remove-kid@example.invalid')")" = 0 ] || fail "logins still there"
 [ "$(q "select count(*) from auth.users where email = '$KEEP'")" = 1 ] || fail "the guarded login went"
 

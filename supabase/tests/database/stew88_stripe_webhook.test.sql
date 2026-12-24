@@ -3,7 +3,7 @@
 -- Runs with `supabase test db` against a fresh local stack; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-set local search_path = public, extensions;
+set local search_path = steward, public, extensions;
 
 select plan(22);
 
@@ -23,9 +23,9 @@ begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
   set constraints all deferred;
-  insert into public.households (id, name, owner_person_id, time_zone)
+  insert into steward.households (id, name, owner_person_id, time_zone)
     values (v_household, p_name, v_owner, 'America/Toronto');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
     values (v_owner, v_household, v_user, p_owner, 'parent', 'email');
   set constraints all immediate;
   insert into t_ids values (p_name, v_household), (p_owner, v_owner);
@@ -33,7 +33,7 @@ begin
 end $$;
 
 create function pg_temp.status(p_household text) returns text
-language sql as $$ select subscription_status::text from public.households where id = pg_temp.id(p_household) $$;
+language sql as $$ select subscription_status::text from steward.households where id = pg_temp.id(p_household) $$;
 
 -- Runs apply_stripe_subscription as service_role (the webhook's key): the outcome or the SQLSTATE.
 create function pg_temp.apply(p_event text, p_household text, p_subscription text, p_status text)
@@ -45,7 +45,7 @@ declare
 begin
   begin
     set local role service_role;
-    v_result := public.apply_stripe_subscription(
+    v_result := steward.apply_stripe_subscription(
       p_event, 'customer.subscription.updated', v_household, p_subscription,
       'cus_TestCustomer1', p_status, now() + interval '1 month');
     reset role;
@@ -64,11 +64,11 @@ declare
   v_household uuid;
   v_result text;
 begin
-  select auth_user_id, household_id into v_user, v_household from public.people where id = pg_temp.id(p_person);
+  select auth_user_id, household_id into v_user, v_household from steward.people where id = pg_temp.id(p_person);
   perform set_config('request.jwt.claims', json_build_object('sub', v_user)::text, true);
   begin
     set local role authenticated;
-    v_result := public.apply_stripe_subscription(
+    v_result := steward.apply_stripe_subscription(
       'evt_ParentTry0001', 'customer.subscription.updated', v_household,
       'sub_ParentTry0001', null, 'active', null);
     reset role;
@@ -87,7 +87,7 @@ declare
   v_user uuid;
   v_result text := 'ok';
 begin
-  select auth_user_id into v_user from public.people where id = pg_temp.id(p_person);
+  select auth_user_id into v_user from steward.people where id = pg_temp.id(p_person);
   perform set_config('request.jwt.claims', json_build_object('sub', v_user)::text, true);
   begin
     set local role authenticated;
@@ -107,13 +107,13 @@ select pg_temp.make_household('b', 'Pat');
 
 -- Who may run it --------------------------------------------------------------------------
 select ok(not has_function_privilege('authenticated',
-  'public.apply_stripe_subscription(text, text, uuid, text, text, text, timestamptz)', 'execute'),
+  'steward.apply_stripe_subscription(text, text, uuid, text, text, text, timestamptz)', 'execute'),
   'signed-in callers can''t run it');
 select ok(not has_function_privilege('anon',
-  'public.apply_stripe_subscription(text, text, uuid, text, text, text, timestamptz)', 'execute'),
+  'steward.apply_stripe_subscription(text, text, uuid, text, text, text, timestamptz)', 'execute'),
   'signed-out callers can''t run it');
 select is(pg_temp.apply_as_parent('Avery'), '42501', 'a parent calling it is refused');
-select is(pg_temp.run_as('Avery', $$ update public.households set subscription_status = 'active' $$),
+select is(pg_temp.run_as('Avery', $$ update steward.households set subscription_status = 'active' $$),
   '42501', 'a parent can''t set the status directly');
 select is(pg_temp.run_as('Avery', $$ select * from private.household_billing $$),
   '42501', 'a parent can''t read the Stripe ids');

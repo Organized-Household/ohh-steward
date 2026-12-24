@@ -60,10 +60,10 @@ declare
   v_period uuid;
   v_item jsonb;
   v_record uuid;
-  v_from public.balance_records;
-  v_to public.balance_records;
+  v_from steward.balance_records;
+  v_to steward.balance_records;
   v_category uuid;
-  v_kind public.category_kind;
+  v_kind steward.category_kind;
   v_transfer uuid;
   v_n integer;
   v_names text;
@@ -155,11 +155,11 @@ declare
 begin
   -- 1. The household: exactly one where ap3 and ap4 each match exactly one live member.
   select count(*), min(h.id::text)::uuid into v_found, v_household
-  from public.households h
-  where (select count(*) from public.people p
+  from steward.households h
+  where (select count(*) from steward.people p
          where p.household_id = h.id and p.status = 'active' and p.deleted_at is null
            and (lower(btrim(p.display_name)) = 'ap3' or lower(p.username) = 'ap3')) = 1
-    and (select count(*) from public.people p
+    and (select count(*) from steward.people p
          where p.household_id = h.id and p.status = 'active' and p.deleted_at is null
            and (lower(btrim(p.display_name)) = 'ap4' or lower(p.username) = 'ap4')) = 1;
   if v_found <> 1 then
@@ -168,39 +168,39 @@ begin
 
   select h.owner_person_id, (now() at time zone h.time_zone)::date
     into v_owner, v_today
-  from public.households h where h.id = v_household;
+  from steward.households h where h.id = v_household;
   v_month := date_trunc('month', v_today)::date;
 
-  select p.id into v_ap3 from public.people p
+  select p.id into v_ap3 from steward.people p
   where p.household_id = v_household and p.status = 'active' and p.deleted_at is null
     and (lower(btrim(p.display_name)) = 'ap3' or lower(p.username) = 'ap3');
-  select p.id into v_ap4 from public.people p
+  select p.id into v_ap4 from steward.people p
   where p.household_id = v_household and p.status = 'active' and p.deleted_at is null
     and (lower(btrim(p.display_name)) = 'ap4' or lower(p.username) = 'ap4');
 
   -- 2. Aldryn's budgets: found by name, left out, checked at the end.
   select array_agg(b.id) into v_guard
-  from public.budgets b
-  join public.people p on p.id = b.owner_person_id
+  from steward.budgets b
+  join steward.people p on p.id = b.owner_person_id
   where b.household_id = v_household and p.display_name ilike 'aldryn%';
   if v_guard is null then
     raise exception 'No budget of a person named Aldryn was found in that household, so the script stopped to be safe. Nothing was changed.';
   end if;
-  if exists (select 1 from public.people p
+  if exists (select 1 from steward.people p
              where p.id in (v_owner, v_ap3, v_ap4) and p.display_name ilike 'aldryn%') then
     raise exception 'The owner, ap3 or ap4 is named Aldryn. Nothing was changed.';
   end if;
 
   select md5(
-      coalesce((select string_agg(r::text, '|' order by r.id) from public.balance_records r where r.budget_id = any(v_guard)), '')
-      || coalesce((select string_agg(t::text, '|' order by t.id) from public.transactions t where t.budget_id = any(v_guard)), '')
-      || coalesce((select string_agg(l::text, '|' order by l.id) from public.budget_lines l
-                   join public.periods pe on pe.id = l.period_id where pe.budget_id = any(v_guard)), ''))
+      coalesce((select string_agg(r::text, '|' order by r.id) from steward.balance_records r where r.budget_id = any(v_guard)), '')
+      || coalesce((select string_agg(t::text, '|' order by t.id) from steward.transactions t where t.budget_id = any(v_guard)), '')
+      || coalesce((select string_agg(l::text, '|' order by l.id) from steward.budget_lines l
+                   join steward.periods pe on pe.id = l.period_id where pe.budget_id = any(v_guard)), ''))
     into v_guard_before;
 
   -- 3. The three budgets.
   select array_agg(b.id) into v_targets
-  from public.budgets b
+  from steward.budgets b
   where b.kind = 'personal' and b.household_id = v_household
     and b.owner_person_id in (v_owner, v_ap3, v_ap4)
     and b.deleted_at is null and b.archived_at is null;
@@ -217,8 +217,8 @@ begin
   for v_member in
     select p.id as person_id, p.role, b.id as budget_id, b.currency,
            case p.id when v_owner then 'owner' when v_ap3 then 'ap3' else 'ap4' end as label
-    from public.people p
-    join public.budgets b on b.owner_person_id = p.id and b.kind = 'personal'
+    from steward.people p
+    join steward.budgets b on b.owner_person_id = p.id and b.kind = 'personal'
     where b.id = any(v_targets)
     order by 5
   loop
@@ -229,39 +229,39 @@ begin
       case when v_member.role = 'child' then 'child' else 'adult' end;
 
     -- 3a. Entries out (allowance-linked ones stay; the database refuses to drop them).
-    select count(*) into v_n from public.transactions t
+    select count(*) into v_n from steward.transactions t
     where t.budget_id = v_budget
-      and exists (select 1 from public.allowance_entries e where e.received_transaction_id = t.id);
+      and exists (select 1 from steward.allowance_entries e where e.received_transaction_id = t.id);
     v_entries_kept := v_entries_kept + v_n;
     if v_n > 0 then
       raise notice '  entries kept because an allowance points at them: %', v_n;
     end if;
 
-    select count(*) into v_n from public.transaction_splits s
+    select count(*) into v_n from steward.transaction_splits s
     where s.budget_id = v_budget
-      and not exists (select 1 from public.allowance_entries e where e.received_transaction_id = s.transaction_id);
+      and not exists (select 1 from steward.allowance_entries e where e.received_transaction_id = s.transaction_id);
     v_splits_removed := v_splits_removed + v_n;
 
-    delete from public.transactions t
+    delete from steward.transactions t
     where t.budget_id = v_budget
-      and not exists (select 1 from public.allowance_entries e where e.received_transaction_id = t.id);
+      and not exists (select 1 from steward.allowance_entries e where e.received_transaction_id = t.id);
     get diagnostics v_n = row_count;
     v_entries_removed := v_entries_removed + v_n;
     raise notice '  entries removed: % (any month, live or already deleted)', v_n;
 
-    delete from public.leftover_moves m where m.budget_id = v_budget;
+    delete from steward.leftover_moves m where m.budget_id = v_budget;
     get diagnostics v_n = row_count;
     v_leftovers_removed := v_leftovers_removed + v_n;
 
     -- 3b. Accounts: archive the ones not in the sample set, keep and reset the rest, add the missing.
     select string_agg(r.name || ' (' || r.kind || ')', ', ' order by r.name), count(*)
       into v_names, v_n
-    from public.balance_records r
+    from steward.balance_records r
     where r.budget_id = v_budget and r.archived_at is null and r.deleted_at is null
       and not exists (select 1 from jsonb_array_elements(v_template -> 'accounts') a
                       where lower(a ->> 'name') = lower(btrim(r.name)) and a ->> 'kind' = r.kind::text);
     if v_n > 0 then
-      update public.balance_records r set archived_at = now()
+      update steward.balance_records r set archived_at = now()
       where r.budget_id = v_budget and r.archived_at is null and r.deleted_at is null
         and not exists (select 1 from jsonb_array_elements(v_template -> 'accounts') a
                         where lower(a ->> 'name') = lower(btrim(r.name)) and a ->> 'kind' = r.kind::text);
@@ -270,48 +270,48 @@ begin
     end if;
 
     for v_item in select * from jsonb_array_elements(v_template -> 'accounts') loop
-      select r.id into v_record from public.balance_records r
+      select r.id into v_record from steward.balance_records r
       where r.budget_id = v_budget and r.archived_at is null and r.deleted_at is null
         and lower(btrim(r.name)) = lower(v_item ->> 'name') and r.kind::text = v_item ->> 'kind'
       order by r.created_at limit 1;
       if v_record is not null then
-        update public.balance_records r
+        update steward.balance_records r
         set opening_balance = (v_item ->> 'opening')::numeric,
             target_amount = (v_item ->> 'target')::numeric,
             target_date = null
         where r.id = v_record;
         v_accounts_kept := v_accounts_kept + 1;
       else
-        insert into public.balance_records
+        insert into steward.balance_records
           (household_id, budget_id, kind, name, currency, opening_balance, target_amount)
         values
-          (v_household, v_budget, (v_item ->> 'kind')::public.balance_record_kind, v_item ->> 'name',
+          (v_household, v_budget, (v_item ->> 'kind')::steward.balance_record_kind, v_item ->> 'name',
            v_currency, (v_item ->> 'opening')::numeric, (v_item ->> 'target')::numeric);
         v_accounts_added := v_accounts_added + 1;
       end if;
     end loop;
 
     -- 3c. This month's plan.
-    select pe.id into v_period from public.periods pe
+    select pe.id into v_period from steward.periods pe
     where pe.budget_id = v_budget and pe.start_date = v_month;
     if v_period is null then
-      insert into public.periods (household_id, budget_id, start_date, end_date)
+      insert into steward.periods (household_id, budget_id, start_date, end_date)
       values (v_household, v_budget, v_month, (v_month + interval '1 month' - interval '1 day')::date)
       returning id into v_period;
       raise notice '  added this month''s period';
     end if;
 
-    delete from public.budget_lines l where l.period_id = v_period;
+    delete from steward.budget_lines l where l.period_id = v_period;
     get diagnostics v_n = row_count;
     v_lines_removed := v_lines_removed + v_n;
 
     for v_item in select * from jsonb_array_elements(v_template -> 'lines') loop
-      select c.id, c.kind into v_category, v_kind from public.categories c
+      select c.id, c.kind into v_category, v_kind from steward.categories c
       where c.household_id = v_household and c.deleted_at is null
         and lower(btrim(c.name)) = lower(v_item ->> 'category');
       if v_category is null then
-        insert into public.categories (household_id, name, kind)
-        values (v_household, v_item ->> 'category', (v_item ->> 'kind')::public.category_kind)
+        insert into steward.categories (household_id, name, kind)
+        values (v_household, v_item ->> 'category', (v_item ->> 'kind')::steward.category_kind)
         returning id into v_category;
         v_categories_added := v_categories_added + 1;
         raise notice '  category added: % (%)', v_item ->> 'category', v_item ->> 'kind';
@@ -319,41 +319,41 @@ begin
         raise exception 'The household''s category "%" is %, not %. Nothing was changed.',
           v_item ->> 'category', v_kind, v_item ->> 'kind';
       end if;
-      insert into public.budget_lines (household_id, period_id, category_id, planned_amount)
+      insert into steward.budget_lines (household_id, period_id, category_id, planned_amount)
       values (v_household, v_period, v_category, (v_item ->> 'planned')::numeric);
       v_lines_added := v_lines_added + 1;
     end loop;
 
     -- 3d. Entries and moves.
     for v_item in select * from jsonb_array_elements(v_template -> 'entries') loop
-      select c.id into v_category from public.categories c
+      select c.id into v_category from steward.categories c
       where c.household_id = v_household and c.deleted_at is null
         and lower(btrim(c.name)) = lower(v_item ->> 'category');
-      select r.id into v_record from public.balance_records r
+      select r.id into v_record from steward.balance_records r
       where r.budget_id = v_budget and r.archived_at is null and r.deleted_at is null
         and lower(btrim(r.name)) = lower(v_item ->> 'account')
       order by r.created_at limit 1;
-      insert into public.transactions
+      insert into steward.transactions
         (household_id, budget_id, balance_record_id, category_id, direction, amount, description,
          occurred_on, source)
       values
         (v_household, v_budget, v_record, v_category,
-         coalesce(v_item ->> 'direction', 'expense')::public.transaction_direction,
+         coalesce(v_item ->> 'direction', 'expense')::steward.transaction_direction,
          (v_item ->> 'amount')::numeric, v_item ->> 'text',
          least(v_month + ((v_item ->> 'day')::integer - 1), v_today), 'system');
       v_entries_added := v_entries_added + 1;
     end loop;
 
     for v_item in select * from jsonb_array_elements(v_template -> 'moves') loop
-      select * into v_from from public.balance_records r
+      select * into v_from from steward.balance_records r
       where r.budget_id = v_budget and r.archived_at is null and r.deleted_at is null
         and lower(btrim(r.name)) = lower(v_item ->> 'from') order by r.created_at limit 1;
-      select * into v_to from public.balance_records r
+      select * into v_to from steward.balance_records r
       where r.budget_id = v_budget and r.archived_at is null and r.deleted_at is null
         and lower(btrim(r.name)) = lower(v_item ->> 'to') order by r.created_at limit 1;
       v_transfer := gen_random_uuid();
-      -- Same two linked entries and wording as public.move_money / private.move_texts.
-      insert into public.transactions
+      -- Same two linked entries and wording as steward.move_money / private.move_texts.
+      insert into steward.transactions
         (household_id, budget_id, balance_record_id, direction, amount, description, occurred_on,
          transfer_id, source)
       values
@@ -371,10 +371,10 @@ begin
 
   -- 4. Aldryn's budget must be exactly as it was.
   select md5(
-      coalesce((select string_agg(r::text, '|' order by r.id) from public.balance_records r where r.budget_id = any(v_guard)), '')
-      || coalesce((select string_agg(t::text, '|' order by t.id) from public.transactions t where t.budget_id = any(v_guard)), '')
-      || coalesce((select string_agg(l::text, '|' order by l.id) from public.budget_lines l
-                   join public.periods pe on pe.id = l.period_id where pe.budget_id = any(v_guard)), ''))
+      coalesce((select string_agg(r::text, '|' order by r.id) from steward.balance_records r where r.budget_id = any(v_guard)), '')
+      || coalesce((select string_agg(t::text, '|' order by t.id) from steward.transactions t where t.budget_id = any(v_guard)), '')
+      || coalesce((select string_agg(l::text, '|' order by l.id) from steward.budget_lines l
+                   join steward.periods pe on pe.id = l.period_id where pe.budget_id = any(v_guard)), ''))
     into v_guard_after;
   if v_guard_after is distinct from v_guard_before then
     raise exception 'Aldryn''s budget would have changed. Everything was rolled back.';

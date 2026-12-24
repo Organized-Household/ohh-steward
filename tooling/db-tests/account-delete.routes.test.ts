@@ -19,7 +19,8 @@ if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(url)) {
 }
 
 const settings = { url, publishableKey, secretKey };
-const noSession = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
+// STEW-191: Steward's tables and functions are in the steward schema.
+const noSession = { db: { schema: 'steward' }, auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
 const admin = createClient(url, secretKey, noSession);
 
 interface Run {
@@ -77,11 +78,11 @@ async function household(name: string, ownerName: string): Promise<{ id: string;
   const code = await sql(
     `begin;
      set constraints all deferred;
-     insert into public.households (id, name, owner_person_id, time_zone) values (:'id', :'name', :'owner', 'America/Toronto');
-     insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+     insert into steward.households (id, name, owner_person_id, time_zone) values (:'id', :'name', :'owner', 'America/Toronto');
+     insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
        values (:'owner', :'id', :'auth', :'owner_name', 'parent', 'email');
      commit;
-     select login_code from public.households where id = :'id';`,
+     select login_code from steward.households where id = :'id';`,
     { id, name, owner: ownerId, auth: authId, owner_name: ownerName },
   );
   households.push(id);
@@ -103,7 +104,7 @@ async function adult(householdId: string, name: string, role: 'parent' | 'other_
   const authId = await authUser(email, password);
   const personId = randomUUID();
   await sql(
-    `insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+    `insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
      values (:'id', :'household', :'auth', :'name', :'role', 'email', case when :'role' = 'child' then date_trunc('month', current_date - interval '20 years')::date end);`,
     { id: personId, household: householdId, auth: authId, name, role },
   );
@@ -129,9 +130,9 @@ async function answer(response: Response) {
   return { status: response.status, json: text ? (JSON.parse(text) as Record<string, unknown>) : null };
 }
 
-const personCount = (id: string) => sql(`select count(*) from public.people where id = :'id';`, { id });
+const personCount = (id: string) => sql(`select count(*) from steward.people where id = :'id';`, { id });
 const authCount = (id: string) => sql(`select count(*) from auth.users where id = :'id';`, { id });
-const ownerOf = (id: string) => sql(`select owner_person_id from public.households where id = :'id';`, { id });
+const ownerOf = (id: string) => sql(`select owner_person_id from steward.households where id = :'id';`, { id });
 
 // A sign-in that has no person row at all (an invented leftover), with its own token.
 async function bareSignIn(): Promise<Adult & { authId: string }> {
@@ -156,7 +157,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const id of households) await psql(`delete from public.households where id = :'id';`, { id });
+  for (const id of households) await psql(`delete from steward.households where id = :'id';`, { id });
   for (const id of authUsers) await admin.auth.admin.deleteUser(id);
 });
 
@@ -196,13 +197,13 @@ describe('deleting your own account (TC-3.4-1, TC-3.4-4)', () => {
     const token = await adultToken(kid);
     expect((await handleAccountDelete(deleteRequest(token), deps())).status).toBe(204);
     expect(await personCount(kid.personId)).toBe('0');
-    expect(await sql(`select count(*) from public.budgets where owner_person_id = :'id';`, { id: kid.personId })).toBe('0');
+    expect(await sql(`select count(*) from steward.budgets where owner_person_id = :'id';`, { id: kid.personId })).toBe('0');
     expect(await authCount(kid.authId)).toBe('0');
     expect(await canSignIn(kid)).toBe(false);
     expect(
       await sql(
         `select string_agg(recipient_person_id::text || ':' || (payload ->> 'name'), ',' order by recipient_person_id)
-         from public.notices where household_id = :'id' and kind = 'child_deleted_account';`,
+         from steward.notices where household_id = :'id' and kind = 'child_deleted_account';`,
         { id: home.id },
       ),
     ).toBe(
@@ -219,7 +220,7 @@ describe('deleting your own account (TC-3.4-1, TC-3.4-4)', () => {
     expect(await personCount(aunt.personId)).toBe('0');
     expect(await authCount(aunt.authId)).toBe('0');
     expect(
-      await sql(`select count(*) from public.notices where household_id = :'id' and kind = 'child_deleted_account';`, { id: home.id }),
+      await sql(`select count(*) from steward.notices where household_id = :'id' and kind = 'child_deleted_account';`, { id: home.id }),
     ).toBe('2');
   });
 });
@@ -232,7 +233,7 @@ describe('owner hand-off (TC-3.4-2)', () => {
     expect(await personCount(home.owner.personId)).toBe('0');
     expect(await canSignIn(home.owner)).toBe(false);
     expect(
-      await sql(`select count(*) from public.audit_events where household_id = :'id' and kind = 'owner_changed';`, { id: home.id }),
+      await sql(`select count(*) from steward.audit_events where household_id = :'id' and kind = 'owner_changed';`, { id: home.id }),
     ).toBe('1');
   });
 });
@@ -249,7 +250,7 @@ describe('the retry after sign_in_not_deleted (B-2 a, reviewer note 1)', () => {
     const unrelated = await bareSignIn();
     const removed = await adult(other.id, 'Rem Delete', 'other_adult');
     const token = await adultToken(removed);
-    await sql(`update public.people set status = 'removed' where id = :'id';`, { id: removed.personId });
+    await sql(`update steward.people set status = 'removed' where id = :'id';`, { id: removed.personId });
     for (const body of [{}, { handOffTo: unrelated.authId }]) {
       const result = await answer(await handleAccountDelete(deleteRequest(token, body), deps()));
       expect(result).toEqual({ status: 403, json: { error: 'not_allowed' } });

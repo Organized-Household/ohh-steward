@@ -19,7 +19,8 @@ if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(url)) {
 }
 
 const settings = { url, publishableKey, secretKey };
-const noSession = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
+// STEW-191: Steward's tables and functions are in the steward schema.
+const noSession = { db: { schema: 'steward' }, auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
 const admin = createClient(url, secretKey, noSession);
 
 function psql(script: string, vars: Record<string, string> = {}): Promise<{ code: number | null; stdout: string; stderr: string }> {
@@ -70,8 +71,8 @@ async function household(name: string, ownerName: string): Promise<{ id: string;
   await sql(
     `begin;
      set constraints all deferred;
-     insert into public.households (id, name, owner_person_id, time_zone) values (:'id', :'name', :'owner', 'America/Toronto');
-     insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+     insert into steward.households (id, name, owner_person_id, time_zone) values (:'id', :'name', :'owner', 'America/Toronto');
+     insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
        values (:'owner', :'id', :'auth', :'owner_name', 'parent', 'email');
      commit;`,
     { id, name, owner: ownerId, auth: authId, owner_name: ownerName },
@@ -87,7 +88,7 @@ async function member(householdId: string, name: string, role: 'child' | 'other_
   const authId = await authUser(email, secret);
   const personId = randomUUID();
   await sql(
-    `insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, username, birth_month)
+    `insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type, username, birth_month)
      values (:'id', :'household', :'auth', :'name', :'role', :'type', :'username',
              case when :'role' = 'child' then date_trunc('month', current_date - interval '11 years')::date end);`,
     { id: personId, household: householdId, auth: authId, name, role, username,
@@ -155,7 +156,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const id of households) await psql(`delete from public.households where id = :'id';`, { id });
+  for (const id of households) await psql(`delete from steward.households where id = :'id';`, { id });
   for (const id of authUsers) await admin.auth.admin.deleteUser(id);
 });
 
@@ -181,7 +182,7 @@ describe('an email owner changes their password (D-3, D-5)', () => {
     a.owner.secret = next;
 
     const history = await sql(
-      `select actor_person_id || '|' || after::text from public.audit_events where kind = 'password_set' and row_id = :'p';`,
+      `select actor_person_id || '|' || after::text from steward.audit_events where kind = 'password_set' and row_id = :'p';`,
       { p: a.owner.personId },
     );
     expect(history).toBe(`${a.owner.personId}|{"password": "changed"}`);
@@ -217,7 +218,7 @@ describe('a username adult and a child (B-1)', () => {
     expect(await reads(phone.accessToken)).toBe(true);
     expect((await signIn(sam.email, sam.secret)).ok).toBe(false);
     expect((await signIn(sam.email, '204917')).ok).toBe(true);
-    const history = await sql(`select after::text from public.audit_events where kind = 'password_set' and row_id = :'p';`, { p: sam.personId });
+    const history = await sql(`select after::text from steward.audit_events where kind = 'password_set' and row_id = :'p';`, { p: sam.personId });
     expect(history).toBe('{"pin": "changed"}');
     sam.secret = '204917';
   });

@@ -3,6 +3,12 @@
 # hosted dev or prod projects. No secrets belong here.
 project_id = "ohh-steward"
 
+# Steward's objects live in the steward schema (DIP-STEW-191); the Data API must expose it.
+# The hosted project needs the same in Settings > API > Exposed schemas (owner step).
+[api]
+schemas = ["public", "graphql_public", "steward"]
+extra_search_path = ["public", "extensions"]
+
 [db]
 port = 54322
 major_version = 17

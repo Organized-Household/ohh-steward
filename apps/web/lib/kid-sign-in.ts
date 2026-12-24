@@ -1,5 +1,5 @@
 import { MAX_KID_BODY_BYTES, parseKidSignInBody } from '@ohh/shared';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from './supabase-client';
 import type { ServerSupabaseSettings } from './server-env';
 
 // POST /api/auth/kid-sign-in (DIP-S3.2 D-2, D-3, D-4). Every answer is one of the fixed codes

@@ -73,7 +73,7 @@ begin
   select u.id into v_keep from auth.users u
    where encode(extensions.digest(lower(u.email), 'sha256'), 'hex') = c_keep;
 
-  select array_agg(distinct p.household_id) into v_households from public.people p where p.auth_user_id = v_user;
+  select array_agg(distinct p.household_id) into v_households from steward.people p where p.auth_user_id = v_user;
   if cardinality(v_households) > 1 then
     raise exception 'That sign-in is in more than one household. Nothing was changed.';
   end if;
@@ -84,9 +84,9 @@ begin
     raise notice 'The sign-in is in no household. Only the sign-in goes.';
   else
     select array_agg(distinct p.auth_user_id) into v_member_users
-      from public.people p where p.household_id = v_household and p.auth_user_id is not null;
+      from steward.people p where p.household_id = v_household and p.auth_user_id is not null;
     v_member_users := array(select distinct x from unnest(v_member_users || v_user) x);
-    select count(*) into v_outside from public.people p
+    select count(*) into v_outside from steward.people p
      where p.auth_user_id = any(v_member_users) and p.household_id <> v_household;
     if v_outside > 0 then
       raise exception 'A member''s sign-in is also used in another household. Nothing was changed.';
@@ -104,10 +104,10 @@ begin
     for v_table in
       select c.table_name from information_schema.columns c
         join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
-       where c.table_schema = 'public' and c.column_name = 'household_id' and t.table_type = 'BASE TABLE'
+       where c.table_schema = 'steward' and c.column_name = 'household_id' and t.table_type = 'BASE TABLE'
        order by c.table_name
     loop
-      execute format('select count(*) from public.%I where household_id = $1', v_table.table_name)
+      execute format('select count(*) from steward.%I where household_id = $1', v_table.table_name)
         into v_count using v_household;
       if v_count > 0 then
         raise notice '  %: %', v_table.table_name, v_count;
@@ -116,26 +116,26 @@ begin
   end if;
 
   -- Everything outside this household, to prove it is untouched.
-  select count(*) into v_households_before from public.households;
+  select count(*) into v_households_before from steward.households;
   select count(*) into v_users_before from auth.users;
   select md5(coalesce(string_agg(p::text, '|' order by p.id), '')) into v_rest_before
-    from public.people p where p.household_id is distinct from v_household;
+    from steward.people p where p.household_id is distinct from v_household;
   select md5(coalesce(string_agg(p::text, '|' order by p.id), '')) into v_keep_before
-    from public.people p where p.auth_user_id = v_keep;
+    from steward.people p where p.auth_user_id = v_keep;
 
   if v_household is not null then
-    delete from public.households where id = v_household;  -- the rest goes by cascade
+    delete from steward.households where id = v_household;  -- the rest goes by cascade
   end if;
   delete from auth.users where id = any(v_member_users);
 
   select md5(coalesce(string_agg(p::text, '|' order by p.id), '')) into v_rest_after
-    from public.people p where p.household_id is distinct from v_household;
+    from steward.people p where p.household_id is distinct from v_household;
   select md5(coalesce(string_agg(p::text, '|' order by p.id), '')) into v_keep_after
-    from public.people p where p.auth_user_id = v_keep;
+    from steward.people p where p.auth_user_id = v_keep;
   if v_rest_after is distinct from v_rest_before or v_keep_after is distinct from v_keep_before then
     raise exception 'People outside that household would have changed. Everything was rolled back.';
   end if;
-  if (select count(*) from public.households) <> v_households_before - (case when v_household is null then 0 else 1 end)
+  if (select count(*) from steward.households) <> v_households_before - (case when v_household is null then 0 else 1 end)
      or (select count(*) from auth.users) <> v_users_before - cardinality(v_member_users) then
     raise exception 'More would have been removed than planned. Everything was rolled back.';
   end if;

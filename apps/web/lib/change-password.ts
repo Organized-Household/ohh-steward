@@ -4,7 +4,7 @@ import {
   parseChangePasswordBody,
   passwordBreaksRule,
 } from '@ohh/shared';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from './supabase-client';
 import { jsonResponse, readSmallJson } from './kid-sign-in';
 import type { AuthSignInOutcome } from './member-logins';
 import type { ServerSupabaseSettings } from './server-env';

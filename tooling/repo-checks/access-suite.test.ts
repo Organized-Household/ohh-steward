@@ -55,7 +55,7 @@ describe('db-tests job (S2.5 AC2, AC4)', () => {
 describe('access suite data (S2.5 AC4)', () => {
   it('starts with the fresh-database guard and ends in rollback', () => {
     const suite = read(SUITE);
-    const guard = suite.indexOf('if exists (select 1 from public.households) then');
+    const guard = suite.indexOf('if exists (select 1 from steward.households) then');
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(suite.indexOf('select plan('));
     expect(suite.trimEnd()).toMatch(/rollback;$/);

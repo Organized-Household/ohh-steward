@@ -5,11 +5,11 @@
 -- nothing at all. Runs with `supabase test db` against a fresh local stack; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-set local search_path = public, extensions;
+set local search_path = steward, public, extensions;
 
 do $$
 begin
-  if exists (select 1 from public.households) then
+  if exists (select 1 from steward.households) then
     raise exception 'child home tests: the database is not empty; they run only on a fresh local database';
   end if;
 end $$;
@@ -22,7 +22,7 @@ create temporary table t_ids (name text primary key, id uuid);
 create function pg_temp.id(p_name text) returns uuid
 language sql as $$ select id from t_ids where name = p_name $$;
 
-create function pg_temp.add_person(p_household text, p_name text, p_role public.person_role, p_birth date) returns uuid
+create function pg_temp.add_person(p_household text, p_name text, p_role steward.person_role, p_birth date) returns uuid
 language plpgsql as $$
 declare
   v_id uuid := gen_random_uuid();
@@ -30,7 +30,7 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
     values (v_id, pg_temp.id(p_household), v_user, p_name, p_role, 'email', date_trunc('month', p_birth)::date);
   insert into t_ids values (p_name, v_id);
   return v_id;
@@ -46,25 +46,25 @@ begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
   set constraints all deferred;
-  insert into public.households (id, name, owner_person_id, time_zone)
+  insert into steward.households (id, name, owner_person_id, time_zone)
     values (v_household, p_name, v_owner, 'America/Toronto');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
     values (v_owner, v_household, v_user, p_owner, 'parent', 'email');
   set constraints all immediate;
   insert into t_ids values (p_name, v_household), (p_owner, v_owner),
-    (p_name || '_house', (select id from public.budgets where household_id = v_household and kind = 'household'));
+    (p_name || '_house', (select id from steward.budgets where household_id = v_household and kind = 'household'));
   return v_household;
 end $$;
 
 create function pg_temp.budget_of(p_person text) returns uuid
-language sql as $$ select id from public.budgets where owner_person_id = pg_temp.id(p_person) and kind = 'personal' $$;
+language sql as $$ select id from steward.budgets where owner_person_id = pg_temp.id(p_person) and kind = 'personal' $$;
 
 create function pg_temp.claims_for(p_person text) returns void
 language plpgsql as $$
 declare
   v_user uuid;
 begin
-  select auth_user_id into v_user from public.people where id = pg_temp.id(p_person);
+  select auth_user_id into v_user from steward.people where id = pg_temp.id(p_person);
   perform set_config('request.jwt.claims', json_build_object('sub', v_user)::text, true);
 end $$;
 
@@ -115,28 +115,28 @@ declare
   v_schedule uuid := gen_random_uuid();
   v_today date := (now() at time zone 'America/Toronto')::date;
 begin
-  select household_id into v_household from public.budgets where id = p_budget;
+  select household_id into v_household from steward.budgets where id = p_budget;
   if p_child is null then
-    insert into public.balance_records (id, household_id, budget_id, kind, name, currency, opening_balance)
+    insert into steward.balance_records (id, household_id, budget_id, kind, name, currency, opening_balance)
       values (v_account, v_household, p_budget, 'account', 'Invented account', 'CAD', 40);
   else
     v_account := pg_temp.id(p_child || '_acct');
   end if;
-  insert into public.balance_records (household_id, budget_id, kind, name, currency, opening_balance, target_amount)
+  insert into steward.balance_records (household_id, budget_id, kind, name, currency, opening_balance, target_amount)
     values (v_household, p_budget, 'goal', 'Invented goal', 'CAD', 5, 150);
-  insert into public.periods (household_id, budget_id, start_date, end_date)
+  insert into steward.periods (household_id, budget_id, start_date, end_date)
     values (v_household, p_budget, date_trunc('month', v_today)::date,
             (date_trunc('month', v_today) + interval '1 month - 1 day')::date);
   perform pg_temp.try_as(p_writer, format(
-    'insert into public.transactions (household_id, budget_id, balance_record_id, amount, description, occurred_on, direction) values (%L, %L, %L, 3, %L, %L, %L)',
+    'insert into steward.transactions (household_id, budget_id, balance_record_id, amount, description, occurred_on, direction) values (%L, %L, %L, 3, %L, %L, %L)',
     v_household, p_budget, v_account, 'Invented snack', v_today, 'expense'));
   if p_child is not null then
-    insert into public.allowance_schedules (id, household_id, budget_id, child_person_id, amount, frequency, day,
+    insert into steward.allowance_schedules (id, household_id, budget_id, child_person_id, amount, frequency, day,
                                             start_date, destination_record_id)
       values (v_schedule, v_household, p_budget, pg_temp.id(p_child), 10, 'weekly', 6, v_today - 14, v_account);
-    insert into public.allowance_entries (household_id, budget_id, schedule_id, due_date, amount)
+    insert into steward.allowance_entries (household_id, budget_id, schedule_id, due_date, amount)
       values (v_household, p_budget, v_schedule, v_today - 7, 10);
-    insert into public.daily_limits (household_id, child_person_id, amount)
+    insert into steward.daily_limits (household_id, child_person_id, amount)
       values (v_household, pg_temp.id(p_child), 10);
   end if;
 end $$;
@@ -147,12 +147,12 @@ declare
   v_id uuid;
 begin
   v_id := pg_temp.add_person(p_household, p_name, 'child', p_birth);
-  insert into t_ids values (p_name || '_acct', (select id from public.balance_records
+  insert into t_ids values (p_name || '_acct', (select id from steward.balance_records
                                                  where budget_id = pg_temp.budget_of(p_name) and is_main_spending));
   if pg_temp.id(p_name || '_acct') is null then
-    insert into public.balance_records (household_id, budget_id, kind, name, currency, opening_balance, is_main_spending)
+    insert into steward.balance_records (household_id, budget_id, kind, name, currency, opening_balance, is_main_spending)
       values (pg_temp.id(p_household), pg_temp.budget_of(p_name), 'account', 'Invented spending', 'CAD', 25, true);
-    update t_ids set id = (select id from public.balance_records where budget_id = pg_temp.budget_of(p_name) and is_main_spending)
+    update t_ids set id = (select id from steward.balance_records where budget_id = pg_temp.budget_of(p_name) and is_main_spending)
       where name = p_name || '_acct';
   end if;
   return v_id;
@@ -165,17 +165,17 @@ declare
   v_records uuid[];
   v_periods uuid[];
 begin
-  select array_agg(id) into v_records from public.balance_records where budget_id = p_budget;
-  select array_agg(id) into v_periods from public.periods where budget_id = p_budget;
+  select array_agg(id) into v_records from steward.balance_records where budget_id = p_budget;
+  select array_agg(id) into v_periods from steward.periods where budget_id = p_budget;
   return concat_ws(' ',
-    'my_budgets:' || pg_temp.count_as(p_person, format('select count(*) from public.my_budgets() where id = %L', p_budget)),
-    'budgets:' || pg_temp.count_as(p_person, format('select count(*) from public.budgets where id = %L', p_budget)),
-    'records:' || pg_temp.count_as(p_person, format('select count(*) from public.balance_records where budget_id = %L', p_budget)),
-    'totals:' || pg_temp.count_as(p_person, format('select count(*) from public.balance_record_totals where balance_record_id = any(%L::uuid[])', v_records)),
-    'transactions:' || pg_temp.count_as(p_person, format('select count(*) from public.transactions where budget_id = %L', p_budget)),
-    'spending:' || pg_temp.count_as(p_person, format('select count(*) from public.period_spending where period_id = any(%L::uuid[])', v_periods)),
-    'schedules:' || pg_temp.count_as(p_person, format('select count(*) from public.allowance_schedules where budget_id = %L', p_budget)),
-    'entries:' || pg_temp.count_as(p_person, format('select count(*) from public.allowance_entries where budget_id = %L', p_budget)));
+    'my_budgets:' || pg_temp.count_as(p_person, format('select count(*) from steward.my_budgets() where id = %L', p_budget)),
+    'budgets:' || pg_temp.count_as(p_person, format('select count(*) from steward.budgets where id = %L', p_budget)),
+    'records:' || pg_temp.count_as(p_person, format('select count(*) from steward.balance_records where budget_id = %L', p_budget)),
+    'totals:' || pg_temp.count_as(p_person, format('select count(*) from steward.balance_record_totals where balance_record_id = any(%L::uuid[])', v_records)),
+    'transactions:' || pg_temp.count_as(p_person, format('select count(*) from steward.transactions where budget_id = %L', p_budget)),
+    'spending:' || pg_temp.count_as(p_person, format('select count(*) from steward.period_spending where period_id = any(%L::uuid[])', v_periods)),
+    'schedules:' || pg_temp.count_as(p_person, format('select count(*) from steward.allowance_schedules where budget_id = %L', p_budget)),
+    'entries:' || pg_temp.count_as(p_person, format('select count(*) from steward.allowance_entries where budget_id = %L', p_budget)));
 end $$;
 
 -- Invented households --------------------------------------------------------------
@@ -211,7 +211,7 @@ select is(pg_temp.reads('Ana', pg_temp.budget_of('Ana')),
 select is(pg_temp.reads('Leo', pg_temp.budget_of('Leo')),
   'my_budgets:1 budgets:1 records:2 totals:2 transactions:1 spending:1 schedules:1 entries:1',
   'the child reads every part of their own budget');
-select is(pg_temp.count_as('Leo', format('select count(*) from public.daily_limits where child_person_id = %L', pg_temp.id('Leo'))), 1::bigint,
+select is(pg_temp.count_as('Leo', format('select count(*) from steward.daily_limits where child_person_id = %L', pg_temp.id('Leo'))), 1::bigint,
   'the child reads their own daily limit');
 
 -- AC3: nothing from any other budget, by any of the screen's reads ------------------------
@@ -230,11 +230,11 @@ select is(pg_temp.reads('Leo', pg_temp.id('Oaks_house')),
 select is(pg_temp.reads('Leo', pg_temp.budget_of('Kit')),
   'my_budgets:0 budgets:0 records:0 totals:0 transactions:0 spending:0 schedules:0 entries:0',
   'nothing from a child''s budget in another household');
-select is(pg_temp.count_as('Leo', format('select count(*) from public.daily_limits where child_person_id <> %L', pg_temp.id('Leo'))), 0::bigint,
+select is(pg_temp.count_as('Leo', format('select count(*) from steward.daily_limits where child_person_id <> %L', pg_temp.id('Leo'))), 0::bigint,
   'no other child''s daily limit');
-select is(pg_temp.count_as('Leo', 'select count(*) from public.my_budgets()'), 1::bigint,
+select is(pg_temp.count_as('Leo', 'select count(*) from steward.my_budgets()'), 1::bigint,
   'my_budgets lists only the child''s own budget');
-select is(pg_temp.count_as('Leo', format('select count(*) from public.people where household_id = %L', pg_temp.id('Pines'))), 0::bigint,
+select is(pg_temp.count_as('Leo', format('select count(*) from steward.people where household_id = %L', pg_temp.id('Pines'))), 0::bigint,
   'no one from another household');
 
 select * from finish();

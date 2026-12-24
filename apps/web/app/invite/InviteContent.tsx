@@ -2,7 +2,7 @@
 
 import { AUTH_MESSAGES, CONNECTION_TEXT, INVITE_MESSAGES, ROLE_NAMES, TWO_STEP_CODE_TEXT, inviteEndDate, type StoreLinks } from '@ohh/shared';
 import { Input } from '@ohh/shared/ui';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../lib/supabase-client';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { StoreButton } from '../home-content';
 import {

@@ -4,11 +4,11 @@
 -- Runs with `supabase test db` against a fresh local stack; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-set local search_path = public, extensions;
+set local search_path = steward, public, extensions;
 
 do $$
 begin
-  if exists (select 1 from public.households) then
+  if exists (select 1 from steward.households) then
     raise exception 'allowance job tests: the database is not empty; they run only on a fresh local database';
   end if;
 end $$;
@@ -22,7 +22,7 @@ create function pg_temp.id(p_name text) returns uuid
 language sql as $$ select id from t_ids where name = p_name $$;
 
 create function pg_temp.today(p_household text) returns date
-language sql as $$ select (now() at time zone time_zone)::date from public.households where id = pg_temp.id(p_household) $$;
+language sql as $$ select (now() at time zone time_zone)::date from steward.households where id = pg_temp.id(p_household) $$;
 
 -- A birth month that makes a child 18 now in the household's time zone: they count as 18 from
 -- the 1st of the month after their 18th birthday month (DIP-S5.7 B-2), so the month before that.
@@ -39,9 +39,9 @@ begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
   set constraints all deferred;
-  insert into public.households (id, name, owner_person_id, time_zone)
+  insert into steward.households (id, name, owner_person_id, time_zone)
     values (v_household, p_name, v_owner, p_time_zone);
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type)
     values (v_owner, v_household, v_user, p_owner, 'parent', 'email');
   set constraints all immediate;
   insert into t_ids values (p_name, v_household), (p_owner, v_owner);
@@ -57,11 +57,11 @@ declare
 begin
   insert into auth.users (id, aud, role, email)
     values (v_user, 'authenticated', 'authenticated', v_user::text || '@example.invalid');
-  insert into public.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
+  insert into steward.people (id, household_id, auth_user_id, display_name, role, sign_in_type, birth_month)
     values (v_id, pg_temp.id(p_household), v_user, p_name, 'child', 'email', date_trunc('month', p_birth)::date);
-  insert into public.balance_records (id, household_id, budget_id, kind, name, currency, opening_balance, is_main_spending)
+  insert into steward.balance_records (id, household_id, budget_id, kind, name, currency, opening_balance, is_main_spending)
     select v_account, b.household_id, b.id, 'account', 'Invented account', b.currency, 25, true
-    from public.budgets b where b.owner_person_id = v_id and b.kind = 'personal';
+    from steward.budgets b where b.owner_person_id = v_id and b.kind = 'personal';
   insert into t_ids values (p_name, v_id), (p_name || '_acct', v_account);
   return v_id;
 end $$;
@@ -70,23 +70,23 @@ end $$;
 create function pg_temp.sign_in(p_name text) returns void
 language sql as $$
   update auth.users set last_sign_in_at = now()
-  where id = (select auth_user_id from public.people where id = pg_temp.id(p_name))
+  where id = (select auth_user_id from steward.people where id = pg_temp.id(p_name))
 $$;
 
 create function pg_temp.budget_of(p_person text) returns uuid
-language sql as $$ select id from public.budgets where owner_person_id = pg_temp.id(p_person) and kind = 'personal' $$;
+language sql as $$ select id from steward.budgets where owner_person_id = pg_temp.id(p_person) and kind = 'personal' $$;
 
-create function pg_temp.add_schedule(p_key text, p_child text, p_frequency public.allowance_frequency, p_day int,
+create function pg_temp.add_schedule(p_key text, p_child text, p_frequency steward.allowance_frequency, p_day int,
                                      p_start date, p_saved timestamptz, p_active boolean default true) returns uuid
 language plpgsql as $$
 declare
   v_id uuid := gen_random_uuid();
 begin
-  insert into public.allowance_schedules (id, household_id, budget_id, child_person_id, amount, frequency, day,
+  insert into steward.allowance_schedules (id, household_id, budget_id, child_person_id, amount, frequency, day,
                                           start_date, destination_record_id, active, created_at, entries_from)
     select v_id, p.household_id, pg_temp.budget_of(p_child), p.id, 5, p_frequency, p_day, p_start,
            pg_temp.id(p_child || '_acct'), p_active, p_saved, (p_saved at time zone h.time_zone)::date
-    from public.people p join public.households h on h.id = p.household_id where p.id = pg_temp.id(p_child);
+    from steward.people p join steward.households h on h.id = p.household_id where p.id = pg_temp.id(p_child);
   insert into t_ids values (p_key, v_id);
   return v_id;
 end $$;
@@ -95,14 +95,14 @@ end $$;
 create function pg_temp.dates(p_schedule text) returns text
 language sql as $$
   select coalesce(string_agg(due_date::text, ',' order by due_date), 'none')
-  from public.allowance_entries where schedule_id = pg_temp.id(p_schedule)
+  from steward.allowance_entries where schedule_id = pg_temp.id(p_schedule)
 $$;
 create function pg_temp.has_date(p_schedule text, p_date date) returns boolean
 language sql as $$
-  select exists (select 1 from public.allowance_entries where schedule_id = pg_temp.id(p_schedule) and due_date = p_date)
+  select exists (select 1 from steward.allowance_entries where schedule_id = pg_temp.id(p_schedule) and due_date = p_date)
 $$;
 create function pg_temp.entry_count(p_schedule text) returns bigint
-language sql as $$ select count(*) from public.allowance_entries where schedule_id = pg_temp.id(p_schedule) $$;
+language sql as $$ select count(*) from steward.allowance_entries where schedule_id = pg_temp.id(p_schedule) $$;
 create function pg_temp.run(p_now timestamptz) returns integer
 language sql as $$ select private.create_due_allowance_entries(p_now) $$;
 
@@ -111,7 +111,7 @@ language plpgsql as $$
 declare
   v_user uuid;
 begin
-  select auth_user_id into v_user from public.people where id = pg_temp.id(p_person);
+  select auth_user_id into v_user from steward.people where id = pg_temp.id(p_person);
   perform set_config('request.jwt.claims', json_build_object('sub', v_user)::text, true);
 end $$;
 
@@ -139,9 +139,9 @@ end $$;
 
 create function pg_temp.entry_sql(p_child text, p_amount numeric, p_direction text default 'expense') returns text
 language sql as $$
-  select format('insert into public.transactions (household_id, budget_id, balance_record_id, amount, description, occurred_on, direction) select household_id, id, %L, %s, %L, (now() at time zone %L)::date, %L from public.budgets where id = %L',
+  select format('insert into steward.transactions (household_id, budget_id, balance_record_id, amount, description, occurred_on, direction) select household_id, id, %L, %s, %L, (now() at time zone %L)::date, %L from steward.budgets where id = %L',
     pg_temp.id(p_child || '_acct'), p_amount, 'Invented entry',
-    (select h.time_zone from public.households h join public.people p on p.household_id = h.id where p.id = pg_temp.id(p_child)),
+    (select h.time_zone from steward.households h join steward.people p on p.household_id = h.id where p.id = pg_temp.id(p_child)),
     p_direction, pg_temp.budget_of(p_child))
 $$;
 
@@ -184,8 +184,8 @@ select pg_temp.add_schedule('I_m31', 'Ira', 'monthly', 31, '2027-03-01', '2027-0
 select pg_temp.add_schedule('I_m1', 'Ira', 'monthly', 1, '2027-03-01', '2027-02-28 12:00Z');
 select pg_temp.add_schedule('M_m31', 'Malu', 'monthly', 31, '2027-03-01', '2027-03-01 12:00Z');
 select pg_temp.add_schedule('M_m1', 'Malu', 'monthly', 1, '2027-03-01', '2027-03-01 12:00Z');
-update public.people set status = 'removed' where id = pg_temp.id('Ben');
-update public.budgets set archived_at = now() where id = pg_temp.budget_of('Gus');
+update steward.people set status = 'removed' where id = pg_temp.id('Ben');
+update steward.budgets set archived_at = now() where id = pg_temp.budget_of('Gus');
 
 -- Who may run it; the hourly job (DIP-S7.6 D-1, D-3; coordinator notes 1 and 2) -------
 select ok(not has_function_privilege('authenticated', 'private.create_due_allowance_entries(timestamptz)', 'execute')
@@ -194,7 +194,7 @@ select ok(not has_function_privilege('authenticated', 'private.create_due_allowa
   'nobody but the database owner may run the job');
 select matches(pg_temp.try_as('Lia', 'select private.create_due_allowance_entries()'), '^42501 ',
   'a signed-in parent calling it is refused');
-select is((select count(*) from public.allowance_entries), 0::bigint, 'and creates nothing');
+select is((select count(*) from steward.allowance_entries), 0::bigint, 'and creates nothing');
 select is((select schedule || ' | ' || command from cron.job where jobname = 'create-due-allowance-entries'),
   '5 * * * * | select private.create_due_allowance_entries()', 'the job runs hourly at five past, under its fixed name');
 do $$
@@ -226,9 +226,9 @@ select is(pg_temp.entry_count('R_week'), 1::bigint, 'still exactly one entry for
 
 -- A received entry stays as it is.
 select is(pg_temp.try_as('Rex', pg_temp.entry_sql('Rex', 5, 'income')), 'ok:1', 'setup: the allowance income');
-update public.allowance_entries
+update steward.allowance_entries
   set status = 'received',
-      received_transaction_id = (select id from public.transactions where budget_id = pg_temp.budget_of('Rex') and direction = 'income')
+      received_transaction_id = (select id from steward.transactions where budget_id = pg_temp.budget_of('Rex') and direction = 'income')
   where schedule_id = pg_temp.id('R_week') and due_date = '2027-03-06';
 
 -- Across the spring daylight-saving change in Toronto (note 4) -----------------------
@@ -243,7 +243,7 @@ select ok(pg_temp.has_date('R_sun', '2027-03-14'), 'Sunday''s entry is there jus
 select ok(pg_temp.run('2027-03-28 17:00Z') > 0, 'run 5, after missed runs');
 select is(pg_temp.dates('R_week'), '2027-03-06,2027-03-13,2027-03-20,2027-03-27', 'every missed Saturday is caught up, none twice');
 select is(pg_temp.run('2027-03-28 17:00Z'), 0, 'running again at once creates nothing');
-select is((select status::text || '/' || (received_transaction_id is not null)::text from public.allowance_entries
+select is((select status::text || '/' || (received_transaction_id is not null)::text from steward.allowance_entries
            where schedule_id = pg_temp.id('R_week') and due_date = '2027-03-06'), 'received/true',
   'the received entry is untouched');
 select is(pg_temp.dates('R_two'), '2027-03-10,2027-03-24', 'every two weeks: the first Wednesday on or after the start, then every 14 days');
@@ -295,22 +295,22 @@ select is(pg_temp.dates('B_week') || ' ' || pg_temp.dates('G_sat') || ' ' || pg_
 -- Kai had a daily limit at 17 and is now 18, signed in. Lua is now 18, never signed in.
 select pg_temp.add_child('Reef', 'Kai', (pg_temp.adult_birth_month('Reef') + interval '1 month')::date);
 select pg_temp.add_child('Reef', 'Lua', pg_temp.adult_birth_month('Reef'));
-insert into public.daily_limits (household_id, child_person_id, amount)
+insert into steward.daily_limits (household_id, child_person_id, amount)
   values (pg_temp.id('Reef'), pg_temp.id('Kai'), 10);
-update public.people set birth_month = pg_temp.adult_birth_month('Reef') where id = pg_temp.id('Kai');
+update steward.people set birth_month = pg_temp.adult_birth_month('Reef') where id = pg_temp.id('Kai');
 select pg_temp.sign_in('Kai');
 select ok(not private.is_minor(pg_temp.id('Kai')) and not private.is_minor(pg_temp.id('Lua')), 'setup: Kai and Lua are 18 now in Pago Pago');
 
 select matches(pg_temp.try_as('Sione', pg_temp.entry_sql('Kai', 3)), '^42501 ', 'AC2: a parent can no longer add to the signed-in 18-year-old''s budget');
-select is(pg_temp.try_as('Sione', format('update public.daily_limits set amount = 12 where child_person_id = %L', pg_temp.id('Kai'))),
+select is(pg_temp.try_as('Sione', format('update steward.daily_limits set amount = 12 where child_person_id = %L', pg_temp.id('Kai'))),
   'P0001 minor_required', 'AC2: a parent can no longer change their daily limit');
-select is(pg_temp.try_as('Sione', format('insert into public.daily_limits (household_id, child_person_id, amount) values (%L, %L, 5)',
+select is(pg_temp.try_as('Sione', format('insert into steward.daily_limits (household_id, child_person_id, amount) values (%L, %L, 5)',
   pg_temp.id('Reef'), pg_temp.id('Lua'))), 'P0001 minor_required', 'AC2: nor set one for an 18-year-old');
-select matches(pg_temp.try_as('Kai', format('insert into public.purchase_requests (household_id, budget_id, child_person_id, amount, description) values (%L, %L, %L, 4, %L)',
+select matches(pg_temp.try_as('Kai', format('insert into steward.purchase_requests (household_id, budget_id, child_person_id, amount, description) values (%L, %L, %L, 4, %L)',
   pg_temp.id('Reef'), pg_temp.budget_of('Kai'), pg_temp.id('Kai'), 'Invented ask')), '^(P0001 minor_required|42501 )',
   'AC2: purchase requests stop applying');
 select is(pg_temp.try_as('Kai', pg_temp.entry_sql('Kai', 50)), 'ok:1', 'Kai spends over the old limit');
-select is((select approval_status::text from public.transactions where budget_id = pg_temp.budget_of('Kai') and amount = 50),
+select is((select approval_status::text from steward.transactions where budget_id = pg_temp.budget_of('Kai') and amount = 50),
   'not_needed', 'AC2: the limit no longer applies, so it is not marked "not approved"');
 
 select is(pg_temp.try_as('Sione', pg_temp.entry_sql('Lua', 3)), 'ok:1', 'AC3: no first sign-in yet, so a parent can still add to the budget');
