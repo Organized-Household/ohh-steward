@@ -36,6 +36,7 @@ function fakeDeps(over: Partial<PeopleManageDeps> = {}, outcome: ChangeOutcome =
     },
     // STEW-190: no other app uses the sign-in unless a test says so (not recorded in calls).
     signInInUse: async () => false,
+    signInUsedByOtherApp: async () => false,
     deleteSignIn: async (id) => {
       calls.push(`deleteSignIn:${id}`);
       return true;
@@ -212,5 +213,36 @@ describe('STEW-190: deleting a member keeps a login another OHh app still uses',
     await handlePeopleManage(post({ action: 'remove', personId: PERSON }), deps);
     await handlePeopleManage(post({ action: 'restore', personId: PERSON }), deps);
     expect(asked).toBe(false);
+  });
+});
+
+describe('STEW-192: removing a member never bans a login another OHh app uses', () => {
+  it('skips the ban and logs when Keeper uses the login', async () => {
+    const { calls, logs, deps } = fakeDeps();
+    deps.signInUsedByOtherApp = async () => true;
+    expect((await handlePeopleManage(post({ action: 'remove', personId: PERSON }), deps)).status).toBe(204);
+    expect(calls).not.toContain(`block:${PERSON_AUTH}`);
+    expect(logs).toEqual([`people-manage: Auth user ${PERSON_AUTH} not blocked: still used by another app`]);
+  });
+
+  it('bans as before when nothing else uses it', async () => {
+    const { calls, deps } = fakeDeps();
+    expect((await handlePeopleManage(post({ action: 'remove', personId: PERSON }), deps)).status).toBe(204);
+    expect(calls).toContain(`block:${PERSON_AUTH}`);
+  });
+
+  it('does not ban when the check fails', async () => {
+    const { calls, deps } = fakeDeps();
+    deps.signInUsedByOtherApp = async () => {
+      throw new Error('down');
+    };
+    expect((await handlePeopleManage(post({ action: 'remove', personId: PERSON }), deps)).status).toBe(204);
+    expect(calls).not.toContain(`block:${PERSON_AUTH}`);
+  });
+
+  it('restore still unblocks', async () => {
+    const { calls, deps } = fakeDeps();
+    expect((await handlePeopleManage(post({ action: 'restore', personId: PERSON }), deps)).status).toBe(204);
+    expect(calls).toContain(`unblock:${PERSON_AUTH}`);
   });
 });
