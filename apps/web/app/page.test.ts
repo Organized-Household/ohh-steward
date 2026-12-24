@@ -169,7 +169,7 @@ describe('free test wording (STEW-175)', () => {
     expect(register).toMatch(/<FreeTestBanner stripeTest=\{stripeTest\} \/>/);
   });
   it('shows the test-card banner only while Stripe runs in test mode with the free test off', () => {
-    expect(FREE_TEST_TEXT.stripeTestBanner).toBe("Testing: use the test card. You won't be charged.");
+    expect(FREE_TEST_TEXT.stripeTestBanner).toBe("Testing: use card 4242 4242 4242 4242, any future date and any CVC. You won't be charged.");
     const banner = (freeTest: boolean) =>
       textOf(renderToStaticMarkup(createElement(FreeTestBanner, { freeTest, stripeTest: true }))).trim();
     expect(banner(false)).toBe(FREE_TEST_TEXT.stripeTestBanner);

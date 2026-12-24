@@ -24,7 +24,7 @@ export const FREE_TEST = freeTestFrom(process.env.NEXT_PUBLIC_FREE_TEST);
 export const FREE_TEST_TEXT = {
   banner: "Free while we test. No card needed, and you won't be charged.",
   // Owner, Dec 23: while Stripe runs in test mode (dev), testers pay with Stripe's public test card.
-  stripeTestBanner: "Testing: use the test card. You won't be charged.",
+  stripeTestBanner: "Testing: use card 4242 4242 4242 4242, any future date and any CVC. You won't be charged.",
   pricesLine: 'These are the prices after launch. Testers use it free.',
   join: 'Join the free test',
 } as const;
