@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import HomePage, { metadata } from './page';
-import { FREE_TEST_TEXT, HOME_TEXT, HomeContent, KID_POINTS, planButtonText, PRIVACY_ROWS, STEPS } from './home-content';
+import { FREE_TEST_TEXT, FreeTestBanner, HOME_TEXT, HomeContent, KID_POINTS, planButtonText, PRIVACY_ROWS, STEPS } from './home-content';
 
 const render = (links = { appStore: '', googlePlay: '' }) =>
   renderToStaticMarkup(createElement(HomeContent, { storeLinks: links }));
@@ -166,6 +166,14 @@ describe('free test wording (STEW-175)', () => {
     expect(text).not.toContain('Choose Family');
     expect(text).toMatch(/\$4\.99/);
     const register = readFileSync(new URL('./register/register-content.tsx', import.meta.url), 'utf8');
-    expect(register).toMatch(/<FreeTestBanner \/>/);
+    expect(register).toMatch(/<FreeTestBanner stripeTest=\{stripeTest\} \/>/);
+  });
+  it('shows the test-card banner only while Stripe runs in test mode with the free test off', () => {
+    expect(FREE_TEST_TEXT.stripeTestBanner).toBe("Testing: use the test card. You won't be charged.");
+    const banner = (freeTest: boolean) =>
+      textOf(renderToStaticMarkup(createElement(FreeTestBanner, { freeTest, stripeTest: true }))).trim();
+    expect(banner(false)).toBe(FREE_TEST_TEXT.stripeTestBanner);
+    expect(banner(true)).toBe(FREE_TEST_TEXT.banner);
+    expect(FreeTestBanner({ freeTest: false, stripeTest: false })).toBeNull();
   });
 });

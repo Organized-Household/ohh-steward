@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { STORE_LINKS } from '@ohh/shared';
+import { stripeTestMode } from '../lib/payments';
 import { HomeContent } from './home-content';
 
 // S4.1 marketing home page (DIP-S4.1). The content lives in home-content.tsx so its tests can pass
@@ -11,5 +12,5 @@ export const metadata: Metadata = {
 };
 
 export default function HomePage() {
-  return <HomeContent storeLinks={STORE_LINKS} />;
+  return <HomeContent storeLinks={STORE_LINKS} stripeTest={stripeTestMode()} />;
 }

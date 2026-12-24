@@ -172,6 +172,7 @@ export function RegisterContent({
   storeLinks,
   paymentCancelled = false,
   existing,
+  stripeTest = false,
 }: {
   startPlan: PlanId;
   storeLinks: StoreLinks;
@@ -179,6 +180,8 @@ export function RegisterContent({
   paymentCancelled?: boolean;
   /** STEW-193: "Sign in to start Steward" with an existing OHh login (/register/existing). */
   existing?: { supabaseUrl: string; publishableKey: string };
+  /** Stripe runs in test mode (worked out on the server): show the test-card banner. */
+  stripeTest?: boolean;
 }) {
   const [plan, setPlan] = useState<PlanId>(startPlan);
   const [period, setPeriod] = useState<BillingPeriod>('yearly');
@@ -282,7 +285,7 @@ export function RegisterContent({
 
   return (
     <div className={styles.page} style={fontVariables}>
-      <FreeTestBanner />
+      <FreeTestBanner stripeTest={stripeTest} />
       <header className={styles.wrap}>
         <nav className={styles.nav} aria-label="Main">
           <Link href="/" className={styles.brand} aria-label="Steward home">

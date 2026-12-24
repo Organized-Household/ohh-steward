@@ -41,6 +41,11 @@ export function paymentSettings(env: Env = process.env, freeTest: boolean = FREE
   return { secretKey, prices: ids as PaymentSettings['prices'] };
 }
 
+/** True while Stripe runs in test mode (payments on with an sk_test_ key): the test-card banner shows. */
+export function stripeTestMode(env: Env = process.env, freeTest: boolean = FREE_TEST): boolean {
+  return paymentSettings(env, freeTest) !== null;
+}
+
 /**
  * Why payments are off, for one server log line on a preview (never a value): each setting that is
  * missing or malformed, by name. Empty when paymentSettings() would return settings.
