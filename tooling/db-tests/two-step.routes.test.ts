@@ -22,7 +22,8 @@ if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(url)) {
 }
 
 const settings = { url, publishableKey, secretKey };
-const noSession = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
+// STEW-191: Steward's tables and functions are in the steward schema.
+const noSession = { db: { schema: 'steward' }, auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
 const admin = createClient(url, secretKey, noSession);
 
 function psql(script: string, vars: Record<string, string> = {}): Promise<{ code: number | null; stdout: string; stderr: string }> {
