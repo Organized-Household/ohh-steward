@@ -941,6 +941,9 @@ isOneToOne: false
 "sign_in_in_use":
 { Args: { "p_auth_user_id": string }; Returns: boolean
                            },
+"sign_in_used_by_other_app":
+{ Args: { "p_auth_user_id": string }; Returns: boolean
+                           },
 "username_sign_in_begin":
 { Args: { "p_login_code": string,"p_username": string }; Returns: {
               "allowed": boolean,"email": string,"must_set_password": boolean,"paused_until": string,"person_id": string,"sign_in_type": Database["steward"]['Enums']["sign_in_type"]

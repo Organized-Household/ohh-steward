@@ -26,6 +26,8 @@ export interface PeopleManageDeps {
   unblock(authUserId: string): Promise<boolean>;
   /** With the secret key: whether a Steward person or another OHh app (Keeper) still uses this sign-in (STEW-190). May throw. */
   signInInUse(authUserId: string): Promise<boolean>;
+  /** With the secret key: whether another OHh app (Keeper) uses this sign-in, ignoring Steward (STEW-192). May throw. */
+  signInUsedByOtherApp(authUserId: string): Promise<boolean>;
   deleteSignIn(authUserId: string): Promise<boolean>;
   log(line: string): void;
 }
@@ -37,7 +39,21 @@ export const BAN_DURATION = '876000h';
 
 async function signInStep(deps: PeopleManageDeps, action: PeopleManageAction, authUserId: string): Promise<boolean> {
   try {
-    if (action === 'remove') return await deps.block(authUserId);
+    if (action === 'remove') {
+      // STEW-192: Steward's own data already blocks a removed person; don't ban a login another
+      // OHh app uses. A failed check doesn't ban either (B-1 (a)).
+      let other: boolean;
+      try {
+        other = await deps.signInUsedByOtherApp(authUserId);
+      } catch {
+        other = true;
+      }
+      if (other) {
+        deps.log(`people-manage: Auth user ${authUserId} not blocked: still used by another app`);
+        return true;
+      }
+      return await deps.block(authUserId);
+    }
     if (action === 'restore') return await deps.unblock(authUserId);
     // STEW-190: a login another OHh app still uses is kept; Steward lifts only its own ban (set at remove).
     if (await deps.signInInUse(authUserId)) {
@@ -138,6 +154,11 @@ export function supabasePeopleManageDeps(settings: ServerSupabaseSettings): Peop
     async signInInUse(authUserId) {
       const { data, error } = await server.rpc('sign_in_in_use', { p_auth_user_id: authUserId });
       if (error || typeof data !== 'boolean') throw new Error('sign-in use check failed');
+      return data;
+    },
+    async signInUsedByOtherApp(authUserId) {
+      const { data, error } = await server.rpc('sign_in_used_by_other_app', { p_auth_user_id: authUserId });
+      if (error || typeof data !== 'boolean') throw new Error('other-app check failed');
       return data;
     },
     async deleteSignIn(authUserId) {
