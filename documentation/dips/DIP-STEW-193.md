@@ -4,7 +4,7 @@
 |---|---|
 | Story | STEW-193 (Dec 24), follow-up of STEW-190. Joseph's go: "go on both." (Dec 23, 7:18 PM). On `stories/keeper-share` after STEW-192. |
 | Author / date | BHong, 2026-12-24 |
-| Readiness | For the reviewer. **Sign-in change; no migration** (uses `register_household` as is). Three choices. |
+| Readiness | **Approved** by the reviewer Dec 24 with defaults (web sign-in, web only, same rate limit) and three conditions: unconfirmed email refused; any login a Steward person uses (any status) gets already_registered; rate limit by user id as well as by IP. **Sign-in change; no migration.** |
 | Sources | `/register` (`register-content.tsx`, `app/api/register/route.ts`, `lib/register.ts`): `signUp` with an email that already has a login answers an obfuscated user, so the route sends the STEW-186 "existing account" email and shows the same "check your email" screen (no leak). `register_household(p_auth_user_id, …)` (service_role) refuses `already_registered` when the login already has a Steward person. `/account` signs in with email and password in the browser. |
 
 ## Decisions
@@ -33,3 +33,10 @@
 1. Make a login with no household, like a Keeper login: Supabase dashboard → Authentication → Add user → a +alias email and a password, Auto Confirm on.
 2. On `/register`, tap "Sign in to start Steward", sign in, pick a plan, tick 18+, continue: Stripe test checkout (4242) opens; after paying, the app shows the new household.
 3. Try the same again: "This login already has a Steward household."
+
+## Build notes
+
+- `POST /api/register/existing` (`lib/register-existing.ts`): IP limit, Bearer token required, form checked (the sign-up rules without email and password), login read from the token with Auth (`getUser`), then a limit by user id, then: unconfirmed email → 403 `email_not_confirmed`; `sign_in_has_person` true → 409 `already_registered` (any status, so kid and owner-made member logins never start a household); otherwise `register_household` with the login's own email, then Stripe checkout as `/api/register` does. The user id comes only from the token.
+- Page `/register/existing` is a mode of the sign-up page: same plan, name, currency and 18+ fields; email and password sign in (current-password, no new-password rule). A login with two-step asks for its 6-digit code (`mfa.challengeAndVerify`), so the route gets an aal2 token. The browser client keeps no session (`persistSession: false`). `/register` links to it.
+- **D-3 changed:** the STEW-186 email is Supabase's reset-password template (`resetPasswordForEmail`), so the code can't add a line for one case. Owner step instead: one generic line in the dev Supabase reset template ("Started with another OHh app? Choose 'Sign in to start Steward' on the sign-up page"). Prod later, with the other template steps.
+- Tests: 8 route unit tests, 5 client tests, 2 route tests on the local stack (`tooling/db-tests/register-existing.routes.test.ts`).
