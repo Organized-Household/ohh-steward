@@ -24,6 +24,8 @@ export interface PeopleManageDeps {
   /** The sign-in step with the secret key; true when done. May throw. */
   block(authUserId: string): Promise<boolean>;
   unblock(authUserId: string): Promise<boolean>;
+  /** With the secret key: whether a Steward person or another OHh app (Keeper) still uses this sign-in (STEW-190). May throw. */
+  signInInUse(authUserId: string): Promise<boolean>;
   deleteSignIn(authUserId: string): Promise<boolean>;
   log(line: string): void;
 }
@@ -37,6 +39,12 @@ async function signInStep(deps: PeopleManageDeps, action: PeopleManageAction, au
   try {
     if (action === 'remove') return await deps.block(authUserId);
     if (action === 'restore') return await deps.unblock(authUserId);
+    // STEW-190: a login another OHh app still uses is kept; Steward lifts only its own ban (set at remove).
+    if (await deps.signInInUse(authUserId)) {
+      const unblocked = await deps.unblock(authUserId);
+      if (unblocked) deps.log(`people-manage: Auth user ${authUserId} kept: still used by another app`);
+      return unblocked;
+    }
     return await deps.deleteSignIn(authUserId);
   } catch {
     return false;
@@ -126,6 +134,11 @@ export function supabasePeopleManageDeps(settings: ServerSupabaseSettings): Peop
     async unblock(authUserId) {
       const { error } = await server.auth.admin.updateUserById(authUserId, { ban_duration: 'none' });
       return !error;
+    },
+    async signInInUse(authUserId) {
+      const { data, error } = await server.rpc('sign_in_in_use', { p_auth_user_id: authUserId });
+      if (error || typeof data !== 'boolean') throw new Error('sign-in use check failed');
+      return data;
     },
     async deleteSignIn(authUserId) {
       const { error } = await server.auth.admin.deleteUser(authUserId);

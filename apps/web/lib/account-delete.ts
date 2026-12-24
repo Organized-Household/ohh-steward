@@ -24,6 +24,8 @@ export interface AccountDeleteDeps {
   deleteMine(accessToken: string, handOffTo: string | null): Promise<DeleteOutcome>;
   /** With the secret key: whether any person row, in any status, uses this sign-in. May throw. */
   signInHasPerson(authUserId: string): Promise<boolean>;
+  /** With the secret key: whether a Steward person or another OHh app (Keeper) still uses this sign-in (STEW-190). May throw. */
+  signInInUse(authUserId: string): Promise<boolean>;
   /** With the secret key; true when done (already gone counts). May throw. */
   deleteSignIn(authUserId: string): Promise<boolean>;
   log(line: string): void;
@@ -36,6 +38,17 @@ async function deleteSignIn(deps: AccountDeleteDeps, authUserId: string): Promis
     return await deps.deleteSignIn(authUserId);
   } catch {
     return false;
+  }
+}
+
+/** True when the sign-in stays because another OHh app uses it (logged), false to delete it, null when unknown. */
+async function keptForOtherApp(deps: AccountDeleteDeps, authUserId: string): Promise<boolean | null> {
+  try {
+    const inUse = await deps.signInInUse(authUserId);
+    if (inUse) deps.log(`account-delete: Auth user ${authUserId} kept: still used by another app`);
+    return inUse;
+  } catch {
+    return null;
   }
 }
 
@@ -69,6 +82,9 @@ export async function handleAccountDelete(request: Request, deps: AccountDeleteD
       return jsonResponse(503, { error: 'unavailable' });
     }
     if (hasPerson) return jsonResponse(403, { error: 'not_allowed' });
+    const kept = await keptForOtherApp(deps, userId);
+    if (kept === null) return jsonResponse(503, { error: 'unavailable' });
+    if (kept) return emptyResponse(204);
     if (!(await deleteSignIn(deps, userId))) {
       deps.log(`account-delete: retry could not delete leftover Auth user ${userId}`);
       return jsonResponse(500, { error: 'sign_in_not_deleted' });
@@ -82,6 +98,13 @@ export async function handleAccountDelete(request: Request, deps: AccountDeleteD
     deps.log(`account-delete: the database answered a different sign-in than the token's (${userId}); the sign-in was not deleted`);
     return jsonResponse(500, { error: 'sign_in_not_deleted' });
   }
+  // STEW-190: the Steward account is gone; keep the shared login when another OHh app still uses it.
+  const kept = await keptForOtherApp(deps, userId);
+  if (kept === null) {
+    deps.log(`account-delete: account deleted, but could not tell whether Auth user ${userId} is still used; a retry finishes it`);
+    return jsonResponse(500, { error: 'sign_in_not_deleted' });
+  }
+  if (kept) return emptyResponse(204);
   if (!(await deleteSignIn(deps, userId))) {
     deps.log(`account-delete: account deleted, but Auth user ${userId} was not; a retry finishes it`);
     return jsonResponse(500, { error: 'sign_in_not_deleted' });
@@ -129,6 +152,11 @@ export function supabaseAccountDeleteDeps(settings: ServerSupabaseSettings): Acc
     async signInHasPerson(authUserId) {
       const { data, error } = await server.rpc('sign_in_has_person', { p_auth_user_id: authUserId });
       if (error || typeof data !== 'boolean') throw new Error('sign-in check failed');
+      return data;
+    },
+    async signInInUse(authUserId) {
+      const { data, error } = await server.rpc('sign_in_in_use', { p_auth_user_id: authUserId });
+      if (error || typeof data !== 'boolean') throw new Error('sign-in use check failed');
       return data;
     },
     async deleteSignIn(authUserId) {

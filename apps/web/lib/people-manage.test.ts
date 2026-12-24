@@ -34,6 +34,8 @@ function fakeDeps(over: Partial<PeopleManageDeps> = {}, outcome: ChangeOutcome =
       calls.push(`unblock:${id}`);
       return true;
     },
+    // STEW-190: no other app uses the sign-in unless a test says so (not recorded in calls).
+    signInInUse: async () => false,
     deleteSignIn: async (id) => {
       calls.push(`deleteSignIn:${id}`);
       return true;
@@ -163,5 +165,52 @@ describe('the database answer (changeOutcome)', () => {
   });
   it('blocks for 100 years', () => {
     expect(BAN_DURATION).toBe('876000h');
+  });
+});
+
+describe('STEW-190: deleting a member keeps a login another OHh app still uses', () => {
+  it('lifts Steward\'s own ban instead of deleting when Keeper uses the login', async () => {
+    const { calls, logs, deps } = fakeDeps();
+    deps.signInInUse = async (id) => {
+      calls.push(`inUse:${id}`);
+      return true;
+    };
+    expect((await handlePeopleManage(post({ action: 'delete', personId: PERSON }), deps)).status).toBe(204);
+    expect(calls).toContain(`inUse:${PERSON_AUTH}`);
+    expect(calls).toContain(`unblock:${PERSON_AUTH}`);
+    expect(calls).not.toContain(`deleteSignIn:${PERSON_AUTH}`);
+    expect(logs).toEqual([`people-manage: Auth user ${PERSON_AUTH} kept: still used by another app`]);
+  });
+
+  it('deletes the login when nothing else uses it', async () => {
+    const { calls, deps } = fakeDeps();
+    deps.signInInUse = async (id) => {
+      calls.push(`inUse:${id}`);
+      return false;
+    };
+    expect((await handlePeopleManage(post({ action: 'delete', personId: PERSON }), deps)).status).toBe(204);
+    expect(calls).toContain(`deleteSignIn:${PERSON_AUTH}`);
+    expect(calls).not.toContain(`unblock:${PERSON_AUTH}`);
+  });
+
+  it('deletes nothing and reports when the check fails', async () => {
+    const { calls, deps } = fakeDeps();
+    deps.signInInUse = async () => {
+      throw new Error('down');
+    };
+    expect((await handlePeopleManage(post({ action: 'delete', personId: PERSON }), deps)).status).toBe(500);
+    expect(calls).not.toContain(`deleteSignIn:${PERSON_AUTH}`);
+  });
+
+  it('remove and restore never ask', async () => {
+    const { deps } = fakeDeps();
+    let asked = false;
+    deps.signInInUse = async () => {
+      asked = true;
+      return true;
+    };
+    await handlePeopleManage(post({ action: 'remove', personId: PERSON }), deps);
+    await handlePeopleManage(post({ action: 'restore', personId: PERSON }), deps);
+    expect(asked).toBe(false);
   });
 });
