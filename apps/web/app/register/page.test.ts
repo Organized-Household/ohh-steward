@@ -83,12 +83,28 @@ describe('the sign-up page (D-1, D-2)', () => {
     const paid = textOf(renderToStaticMarkup(createElement(RegisterContent, { startPlan: 'family', storeLinks: noLinks, freeTest: false })));
     expect(paid).toContain("You'll pay on the next page, on Stripe's secure checkout. You can cancel anytime on your account page.");
     expect(paid).not.toContain("You won't be charged now");
-    const existing = textOf(
-      renderToStaticMarkup(
-        createElement(RegisterContent, { startPlan: 'family', storeLinks: noLinks, freeTest: false, existing: { supabaseUrl: 'https://x.supabase.co', publishableKey: 'k' } }),
-      ),
+  });
+
+  it('opens "Start Steward with your OHh login" on a plain sign-in step (STEW-194 D-1)', () => {
+    const html = renderToStaticMarkup(
+      createElement(RegisterContent, { startPlan: 'family', storeLinks: noLinks, existing: { supabaseUrl: 'https://x.supabase.co', publishableKey: 'k' } }),
     );
-    expect(existing).toContain("You'll pay on the next page, on Stripe's secure checkout.");
+    const text = textOf(html);
+    expect(text).toContain('Sign in with your OHh login');
+    expect(text).toContain('Use the email and password from your other OHh app, like OHh Keeper.');
+    expect(html).toMatch(/<button type="submit"[^>]*>Sign in<\/button>/);
+    expect(text).toContain('New to OHh? Sign up instead');
+    // Nothing of the plan step on the sign-in step.
+    expect(text).not.toMatch(/Choose a plan|First name|18 or older|Create my household|Your plan/);
+  });
+
+  it('keeps the token in memory only, and drops it on "Not you?" and a sign-in that ran out (STEW-194 D-2, D-3)', () => {
+    const code = readFileSync(new URL('./register-content.tsx', import.meta.url), 'utf8');
+    expect(code).toContain('const tokenRef = useRef<string | null>(null);');
+    expect(code).not.toMatch(/(localStorage|sessionStorage)\.setItem\([^)]*token/i);
+    expect(code).toMatch(/function signInAgain\([^)]*\) \{\s*tokenRef\.current = null;/);
+    expect(code).toMatch(/outcome\.kind === 'signed_out'\) \{\s*signInAgain\(outcome\.message\);/);
+    expect(code).toMatch(/return \(\) => \{\s*tokenRef\.current = null;/);
   });
 
   it('passes the free-test flag from both server pages (STEW-195 D-3)', () => {

@@ -358,3 +358,28 @@
     font-size: 2rem;
   }
 }
+
+/* STEW-194: step 1 of "Start Steward with your OHh login", a plain sign-in card. */
+.signIn {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding-top: 2rem;
+  padding-bottom: 4.5rem;
+}
+
+.linkButton {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ohh-dark);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.linkButton:focus-visible {
+  outline: 3px solid var(--ohh-mid);
+  outline-offset: 2px;
+}
