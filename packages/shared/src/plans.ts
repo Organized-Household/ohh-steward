@@ -35,7 +35,8 @@ export const PLANS: Readonly<Record<PlanId, Plan>> = {
   },
   individual: {
     id: 'individual',
-    name: 'Individual',
+    // STEW-197 D-1 (Joseph, Dec 22: "Rename to Personal"): the name on screen; the id stays 'individual'.
+    name: 'Personal',
     monthlyCents: 199,
     yearlyCents: 199 * YEARLY_MONTHS_CHARGED,
     maxPeople: 1,

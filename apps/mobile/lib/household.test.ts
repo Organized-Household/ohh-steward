@@ -23,7 +23,7 @@ describe('loadHouseholdAlias', () => {
   it('reads the name and nickname of the caller\'s household', async () => {
     const { db, calls } = client(answer({ name: 'The Rivera Family', nickname: null }));
     expect(await loadHouseholdAlias(db)).toEqual({ status: 'ok', alias: 'The Rivera Family' });
-    expect(calls).toEqual(['households.name, nickname, plan']);
+    expect(calls).toEqual(['households.name, nickname, plan, billing_period']);
   });
 
   it('shows the nickname when one is set', async () => {
@@ -83,7 +83,16 @@ describe('loadHouseholdNames', () => {
       name: 'Punzalan',
       nickname: 'Saving Punzalans',
       plan: null,
+      period: null,
     });
+  });
+
+  it('reads the billing period, and only monthly or yearly counts (STEW-197 D-3)', async () => {
+    const period = async (value: unknown) =>
+      (await loadHouseholdNames(client(answer({ name: 'Holt', nickname: null, plan: 'family', billing_period: value })).db))?.period;
+    expect(await period('monthly')).toBe('monthly');
+    expect(await period('yearly')).toBe('yearly');
+    for (const junk of [undefined, null, '', 'Monthly', 'weekly', 1]) expect(await period(junk)).toBeNull();
   });
 
   it('reads the plan, and only a known plan counts (DIP-STEW-143 D-1, D-2)', async () => {

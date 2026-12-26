@@ -11,7 +11,7 @@ import { bannerContent } from '../../lib/banner';
 import { routeFor } from '../../lib/local-notifications';
 import { listenForTaps } from '../../lib/notifier';
 import { useAuth } from '../../lib/session';
-import { PREFERENCES_PATH } from '../../lib/profile-card';
+import { PREFERENCES_PATH, profilePlanLine } from '../../lib/profile-card';
 import { goBack, openFromMenu, titleListeners, type ShellRouter } from '../../lib/shell';
 
 // The app shell, drawn once for every signed-in page (DIP-UX8 D-1; owner, Dec 13: "I just want to see
@@ -63,6 +63,7 @@ function ShellFrame() {
       <FamilyBanner
         content={bannerContent(data.alias)}
         me={data.me}
+        planLine={profilePlanLine(data.me, data.plan, data.period)}
         title={shown?.title ?? ''}
         onMenu={() => router.push('/menu')}
         onBack={back === undefined ? undefined : () => goBack(router as unknown as ShellRouter, back)}
