@@ -33,7 +33,7 @@ describe('the sign-up page (D-1, D-2)', () => {
     expect(text).toContain(REGISTER_TEXT.family.title);
     expect(text).toContain(REGISTER_TEXT.family.lead);
     expect(text).toContain(REGISTER_TEXT.alreadySignedUp);
-    expect(pressed(html)).toEqual(['Family:true', 'Individual:false', 'Monthly:false', 'Yearly:true']);
+    expect(pressed(html)).toEqual(['Family:true', 'Personal:false', 'Monthly:false', 'Yearly:true']);
   });
 
   it('starts on the plan from the home page link, and on Family otherwise', () => {
@@ -42,8 +42,8 @@ describe('the sign-up page (D-1, D-2)', () => {
     expect(initialPlan('family')).toBe('family');
     expect(initialPlan('enterprise')).toBe('family');
     expect(initialPlan(undefined)).toBe('family');
-    expect(pressed(render('family'))).toEqual(['Family:true', 'Individual:false', 'Monthly:false', 'Yearly:true']);
-    expect(pressed(render('individual'))).toEqual(['Family:false', 'Individual:true', 'Monthly:false', 'Yearly:true']);
+    expect(pressed(render('family'))).toEqual(['Family:true', 'Personal:false', 'Monthly:false', 'Yearly:true']);
+    expect(pressed(render('individual'))).toEqual(['Family:false', 'Personal:true', 'Monthly:false', 'Yearly:true']);
   });
 
   it("shows the owner's US prices for the chosen plan (OC-3)", () => {
@@ -56,7 +56,7 @@ describe('the sign-up page (D-1, D-2)', () => {
     expect(family).toContain('Renews every year. Prices in US dollars.');
     const individual = textOf(render('individual'));
     expect(individual).toContain('$21.89 /year');
-    expect(individual).toContain('Steward Individual, yearly');
+    expect(individual).toContain('Steward Personal, yearly');
     expect(individual).toContain('One person, one budget');
     for (const text of [family, individual]) {
       expect(text).not.toMatch(/\$2\.99|\$29\.99|canadian|province/i);
@@ -77,6 +77,40 @@ describe('the sign-up page (D-1, D-2)', () => {
     expect(text).toContain("You won't be charged now. We'll ask you to pay later, before anything is charged.");
     expect(text).toContain('Create my household');
     expect(text).not.toMatch(/continue to payment|pay now/i);
+  });
+
+  it('says payment comes next on Stripe once the free test is off (STEW-195)', () => {
+    const paid = textOf(renderToStaticMarkup(createElement(RegisterContent, { startPlan: 'family', storeLinks: noLinks, freeTest: false })));
+    expect(paid).toContain("You'll pay on the next page, on Stripe's secure checkout. You can cancel anytime on your account page.");
+    expect(paid).not.toContain("You won't be charged now");
+  });
+
+  it('opens "Start Steward with your OHh login" on a plain sign-in step (STEW-194 D-1)', () => {
+    const html = renderToStaticMarkup(
+      createElement(RegisterContent, { startPlan: 'family', storeLinks: noLinks, existing: { supabaseUrl: 'https://x.supabase.co', publishableKey: 'k' } }),
+    );
+    const text = textOf(html);
+    expect(text).toContain('Sign in with your OHh login');
+    expect(text).toContain('Use the email and password from your other OHh app, like OHh Keeper.');
+    expect(html).toMatch(/<button type="submit"[^>]*>Sign in<\/button>/);
+    expect(text).toContain('New to OHh? Sign up instead');
+    // Nothing of the plan step on the sign-in step.
+    expect(text).not.toMatch(/Choose a plan|First name|18 or older|Create my household|Your plan/);
+  });
+
+  it('keeps the token in memory only, and drops it on "Not you?" and a sign-in that ran out (STEW-194 D-2, D-3)', () => {
+    const code = readFileSync(new URL('./register-content.tsx', import.meta.url), 'utf8');
+    expect(code).toContain('const tokenRef = useRef<string | null>(null);');
+    expect(code).not.toMatch(/(localStorage|sessionStorage)\.setItem\([^)]*token/i);
+    expect(code).toMatch(/function signInAgain\([^)]*\) \{\s*tokenRef\.current = null;/);
+    expect(code).toMatch(/outcome\.kind === 'signed_out'\) \{\s*signInAgain\(outcome\.message\);/);
+    expect(code).toMatch(/return \(\) => \{\s*tokenRef\.current = null;/);
+  });
+
+  it('passes the free-test flag from both server pages (STEW-195 D-3)', () => {
+    for (const file of ['./page.tsx', './existing/page.tsx']) {
+      expect(readFileSync(new URL(file, import.meta.url), 'utf8')).toContain('freeTest={FREE_TEST}');
+    }
   });
 
   it('shows one "Check your email" page for every sign-up, with the store buttons (R-1)', () => {

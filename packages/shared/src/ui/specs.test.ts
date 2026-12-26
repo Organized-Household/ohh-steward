@@ -40,6 +40,9 @@ describe('component specs', () => {
 
   it('keeps primary buttons 52 tall and inputs on card', () => {
     expect(buttonSpecs.primary.box.minHeight).toBe(52);
+    // STEW-199: deletes and resets confirm with a red button.
+    expect(buttonSpecs.danger.box.background).toBe('warn');
+    expect(buttonSpecs.danger.text.tone).toBe('card');
     expect(inputSpec.field.background).toBe('card');
   });
 

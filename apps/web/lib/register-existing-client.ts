@@ -18,6 +18,16 @@ export const EXISTING_TEXT = {
   notConfirmed: 'Confirm your email first: open the confirmation link we sent when you made this login, then try again.',
   alreadyHas: 'This login already has a Steward household. Sign in on the Steward app with it.',
   signInAgain: 'Your sign-in ran out. Sign in again.',
+  // STEW-194 (DIP-STEW-194 D-1, D-2): step 1 is a plain sign-in screen, step 2 the plan.
+  signInTitle: 'Sign in with your OHh login',
+  signInLead: 'Use the email and password from your other OHh app, like OHh Keeper.',
+  signIn: 'Sign in',
+  signingIn: 'Signing in…',
+  newToOhh: 'New to OHh?',
+  signUpInstead: 'Sign up instead',
+  planLead: 'Choose your plan to start Steward with this login.',
+  signedInAs: (email: string) => `Signed in as ${email}`,
+  notYou: 'Not you? Sign in again',
   doneTitle: 'Your household is ready',
   doneLead: 'Get the app on your phone and sign in with this same email and password.',
 } as const;
@@ -82,7 +92,9 @@ export type ExistingOutcome =
   | { kind: 'pay'; url: string; sessionId: string }
   | { kind: 'created'; paymentNotStarted?: true }
   | { kind: 'fields'; errors: Partial<Record<RegisterField, string>> }
-  | { kind: 'message'; message: string };
+  | { kind: 'message'; message: string }
+  /** STEW-194 D-3: the sign-in ran out; the page goes back to step 1 with the message. */
+  | { kind: 'signed_out'; message: string };
 
 const OWN_MESSAGES: ReadonlySet<string> = new Set(Object.values(REGISTER_MESSAGES));
 
@@ -121,7 +133,7 @@ export async function sendExisting(
   }
   if (response.status === 409) return { kind: 'message', message: EXISTING_TEXT.alreadyHas };
   if (response.status === 403 && body.error === 'email_not_confirmed') return { kind: 'message', message: EXISTING_TEXT.notConfirmed };
-  if (response.status === 401) return { kind: 'message', message: EXISTING_TEXT.signInAgain };
+  if (response.status === 401) return { kind: 'signed_out', message: EXISTING_TEXT.signInAgain };
   if (response.status === 429) return { kind: 'message', message: REGISTER_MESSAGES.tooManyTries };
   if (response.status === 503 && body.error === 'not_configured') return { kind: 'message', message: REGISTER_MESSAGES.notConfigured };
   return { kind: 'message', message: REGISTER_MESSAGES.failed };

@@ -9,12 +9,16 @@ import {
   type VerifiedEvent,
   type WebhookDeps,
 } from './stripe-webhook';
-import { periodEndOf, stripeWebhookDeps, webhookSecret } from './stripe-webhook-stripe';
+import { periodEndOf, priceOf, stripeWebhookDeps, webhookSecret } from './stripe-webhook-stripe';
 
 // STEW-88 (DIP-STEW-88 D-4). Stripe is mocked; made-up ids only.
 const HOUSEHOLD = '0b6b2a52-3d1e-4c7a-9f0e-2b1c3d4e5f60';
 const SUB = 'sub_TestSub000001';
 const SECRET = 'whsec_TestSecretForUnitTests0001';
+const PRICES = {
+  family: { monthly: 'price_FamMonth', yearly: 'price_FamYear' },
+  individual: { monthly: 'price_IndMonth', yearly: 'price_IndYear' },
+};
 
 function fakeDeps(over: Partial<WebhookDeps> & { event?: VerifiedEvent | null; now?: Partial<SubscriptionNow> } = {}) {
   const applied: ApplyInput[] = [];
@@ -29,6 +33,7 @@ function fakeDeps(over: Partial<WebhookDeps> & { event?: VerifiedEvent | null; n
         customerId: 'cus_TestCustomer1',
         householdId: HOUSEHOLD,
         periodEnd: new Date('2027-01-21T00:00:00Z'),
+        price: { plan: 'family' as const, period: 'yearly' as const },
         ...over.now,
       })),
     apply:
@@ -109,6 +114,8 @@ describe('handleStripeWebhook', () => {
         customerId: 'cus_TestCustomer1',
         stripeStatus: 'past_due',
         periodEnd: new Date('2027-01-21T00:00:00Z'),
+        plan: 'family',
+        billingPeriod: 'yearly',
       },
     ]);
   });
@@ -151,6 +158,15 @@ describe('handleStripeWebhook', () => {
     });
     await handleStripeWebhook(post(), deps);
     expect(applied[0]?.householdId).toBe(HOUSEHOLD);
+  });
+
+  it("passes the price's plan and period, or nulls for a price we don't sell (STEW-202 D-1)", async () => {
+    const known = fakeDeps();
+    await handleStripeWebhook(post(), known.deps);
+    expect([known.applied[0]?.plan, known.applied[0]?.billingPeriod]).toEqual(['family', 'yearly']);
+    const unknown = fakeDeps({ now: { price: null } });
+    await handleStripeWebhook(post(), unknown.deps);
+    expect([unknown.applied[0]?.plan, unknown.applied[0]?.billingPeriod]).toEqual([null, null]);
   });
 
   it('answers 500 so Stripe retries when Stripe fails', async () => {
@@ -207,12 +223,28 @@ describe('subjectOf', () => {
   });
 });
 
+describe('priceOf (STEW-202 D-1)', () => {
+  const sub = (priceId: unknown) => ({ items: { data: priceId === undefined ? [] : [{ price: { id: priceId } }] } }) as unknown as Stripe.Subscription;
+  it('maps each of the four price ids to its plan and period', () => {
+    expect(priceOf(sub('price_FamMonth'), PRICES)).toEqual({ plan: 'family', period: 'monthly' });
+    expect(priceOf(sub('price_FamYear'), PRICES)).toEqual({ plan: 'family', period: 'yearly' });
+    expect(priceOf(sub('price_IndMonth'), PRICES)).toEqual({ plan: 'individual', period: 'monthly' });
+    expect(priceOf(sub('price_IndYear'), PRICES)).toEqual({ plan: 'individual', period: 'yearly' });
+  });
+  it('is null for an unknown price or no item', () => {
+    expect(priceOf(sub('price_Other'), PRICES)).toBeNull();
+    expect(priceOf(sub(undefined), PRICES)).toBeNull();
+    expect(priceOf(sub(42), PRICES)).toBeNull();
+  });
+});
+
 describe('real signature check', () => {
   const stripe = new Stripe('sk_test_UnitTestKeyNotReal000', { telemetry: false });
   const deps = stripeWebhookDeps(
     { url: 'https://example.supabase.co', publishableKey: 'sb_publishable_x', secretKey: 'sb_secret_unittest00' },
     stripe,
     SECRET,
+    PRICES,
   );
   const payload = JSON.stringify({
     id: 'evt_TestEvent0001',

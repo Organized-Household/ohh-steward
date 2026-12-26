@@ -32,7 +32,8 @@ export type HouseholdOutcome = 'created' | 'already_registered' | 'failed';
 
 export interface RegisterDeps {
   /** Auth sign-up on a fresh client with the publishable key. Sends the confirmation email. */
-  signUp(input: RegisterInput): Promise<SignUpOutcome>;
+  /** STEW-196: emailRedirectTo is the sign-up site's /email-confirmed page (Supabase follows it only if allow-listed). */
+  signUp(input: RegisterInput, emailRedirectTo: string): Promise<SignUpOutcome>;
   /**
    * register_household with the secret key, for the user id that signUp returned. The 18+ wording
    * version is the server's own, picked from the plan (ageAttestationFor), never one from the request
@@ -108,6 +109,12 @@ function alreadyHasAccount(outcome: { code?: string }): boolean {
   return outcome.code === 'user_already_exists' || outcome.code === 'email_exists';
 }
 
+/** STEW-196 (DIP-STEW-196 D-1): where the confirm link opens, on the site the person signed up on. */
+export const EMAIL_CONFIRMED_PATH = '/email-confirmed';
+export function emailConfirmedUrl(origin: string): string {
+  return `${origin}${EMAIL_CONFIRMED_PATH}`;
+}
+
 export async function handleRegister(
   request: Request,
   deps: RegisterDeps | null,
@@ -132,7 +139,7 @@ export async function handleRegister(
 
   let signUp: SignUpOutcome;
   try {
-    signUp = await deps.signUp(input);
+    signUp = await deps.signUp(input, emailConfirmedUrl(new URL(request.url).origin));
   } catch {
     return jsonResponse(503, { error: 'unavailable' });
   }
@@ -186,12 +193,12 @@ const NO_SESSION = { auth: { persistSession: false, autoRefreshToken: false, det
 export function supabaseRegisterDeps(settings: ServerSupabaseSettings): RegisterDeps {
   const server = createClient(settings.url, settings.secretKey, NO_SESSION);
   return {
-    async signUp(input) {
+    async signUp(input, emailRedirectTo) {
       const client = createClient(settings.url, settings.publishableKey, NO_SESSION);
       const { data, error } = await client.auth.signUp({
         email: input.email,
         password: input.password,
-        options: { data: { first_name: input.firstName, last_name: input.lastName } },
+        options: { data: { first_name: input.firstName, last_name: input.lastName }, emailRedirectTo },
       });
       if (error) return { ok: false, status: error.status, code: error.code };
       const user = data.user;

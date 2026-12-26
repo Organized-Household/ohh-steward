@@ -569,14 +569,14 @@ isOneToOne: false
                   ]
                 },"transactions": {
                   Row: {
-                    "amount": number,"approval_status": Database["steward"]['Enums']["approval_status"],"balance_record_id": string,"budget_id": string,"category_id": string | null,"created_at": string,"created_by": string | null,"deleted_at": string | null,"description": string,"direction": Database["steward"]['Enums']["transaction_direction"],"household_id": string,"id": string,"occurred_at_time": string | null,"occurred_on": string,"purchase_request_id": string | null,"source": Database["steward"]['Enums']["transaction_source"],"store": string | null,"transfer_id": string | null,"updated_at": string,"updated_by": string | null
+                    "amount": number,"approval_status": Database["steward"]['Enums']["approval_status"],"balance_record_id": string,"budget_id": string,"category_id": string | null,"created_at": string,"created_by": string | null,"deleted_at": string | null,"description": string,"direction": Database["steward"]['Enums']["transaction_direction"],"household_id": string,"id": string,"occurred_at_time": string | null,"occurred_on": string,"purchase_request_id": string | null,"reset_id": string | null,"source": Database["steward"]['Enums']["transaction_source"],"store": string | null,"transfer_id": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount": number,"approval_status"?: Database["steward"]['Enums']["approval_status"],"balance_record_id": string,"budget_id": string,"category_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"deleted_at"?: string | null,"description": string,"direction"?: Database["steward"]['Enums']["transaction_direction"],"household_id": string,"id"?: string,"occurred_at_time"?: string | null,"occurred_on": string,"purchase_request_id"?: string | null,"source"?: Database["steward"]['Enums']["transaction_source"],"store"?: string | null,"transfer_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "amount": number,"approval_status"?: Database["steward"]['Enums']["approval_status"],"balance_record_id": string,"budget_id": string,"category_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"deleted_at"?: string | null,"description": string,"direction"?: Database["steward"]['Enums']["transaction_direction"],"household_id": string,"id"?: string,"occurred_at_time"?: string | null,"occurred_on": string,"purchase_request_id"?: string | null,"reset_id"?: string | null,"source"?: Database["steward"]['Enums']["transaction_source"],"store"?: string | null,"transfer_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "amount"?: number,"approval_status"?: Database["steward"]['Enums']["approval_status"],"balance_record_id"?: string,"budget_id"?: string,"category_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"deleted_at"?: string | null,"description"?: string,"direction"?: Database["steward"]['Enums']["transaction_direction"],"household_id"?: string,"id"?: string,"occurred_at_time"?: string | null,"occurred_on"?: string,"purchase_request_id"?: string | null,"source"?: Database["steward"]['Enums']["transaction_source"],"store"?: string | null,"transfer_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "amount"?: number,"approval_status"?: Database["steward"]['Enums']["approval_status"],"balance_record_id"?: string,"budget_id"?: string,"category_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"deleted_at"?: string | null,"description"?: string,"direction"?: Database["steward"]['Enums']["transaction_direction"],"household_id"?: string,"id"?: string,"occurred_at_time"?: string | null,"occurred_on"?: string,"purchase_request_id"?: string | null,"reset_id"?: string | null,"source"?: Database["steward"]['Enums']["transaction_source"],"store"?: string | null,"transfer_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -710,13 +710,16 @@ isOneToOne: false
 { Args: { "p_names"?: (string)[] }; Returns: number
                            },
 "apply_stripe_subscription":
-{ Args: { "p_customer_id": string,"p_event_id": string,"p_event_type": string,"p_household_id": string,"p_period_end": string,"p_stripe_status": string,"p_subscription_id": string }; Returns: string
+{ Args: { "p_billing_period"?: string,"p_customer_id": string,"p_event_id": string,"p_event_type": string,"p_household_id": string,"p_period_end": string,"p_plan"?: string,"p_stripe_status": string,"p_subscription_id": string }; Returns: string
                            },
 "approve_import_rows":
 { Args: { "p_row_ids": (string)[] }; Returns: number
                            },
 "approve_purchase_request":
 { Args: { "p_balance_record_id": string,"p_category_id": string,"p_request_id": string }; Returns: Json
+                           },
+"budget_reset_preview":
+{ Args: { "p_budget": string }; Returns: Json
                            },
 "cancel_invite":
 { Args: { "p_invite_id": string }; Returns: undefined
@@ -744,6 +747,9 @@ isOneToOne: false
 "decline_purchase_request":
 { Args: { "p_request_id": string }; Returns: Json
                            },
+"delete_goal":
+{ Args: { "p_fingerprint"?: string,"p_goal": string,"p_mode": string,"p_to"?: string }; Returns: Json
+                           },
 "delete_my_account":
 { Args: { "p_hand_off_to"?: string }; Returns: string
                            },
@@ -758,6 +764,9 @@ isOneToOne: false
 "finish_temporary_password":
 { Args: { "p_person_id": string }; Returns: undefined
                            },
+"goal_delete_preview":
+{ Args: { "p_goal": string }; Returns: Json
+                           },
 "hand_off_owner":
 { Args: { "p_person_id": string }; Returns: undefined
                            },
@@ -765,6 +774,9 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "owner_display_name": string,"reason": string
             }[]
+                           },
+"household_do_over_status":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "household_invites":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -897,6 +909,9 @@ isOneToOne: false
               "expires_at": string,"token": string
             }[]
                            },
+"reset_budget":
+{ Args: { "p_budget": string,"p_fingerprint": string }; Returns: Json
+                           },
 "restore_person":
 { Args: { "p_person_id": string }; Returns: string
                            },
@@ -944,6 +959,9 @@ isOneToOne: false
 "sign_in_used_by_other_app":
 { Args: { "p_auth_user_id": string }; Returns: boolean
                            },
+"undo_budget_reset":
+{ Args: { "p_budget": string }; Returns: Json
+                           },
 "username_sign_in_begin":
 { Args: { "p_login_code": string,"p_username": string }; Returns: {
               "allowed": boolean,"email": string,"must_set_password": boolean,"paused_until": string,"person_id": string,"sign_in_type": Database["steward"]['Enums']["sign_in_type"]
@@ -954,7 +972,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "allowance_entry_status": "expected"|"received","allowance_frequency": "weekly"|"every_two_weeks"|"monthly","approval_status": "not_needed"|"not_approved"|"approved","audit_kind": "visibility_changed"|"owner_changed"|"role_changed"|"person_status_changed"|"child_budget_edit"|"request_decided"|"pin_reset"|"password_set"|"password_reset"|"two_step_removed"|"name_changed"|"birth_month_changed","balance_record_kind": "account"|"savings"|"goal","billing_period": "monthly"|"yearly","budget_kind": "personal"|"household","category_kind": "expense"|"income","notice_kind": "visibility_changed"|"child_deleted_account"|"over_daily_limit"|"two_step_removed","person_role": "parent"|"child"|"other_adult","person_status": "active"|"removed"|"archived","plan_kind": "family"|"individual","purchase_request_status": "pending"|"approved"|"declined"|"cancelled","sign_in_type": "email"|"username_pin"|"none"|"username_password","subscription_status": "unpaid"|"active"|"lapsed"|"cancelled","transaction_direction": "expense"|"income","transaction_source": "manual"|"allowance"|"request"|"system"
+            "allowance_entry_status": "expected"|"received","allowance_frequency": "weekly"|"every_two_weeks"|"monthly","approval_status": "not_needed"|"not_approved"|"approved","audit_kind": "visibility_changed"|"owner_changed"|"role_changed"|"person_status_changed"|"child_budget_edit"|"request_decided"|"pin_reset"|"password_set"|"password_reset"|"two_step_removed"|"name_changed"|"birth_month_changed"|"budget_reset"|"budget_reset_undone","balance_record_kind": "account"|"savings"|"goal","billing_period": "monthly"|"yearly","budget_kind": "personal"|"household","category_kind": "expense"|"income","notice_kind": "visibility_changed"|"child_deleted_account"|"over_daily_limit"|"two_step_removed"|"goal_deleted"|"budget_reset"|"budget_reset_undone","person_role": "parent"|"child"|"other_adult","person_status": "active"|"removed"|"archived","plan_kind": "family"|"individual","purchase_request_status": "pending"|"approved"|"declined"|"cancelled","sign_in_type": "email"|"username_pin"|"none"|"username_password","subscription_status": "unpaid"|"active"|"lapsed"|"cancelled","transaction_direction": "expense"|"income","transaction_source": "manual"|"allowance"|"request"|"system"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1070,7 +1088,7 @@ export type CompositeTypes<
 export const Constants = {
   "steward": {
           Enums: {
-            "allowance_entry_status": ["expected", "received"],"allowance_frequency": ["weekly", "every_two_weeks", "monthly"],"approval_status": ["not_needed", "not_approved", "approved"],"audit_kind": ["visibility_changed", "owner_changed", "role_changed", "person_status_changed", "child_budget_edit", "request_decided", "pin_reset", "password_set", "password_reset", "two_step_removed", "name_changed", "birth_month_changed"],"balance_record_kind": ["account", "savings", "goal"],"billing_period": ["monthly", "yearly"],"budget_kind": ["personal", "household"],"category_kind": ["expense", "income"],"notice_kind": ["visibility_changed", "child_deleted_account", "over_daily_limit", "two_step_removed"],"person_role": ["parent", "child", "other_adult"],"person_status": ["active", "removed", "archived"],"plan_kind": ["family", "individual"],"purchase_request_status": ["pending", "approved", "declined", "cancelled"],"sign_in_type": ["email", "username_pin", "none", "username_password"],"subscription_status": ["unpaid", "active", "lapsed", "cancelled"],"transaction_direction": ["expense", "income"],"transaction_source": ["manual", "allowance", "request", "system"]
+            "allowance_entry_status": ["expected", "received"],"allowance_frequency": ["weekly", "every_two_weeks", "monthly"],"approval_status": ["not_needed", "not_approved", "approved"],"audit_kind": ["visibility_changed", "owner_changed", "role_changed", "person_status_changed", "child_budget_edit", "request_decided", "pin_reset", "password_set", "password_reset", "two_step_removed", "name_changed", "birth_month_changed", "budget_reset", "budget_reset_undone"],"balance_record_kind": ["account", "savings", "goal"],"billing_period": ["monthly", "yearly"],"budget_kind": ["personal", "household"],"category_kind": ["expense", "income"],"notice_kind": ["visibility_changed", "child_deleted_account", "over_daily_limit", "two_step_removed", "goal_deleted", "budget_reset", "budget_reset_undone"],"person_role": ["parent", "child", "other_adult"],"person_status": ["active", "removed", "archived"],"plan_kind": ["family", "individual"],"purchase_request_status": ["pending", "approved", "declined", "cancelled"],"sign_in_type": ["email", "username_pin", "none", "username_password"],"subscription_status": ["unpaid", "active", "lapsed", "cancelled"],"transaction_direction": ["expense", "income"],"transaction_source": ["manual", "allowance", "request", "system"]
           }
         }
 } as const

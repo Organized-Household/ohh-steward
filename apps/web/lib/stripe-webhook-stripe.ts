@@ -1,7 +1,7 @@
 import { createClient } from './supabase-client';
 import type Stripe from 'stripe';
 import { householdIdFrom, type SubscriptionNow, type VerifiedEvent, type WebhookDeps } from './stripe-webhook';
-import { paymentSettings, stripeClient } from './payments';
+import { paymentSettings, stripeClient, type PaymentSettings } from './payments';
 import { serverSupabase, type ServerSupabaseSettings } from './server-env';
 
 // STEW-88: the real webhook deps. Stripe checks the signature with STRIPE_WEBHOOK_SECRET; the
@@ -25,10 +25,23 @@ export function periodEndOf(subscription: Stripe.Subscription): Date | null {
   return ends.length ? new Date(Math.max(...ends) * 1000) : null;
 }
 
+/** STEW-202 D-1: the plan and period of the subscription's first price, matched against our four price ids. */
+export function priceOf(subscription: Stripe.Subscription, prices: PaymentSettings['prices']): SubscriptionNow['price'] {
+  const id = subscription.items.data[0]?.price?.id;
+  if (typeof id !== 'string') return null;
+  for (const plan of ['family', 'individual'] as const) {
+    for (const period of ['monthly', 'yearly'] as const) {
+      if (prices[plan][period] === id) return { plan, period };
+    }
+  }
+  return null;
+}
+
 export function stripeWebhookDeps(
   supabase: ServerSupabaseSettings,
   stripe: Stripe,
   secret: string,
+  prices: PaymentSettings['prices'],
 ): WebhookDeps {
   const db = createClient(supabase.url, supabase.secretKey, NO_SESSION);
   return {
@@ -56,6 +69,7 @@ export function stripeWebhookDeps(
         customerId: typeof customer === 'string' ? customer : (customer?.id ?? null),
         householdId: householdIdFrom(subscription.metadata?.household_id),
         periodEnd: periodEndOf(subscription),
+        price: priceOf(subscription, prices),
       };
     },
     async apply(input) {
@@ -67,6 +81,8 @@ export function stripeWebhookDeps(
         p_customer_id: input.customerId,
         p_stripe_status: input.stripeStatus,
         p_period_end: input.periodEnd ? input.periodEnd.toISOString() : null,
+        p_plan: input.plan,
+        p_billing_period: input.billingPeriod,
       });
       if (error || typeof data !== 'string') throw new Error('apply_failed');
       return data;
@@ -83,5 +99,5 @@ export function webhookSetup(): WebhookDeps | null {
   const supabase = serverSupabase();
   const secret = webhookSecret();
   if (!settings || !supabase || !secret) return null;
-  return stripeWebhookDeps(supabase, stripeClient(settings), secret);
+  return stripeWebhookDeps(supabase, stripeClient(settings), secret, settings.prices);
 }

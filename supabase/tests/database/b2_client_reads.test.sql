@@ -280,6 +280,7 @@ select is(
   ('transactions', 'direction'),
   ('transactions', 'id'),
   ('transactions', 'occurred_on'),
+  ('transactions', 'reset_id'),
   ('transactions', 'source'),
   ('transactions', 'transfer_id'),
   ('transactions', 'updated_by')

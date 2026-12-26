@@ -12,6 +12,7 @@ import { TRANSACTIONS_PATH } from './entries';
 import { GOALS_PATH } from './goals';
 import type { HouseholdPlan } from './household';
 import { HISTORY_PATH } from './history';
+import { DO_OVER_PATH } from './do-over';
 import { HOUSEHOLD_PATH } from './household-totals';
 import type { Me, PersonRole } from './me';
 import { PEOPLE_PATH } from './people';
@@ -70,7 +71,7 @@ export const MENU_TEXT = {
  * DIP-STEW-143 D-3, D-4 (owner, Dec 14: "Yes, hide both"): screens an Individual plan, one person,
  * doesn't use. Their menu rows are dropped and a direct route lands on My budget.
  */
-export const INDIVIDUAL_HIDDEN_PATHS: readonly string[] = [HOUSEHOLD_PATH, PEOPLE_PATH];
+export const INDIVIDUAL_HIDDEN_PATHS: readonly string[] = [HOUSEHOLD_PATH, PEOPLE_PATH, DO_OVER_PATH];
 
 /** DIP-STEW-143 D-3, B-1: the second group's title on an Individual plan (DIP-STEW-142 D-1: "account"). */
 export const INDIVIDUAL_GROUP_TITLES: Readonly<Record<string, string>> = { Household: 'Account' };

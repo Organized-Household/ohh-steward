@@ -7,6 +7,7 @@ import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddSpendingButton } from '../../components/AddSpendingButton';
 import { CalendarPicker, DateField } from '../../components/CalendarPicker';
+import { BudgetResetSection } from '../../components/BudgetResetSection';
 import { Chip } from '../../components/Chip';
 import { ShellBottomInsetContext, ShellPage } from '../../components/ShellPage';
 import { addSpendingHref, editEntryHref, readBudgetParam } from '../../lib/add-spending';
@@ -40,6 +41,7 @@ import {
   type ListEntry,
   type ListState,
 } from '../../lib/entries';
+import type { BudgetResetClient } from '../../lib/budget-reset';
 import { budgetLabel } from '../../lib/home';
 import { useAuth } from '../../lib/session';
 import { usePageData } from '../../lib/use-page-data';
@@ -55,6 +57,8 @@ import { LoadProblem } from '../../components/LoadProblem';
 // deletes both halves at once, and a deleted move is restored; leftover moves stay fixed. Favourites (STEW-160; DIP-STEW-160 D-6): a heart
 // on each card the person may favourite adds it at once; a filled heart removes the favourite only,
 // never the entry.
+// STEW-200 D-4, D-6: an entry a budget reset archived has no Restore (Undo reset brings the whole reset back),
+// and Reset budget and Undo reset sit at the end for whoever may reset the budget on screen.
 const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
 /** STEW-168: a move's date isn't limited here beyond today; the database checks its first day. */
 const MOVE_EARLIEST = '1900-01-01';
@@ -395,7 +399,7 @@ export default function Transactions() {
                       onPress={() => void setMoveDeleted(entry, false)}
                     />
                   ) : undefined
-                ) : (
+                ) : entry.fromReset ? undefined : (
                 <Button
                   label={restoring === entry.id ? LIST_TEXT.restoring : LIST_TEXT.restore}
                   variant="secondary"
@@ -408,6 +412,16 @@ export default function Transactions() {
           ))}
         </View>
       ) : null}
+      {/* STEW-200 D-6: Reset budget and Undo reset, only for whoever may reset this budget. */}
+      <BudgetResetSection
+        client={client as unknown as BudgetResetClient}
+        budgetId={ok.budget.id}
+        currency={ok.budget.currency}
+        reloadKey={ok}
+        onChanged={() => void load()}
+        household={ok.budget.kind === 'household'}
+        allowReset={ok.budget.kind !== 'household'}
+      />
       {canEdit ? <View style={{ height: ADD_BUTTON_SPACE }} /> : null}
     </ShellPage>
   );

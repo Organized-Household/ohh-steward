@@ -383,3 +383,43 @@ describe('a parent turned off my two-step sign-in (S3.6; DIP-S3.6 B-2 (a), build
     expect(noticeWords(notice!, new Map(), 'America/Toronto').body).toMatch(/^A parent turned off two-step sign-in for you on Dec 14\./);
   });
 });
+
+describe('a parent deleted my goal (STEW-199, reviewer condition 2)', () => {
+  const goalRow = (payload: unknown) => row(N3, '2026-12-26T15:00:00Z', payload, 'goal_deleted');
+
+  it('names who, the goal and where the money went', () => {
+    const [notice] = noticesFrom([
+      goalRow({ goal_name: 'Bike fund', deleted_by: OWNER, deleted_by_name: 'Ana', balance: 15, moves: [{ name: 'Chequing', amount: 10 }, { name: 'Allowance', amount: 5 }] }),
+    ]);
+    expect(noticeWords(notice!, new Map(), 'America/Toronto', new Map([['x', 'CAD']]))).toEqual({
+      title: 'Bike fund was deleted',
+      body: 'Ana deleted your goal Bike fund on Dec 26. Its money moved to Chequing ($10.00) and Allowance ($5.00).',
+    });
+  });
+
+  it('says so when the goal was empty, and reads only a named goal', () => {
+    const [empty] = noticesFrom([goalRow({ goal_name: 'Trip', deleted_by: OWNER, balance: 0, moves: [] })]);
+    expect(noticeWords(empty!, new Map([[OWNER, 'Ana R']]), 'America/Toronto').body).toBe('Ana R deleted your goal Trip on Dec 26. It had no money in it.');
+    expect(noticesFrom([goalRow({ goal_name: '' })])[0]?.kind).toBe('other');
+  });
+});
+
+describe('a parent reset my budget (STEW-200 D-2, D-3)', () => {
+  const resetRow = (payload: unknown, kind = 'budget_reset') => row(N3, '2026-12-26T15:00:00Z', payload, kind);
+
+  it('names who, when and how many entries', () => {
+    const [notice] = noticesFrom([resetRow({ budget_id: OWNER, by: OWNER, by_name: 'Ana', entries: 42, records: 5 })]);
+    expect(noticeWords(notice!, new Map(), 'America/Toronto')).toEqual({
+      title: 'Your budget was reset',
+      body: 'Ana reset your budget on Dec 26. Your 42 entries were archived and every balance is now 0. Your accounts, goals and allowance are still there.',
+    });
+  });
+
+  it('words the undo, and a parent whose name can\'t be read', () => {
+    const [notice] = noticesFrom([resetRow({ entries: 1 }, 'budget_reset_undone')]);
+    expect(noticeWords(notice!, new Map(), 'America/Toronto')).toEqual({
+      title: 'Your budget reset was undone',
+      body: 'A parent undid the reset of your budget on Dec 26. Your entries and balances are back.',
+    });
+  });
+});
