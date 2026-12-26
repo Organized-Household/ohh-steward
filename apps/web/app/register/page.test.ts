@@ -79,6 +79,24 @@ describe('the sign-up page (D-1, D-2)', () => {
     expect(text).not.toMatch(/continue to payment|pay now/i);
   });
 
+  it('says payment comes next on Stripe once the free test is off (STEW-195)', () => {
+    const paid = textOf(renderToStaticMarkup(createElement(RegisterContent, { startPlan: 'family', storeLinks: noLinks, freeTest: false })));
+    expect(paid).toContain("You'll pay on the next page, on Stripe's secure checkout. You can cancel anytime on your account page.");
+    expect(paid).not.toContain("You won't be charged now");
+    const existing = textOf(
+      renderToStaticMarkup(
+        createElement(RegisterContent, { startPlan: 'family', storeLinks: noLinks, freeTest: false, existing: { supabaseUrl: 'https://x.supabase.co', publishableKey: 'k' } }),
+      ),
+    );
+    expect(existing).toContain("You'll pay on the next page, on Stripe's secure checkout.");
+  });
+
+  it('passes the free-test flag from both server pages (STEW-195 D-3)', () => {
+    for (const file of ['./page.tsx', './existing/page.tsx']) {
+      expect(readFileSync(new URL(file, import.meta.url), 'utf8')).toContain('freeTest={FREE_TEST}');
+    }
+  });
+
   it('shows one "Check your email" page for every sign-up, with the store buttons (R-1)', () => {
     const html = renderToStaticMarkup(createElement(RegisterDone, { storeLinks: noLinks }));
     const text = textOf(html);

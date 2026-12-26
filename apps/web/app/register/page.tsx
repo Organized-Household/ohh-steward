@@ -24,6 +24,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Sea
       storeLinks={STORE_LINKS}
       paymentCancelled={paymentCancelled}
       stripeTest={stripeTestMode()}
+      freeTest={FREE_TEST}
     />
   );
 }
