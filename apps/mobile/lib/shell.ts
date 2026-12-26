@@ -4,7 +4,7 @@
 // DIP-UX8 (owner, Dec 13: "I just want to see the page move"): the shell is drawn once, by
 // app/(app)/_layout.tsx, above the navigator the signed-in pages slide in; each page gives it its title
 // and Back through components/ShellPage.tsx.
-import type { HouseholdTableClient, AliasResult, HouseholdPlan } from './household';
+import type { HouseholdTableClient, AliasResult, HouseholdPeriod, HouseholdPlan } from './household';
 import { aliasFrom, loadHouseholdNames } from './household';
 import type { RpcClient } from './idle-settings';
 import { loadMe, type Me } from './me';
@@ -20,6 +20,8 @@ export interface ShellData {
   alias: AliasResult | null;
   me: Me | null;
   plan: HouseholdPlan | null;
+  /** STEW-197: monthly or yearly, for the profile card's plan line; missing or null when unread. */
+  period?: HouseholdPeriod | null;
 }
 
 /** Nothing read yet, or nobody signed in: the banner shows an empty title and no initials. */
@@ -30,7 +32,7 @@ export type ShellClient = HouseholdTableClient & RpcClient;
 /** The same two reads My budget made on each visit before UX7; the household read also gives the plan. */
 export async function loadShellData(client: ShellClient): Promise<ShellData> {
   const [names, me] = await Promise.all([loadHouseholdNames(client), loadMe(client)]);
-  return { alias: aliasFrom(names), me: me.status === 'ok' ? me.me : null, plan: names?.plan ?? null };
+  return { alias: aliasFrom(names), me: me.status === 'ok' ? me.me : null, plan: names?.plan ?? null, period: names?.period ?? null };
 }
 
 /**
@@ -42,7 +44,9 @@ export function keepGoodData(previous: ShellData, next: ShellData): ShellData {
   const alias = !readName && previous.alias?.status === 'ok' ? previous.alias : next.alias;
   const me = next.me ?? previous.me;
   const plan = next.plan ?? previous.plan;
-  return alias === previous.alias && me === previous.me && plan === previous.plan ? previous : { alias, me, plan };
+  const period = next.period ?? previous.period;
+  if (alias === previous.alias && me === previous.me && plan === previous.plan && period === previous.period) return previous;
+  return period === undefined ? { alias, me, plan } : { alias, me, plan, period };
 }
 
 /** What the shell holds for this sign-in state: nothing at all once signed out (D-2). */
