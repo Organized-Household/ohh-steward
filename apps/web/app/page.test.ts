@@ -40,7 +40,7 @@ describe('home page content (S4.1 AC1)', () => {
   it("shows both plans at the owner's USD prices, plus tax (OC-3)", () => {
     for (const price of ['$4.99', '$54.89', '$1.99', '$21.89']) expect(text).toContain(price);
     expect(text).toContain('Family');
-    expect(text).toContain('Individual');
+    expect(text).toContain('Personal');
     expect(text).toContain('Prices in US dollars, plus tax.');
     expect(text).toContain('or $54.89 a year, one month free');
     expect(text).toContain('or $21.89 a year, one month free');
@@ -154,7 +154,9 @@ describe('free test wording (STEW-175)', () => {
     expect(planButtonText('family', true)).toBe('Join the free test');
     expect(planButtonText('individual', true)).toBe('Join the free test');
     expect(planButtonText('family', false)).toBe('Choose Family');
-    expect(planButtonText('individual', false)).toBe('Choose Individual');
+    expect(planButtonText('individual', false)).toBe('Choose Personal');
+    // STEW-197 D-1: the plan is called Personal on screen; Individual stays only as the stored id.
+    expect(textOf(render())).not.toContain('Individual');
   });
   it('has the banner and the line over the prices, with prices still shown', () => {
     expect(FREE_TEST_TEXT.banner).toBe("Free while we test. No card needed, and you won't be charged.");

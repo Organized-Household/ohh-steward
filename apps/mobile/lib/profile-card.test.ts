@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { Me } from './me';
 import { roleLine } from './menu';
 import {
+  profilePlanLine,
   PREFERENCES_PATH,
   PROFILE_AVATAR_SIZE,
   PROFILE_CARD_MAX_WIDTH,
@@ -21,6 +22,28 @@ const owner: Me = { displayName: 'Avery Lindqvist', role: 'parent', isOwner: tru
 const parent: Me = { displayName: 'Sam Lindqvist', role: 'parent', isOwner: false };
 const otherAdult: Me = { displayName: 'Nana Rose', role: 'other_adult', isOwner: false };
 const child: Me = { displayName: 'Leo', role: 'child', isOwner: false };
+
+describe('profilePlanLine (STEW-197 D-2)', () => {
+  it("says the plan and period in Joseph's words, for parents only", () => {
+    const parent = { role: 'parent' as const };
+    expect(profilePlanLine(parent, 'family', 'monthly')).toBe('Family-Monthly');
+    expect(profilePlanLine(parent, 'family', 'yearly')).toBe('Family-Yearly');
+    expect(profilePlanLine(parent, 'individual', 'monthly')).toBe('Personal-Monthly');
+    expect(profilePlanLine(parent, 'individual', 'yearly')).toBe('Personal-Yearly');
+    for (const role of ['other_adult', 'child'] as const) expect(profilePlanLine({ role }, 'family', 'yearly')).toBeNull();
+    expect(profilePlanLine(null, 'family', 'yearly')).toBeNull();
+    expect(profilePlanLine(parent, null, 'yearly')).toBeNull();
+    expect(profilePlanLine(parent, 'family', null)).toBeNull();
+    expect(profilePlanLine(parent, 'family', undefined)).toBeNull();
+  });
+
+  it('is drawn under the role and passed from the shell', () => {
+    const card = readFileSync(join(__dirname, '../components/ProfileCard.tsx'), 'utf8');
+    expect(card).toMatch(/\{profileRole\(me\)\}[\s\S]*\{planLine \? \(/);
+    const layout = readFileSync(join(__dirname, '../app/(app)/_layout.tsx'), 'utf8');
+    expect(layout).toContain('planLine={profilePlanLine(data.me, data.plan, data.period)}');
+  });
+});
 
 describe('profileRole (D-3, B-1)', () => {
   it('gives the owner, other parents and everyone else their words', () => {

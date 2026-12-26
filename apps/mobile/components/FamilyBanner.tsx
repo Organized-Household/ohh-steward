@@ -45,6 +45,7 @@ import { ProfileCard } from './ProfileCard';
 export function FamilyBanner({
   content,
   me,
+  planLine = null,
   title,
   onMenu,
   onBack,
@@ -55,6 +56,8 @@ export function FamilyBanner({
 }: {
   content: BannerContent;
   me: Me | null;
+  /** STEW-197: the profile card's plan line (profilePlanLine). */
+  planLine?: string | null;
   title: string;
   onMenu: () => void;
   /** Shows the Back bar at the bottom (every page but My budget; DIP-STEW-147). */
@@ -138,6 +141,7 @@ export function FamilyBanner({
       {me ? (
         <ProfileCard
           me={me}
+          planLine={planLine}
           visible={profileOpen}
           onClose={() => setProfileOpen(false)}
           onPreferences={() => {

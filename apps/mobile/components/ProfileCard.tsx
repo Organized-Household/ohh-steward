@@ -13,12 +13,15 @@ import { PROFILE_AVATAR_SIZE, PROFILE_CARD_MAX_WIDTH, PROFILE_ROW_GAP, PROFILE_T
 
 export function ProfileCard({
   me,
+  planLine = null,
   visible,
   onClose,
   onPreferences,
   onSignOut,
 }: {
   me: Me;
+  /** STEW-197 D-2: "Family-Yearly" and the like, for parents; null shows nothing. */
+  planLine?: string | null;
   visible: boolean;
   onClose: () => void;
   onPreferences: () => void;
@@ -93,6 +96,9 @@ export function ProfileCard({
           >
             {profileRole(me)}
           </Text>
+          {planLine ? (
+            <Text style={{ fontFamily: fonts.body[400], fontSize: 15, lineHeight: 22, color: colors.muted, textAlign: 'center' }}>{planLine}</Text>
+          ) : null}
           <View
             style={{
               alignSelf: 'stretch',

@@ -33,7 +33,7 @@ describe('the sign-up page (D-1, D-2)', () => {
     expect(text).toContain(REGISTER_TEXT.family.title);
     expect(text).toContain(REGISTER_TEXT.family.lead);
     expect(text).toContain(REGISTER_TEXT.alreadySignedUp);
-    expect(pressed(html)).toEqual(['Family:true', 'Individual:false', 'Monthly:false', 'Yearly:true']);
+    expect(pressed(html)).toEqual(['Family:true', 'Personal:false', 'Monthly:false', 'Yearly:true']);
   });
 
   it('starts on the plan from the home page link, and on Family otherwise', () => {
@@ -42,8 +42,8 @@ describe('the sign-up page (D-1, D-2)', () => {
     expect(initialPlan('family')).toBe('family');
     expect(initialPlan('enterprise')).toBe('family');
     expect(initialPlan(undefined)).toBe('family');
-    expect(pressed(render('family'))).toEqual(['Family:true', 'Individual:false', 'Monthly:false', 'Yearly:true']);
-    expect(pressed(render('individual'))).toEqual(['Family:false', 'Individual:true', 'Monthly:false', 'Yearly:true']);
+    expect(pressed(render('family'))).toEqual(['Family:true', 'Personal:false', 'Monthly:false', 'Yearly:true']);
+    expect(pressed(render('individual'))).toEqual(['Family:false', 'Personal:true', 'Monthly:false', 'Yearly:true']);
   });
 
   it("shows the owner's US prices for the chosen plan (OC-3)", () => {
@@ -56,7 +56,7 @@ describe('the sign-up page (D-1, D-2)', () => {
     expect(family).toContain('Renews every year. Prices in US dollars.');
     const individual = textOf(render('individual'));
     expect(individual).toContain('$21.89 /year');
-    expect(individual).toContain('Steward Individual, yearly');
+    expect(individual).toContain('Steward Personal, yearly');
     expect(individual).toContain('One person, one budget');
     for (const text of [family, individual]) {
       expect(text).not.toMatch(/\$2\.99|\$29\.99|canadian|province/i);
