@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { STORE_LINKS } from '@ohh/shared';
 import { webConfig } from '../../../lib/env';
 import { stripeTestMode } from '../../../lib/payments';
+import { FREE_TEST } from '../../home-content';
 import { initialPlan } from '../plan';
 import { RegisterContent } from '../register-content';
 
@@ -33,6 +34,7 @@ export default async function RegisterExistingPage({ searchParams }: { searchPar
       storeLinks={STORE_LINKS}
       existing={{ supabaseUrl: config.supabaseUrl, publishableKey: config.publishableKey }}
       stripeTest={stripeTestMode()}
+      freeTest={FREE_TEST}
     />
   );
 }
