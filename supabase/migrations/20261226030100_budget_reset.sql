@@ -12,6 +12,7 @@ create index transactions_reset_id_idx on steward.transactions (reset_id) where 
 -- 2. The resets and the opening balances they set to 0 ------------------------------------------------
 create table private.budget_resets (
   id uuid primary key default gen_random_uuid(),
+  seq bigint generated always as identity,
   household_id uuid not null references steward.households (id) on delete cascade,
   budget_id uuid not null references steward.budgets (id) on delete cascade,
   reset_by uuid,
@@ -23,7 +24,7 @@ create table private.budget_resets (
 );
 comment on table private.budget_resets is
   'STEW-200: one row per budget reset. records_fingerprint is the budget''s accounts and goals right after the reset; undo ends once it differs (reviewer''s condition 2).';
-create index budget_resets_budget_idx on private.budget_resets (budget_id, reset_at desc);
+create index budget_resets_budget_idx on private.budget_resets (budget_id, seq desc);
 
 create table private.budget_reset_openings (
   reset_id uuid not null references private.budget_resets (id) on delete cascade,
@@ -158,7 +159,7 @@ revoke all on function private.budget_undo_blocker(private.budget_resets) from p
 
 create function private.latest_budget_reset(p_budget uuid) returns private.budget_resets
 language sql stable security definer set search_path = '' as $$
-  select * from private.budget_resets r where r.budget_id = p_budget order by r.reset_at desc, r.id limit 1
+  select * from private.budget_resets r where r.budget_id = p_budget order by r.seq desc limit 1
 $$;
 revoke all on function private.latest_budget_reset(uuid) from public, anon, authenticated;
 
