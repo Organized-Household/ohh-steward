@@ -46,14 +46,16 @@ function fakeDeps(signUp: SignUpOutcome | Error, household: HouseholdOutcome | E
   const calls: string[] = [];
   const seen = {
     signUp: [] as unknown[],
+    redirects: [] as string[],
     household: [] as [string, unknown][],
     versions: [] as string[],
     deleted: [] as string[],
   };
   const deps: RegisterDeps = {
-    signUp: async (input) => {
+    signUp: async (input, emailRedirectTo) => {
       calls.push('signUp');
       seen.signUp.push(input);
+      seen.redirects.push(emailRedirectTo);
       if (signUp instanceof Error) throw signUp;
       return signUp;
     },
@@ -77,6 +79,14 @@ async function send(request: Request, deps: RegisterDeps | null, limiter = new R
   const text = await response.text();
   return { status: response.status, text, json: text ? JSON.parse(text) : null, cache: response.headers.get('cache-control') };
 }
+
+describe('the confirm link opens /email-confirmed (DIP-STEW-196 D-1)', () => {
+  it('asks Supabase to send the link to the sign-up site\'s /email-confirmed page', async () => {
+    const { deps, seen } = fakeDeps(fresh);
+    await send(post(good), deps);
+    expect(seen.redirects).toEqual(['https://example.invalid/email-confirmed']);
+  });
+});
 
 describe('the sign-up form rules (D-3, R-5)', () => {
   it('trims and normalizes good details', () => {
