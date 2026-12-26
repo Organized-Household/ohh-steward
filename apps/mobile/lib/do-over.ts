@@ -23,7 +23,7 @@ export const DO_OVER_TEXT = {
   title: 'Household do-over',
   open: 'Household do-over',
   intro:
-    'This resets every budget in the household, one at a time: children first, then other adults (they reset their own), then the Household budget, then yours. Everyone and every account, goal, category and allowance setup stays. Each step shows a warning first, and each reset can be undone until someone adds an entry.',
+    'This resets every budget in the household, one at a time: children first, then other adults (they reset their own), then the Household budget, then yours. Everyone and every account, goal, category and allowance setup stays. Each step shows a warning first, and each reset can be undone until someone adds or approves a new entry.',
   step: (n: number, of: number) => `Step ${n} of ${of}`,
   done: 'Done',
   toDo: 'To do',

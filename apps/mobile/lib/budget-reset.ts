@@ -41,7 +41,7 @@ export const BUDGET_RESET_TEXT = {
     `This archives ${entries === '1 entry' ? 'the 1 entry' : `all ${entries}`} in ${whose}${moves ? `, including ${moves},` : ''} and sets ${records} to ${zero}. Their balances now add up to ${total}.`,
   staysLine: 'What stays: the budget, its accounts and goals, categories, planned amounts and allowance setup.',
   noticeLine: (name: string) => `${name} will get a notice that you reset their budget.`,
-  undoLine: 'You can undo this until someone adds a new entry or changes an account or goal in this budget. Automatic entries, like an expected allowance, don’t count.',
+  undoLine: 'You can undo this until someone adds or approves a new entry, or changes an account or goal, in this budget. Automatic entries, like an expected allowance, don’t count.',
   confirmOwn: 'Reset my budget',
   confirm: (name: string) => `Reset ${name}’s budget`,
   cancel: 'Cancel',
