@@ -16,7 +16,7 @@ export interface HouseholdTableClient {
 }
 
 /** The household columns the shell, Settings and the Menu read (DIP-STEW-143 D-1: the plan rides along). */
-export const HOUSEHOLD_NAME_COLUMNS = 'name, nickname, plan';
+export const HOUSEHOLD_NAME_COLUMNS = 'name, nickname, plan, billing_period';
 
 /** The plans a household can be on (OC-3). */
 export type HouseholdPlan = 'family' | 'individual';
@@ -28,6 +28,15 @@ export interface HouseholdNames {
   name: string | null;
   nickname: string | null;
   plan: HouseholdPlan | null;
+  /** STEW-197 D-3: monthly or yearly, read with the plan for the profile card; null when unknown. */
+  period?: HouseholdPeriod | null;
+}
+
+export type HouseholdPeriod = 'monthly' | 'yearly';
+
+/** The billing period as read, or null for any other value (STEW-197). */
+export function periodOf(value: unknown): HouseholdPeriod | null {
+  return value === 'monthly' || value === 'yearly' ? value : null;
 }
 
 /** The plan as read, or null for any other value (DIP-STEW-143 D-2: null shows what Family shows). */
@@ -50,11 +59,12 @@ export async function loadHouseholdNames(client: HouseholdTableClient): Promise<
     if (error || !Array.isArray(data) || data.length !== 1) return null;
     const row: unknown = data[0];
     if (typeof row !== 'object' || row === null) return null;
-    const { name, nickname, plan } = row as Record<string, unknown>;
+    const { name, nickname, plan, billing_period: period } = row as Record<string, unknown>;
     return {
       name: usableName(name) ? name : null,
       nickname: usableNickname(nickname) ? nickname.trim() : null,
       plan: planOf(plan),
+      period: periodOf(period),
     };
   } catch {
     return null;

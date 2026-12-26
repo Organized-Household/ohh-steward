@@ -76,7 +76,7 @@ export const HOME_TEXT = {
 export const STEPS = [
   {
     title: 'Sign up your household',
-    text: 'Create your account on the web and choose Family or Individual.',
+    text: 'Create your account on the web and choose Family or Personal.',
   },
   {
     title: 'Give everyone a budget',
@@ -107,7 +107,7 @@ export const PLAN_TEXT: Record<Plan['id'], { who: string; choose: string }> = {
     who: 'Up to 7 people: 2 parents and up to 5 children. A budget for each person plus one shared household budget.',
     choose: 'Choose Family',
   },
-  individual: { who: 'Just you, with one budget.', choose: 'Choose Individual' },
+  individual: { who: 'Just you, with one budget.', choose: 'Choose Personal' },
 };
 
 /** Fine print under the hero buttons, from the plan prices. */
