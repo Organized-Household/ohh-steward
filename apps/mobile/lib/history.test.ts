@@ -201,6 +201,8 @@ describe('plain words (D-4)', () => {
     [{ kind: 'two_step_removed', rowId: 'p-dad' }, 'Turned off two-step sign-in for Sami'],
     [{ kind: 'name_changed', rowId: 'p-kid', before: null, after: {} }, "Changed Lina's name"],
     [{ kind: 'birth_month_changed', rowId: 'p-kid', before: null, after: {} }, "Changed Lina's birth month"],
+    [{ kind: 'budget_reset', budgetId: 'b-kid', tableName: 'budgets', before: null, after: {} }, "Reset Lina's budget"],
+    [{ kind: 'budget_reset_undone', budgetId: 'b-kid', tableName: 'budgets', before: {}, after: {} }, "Undid the reset of Lina's budget"],
     [{ kind: 'something_new' }, 'Made a change'],
   ];
   for (const [over, words] of cases) {

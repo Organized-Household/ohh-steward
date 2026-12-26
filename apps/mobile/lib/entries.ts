@@ -40,6 +40,7 @@ export const LIST_TEXT = {
   approvedBy: (name: string) => `Approved by ${name}`,
   changedBy: (name: string) => `Changed by ${name}`,
   deletedBy: (name: string) => `Deleted by ${name}`,
+  resetBy: (name: string) => `Archived when ${name} reset the budget`,
   someoneWhoLeft: 'someone who left',
   noBudget: 'There’s no budget to show yet.',
   loadFailed: 'Couldn’t load entries. Check your connection and try again.',
@@ -69,6 +70,8 @@ export interface ListEntry {
   transferId?: string | null;
   /** STEW-168 D-6: a move the list can open to change or delete (not a leftover move, B-2 of STEW-167). */
   movable?: boolean;
+  /** STEW-200 D-4: archived by a budget reset; only Undo reset brings it back, so it has no Restore. */
+  fromReset?: boolean;
 }
 
 /** An account or savings record the filter can offer (B-3); archived ones stay so old entries can be found. */
@@ -227,6 +230,7 @@ export function nameOf(people: People, id: string | null): string {
  * A request expense says who approved it instead of who added it (DIP-S7.5 B-2).
  */
 export function tagsFor(entry: ListEntry, people: People): string[] {
+  if (entry.deletedAt !== null && entry.fromReset) return [LIST_TEXT.resetBy(nameOf(people, entry.updatedBy))];
   if (entry.deletedAt !== null) return [LIST_TEXT.deletedBy(nameOf(people, entry.updatedBy))];
   const who = nameOf(people, entry.createdBy);
   const tags = [entry.fromRequest ? LIST_TEXT.approvedBy(who) : LIST_TEXT.addedBy(who)];
@@ -281,6 +285,7 @@ export function toListEntry(value: unknown): ListEntry | null {
   if (amount === null || typeof r.description !== 'string' || !str(r.occurred_on) || !str(r.created_at)) return null;
   if (!strOrNull(r.created_by) || !strOrNull(r.updated_by) || !strOrNull(r.deleted_at)) return null;
   if (r.transfer_id !== undefined && !strOrNull(r.transfer_id)) return null;
+  if (r.reset_id !== undefined && !strOrNull(r.reset_id)) return null;
   return {
     id: r.id,
     budgetId: r.budget_id,
@@ -299,6 +304,7 @@ export function toListEntry(value: unknown): ListEntry | null {
     isMove: str(r.transfer_id),
     transferId: str(r.transfer_id) ? r.transfer_id : null,
     movable: str(r.transfer_id),
+    ...(str(r.reset_id) ? { fromReset: true } : {}),
   };
 }
 
@@ -368,7 +374,7 @@ export type ListState =
     };
 
 const ENTRY_COLUMNS =
-  'id, budget_id, balance_record_id, category_id, direction, amount, description, occurred_on, created_at, created_by, updated_by, deleted_at, approval_status, transfer_id, source';
+  'id, budget_id, balance_record_id, category_id, direction, amount, description, occurred_on, created_at, created_by, updated_by, deleted_at, approval_status, transfer_id, source, reset_id';
 const ACCOUNT_COLUMNS = 'id, kind, name, is_main_spending, archived_at, deleted_at';
 
 /**
