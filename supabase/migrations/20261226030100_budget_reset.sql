@@ -167,6 +167,13 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function private.person_name(uuid) from public, anon, authenticated;
 
+-- Who gets a notice when the caller resets or undoes this budget: its person, when that isn't the caller.
+create function private.budget_reset_recipients(p_budget steward.budgets, p_me uuid) returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select p_budget.owner_person_id where p_budget.owner_person_id is not null and p_budget.owner_person_id <> p_me
+$$;
+revoke all on function private.budget_reset_recipients(steward.budgets, uuid) from public, anon, authenticated;
+
 -- 6. The preview the phone shows before asking (D-5, D-6) ------------------------------------------------
 -- Anyone who can see the budget gets an answer; can_reset says whether they may reset or undo it.
 create function steward.budget_reset_preview(p_budget uuid) returns jsonb
@@ -181,8 +188,7 @@ begin
   if not found or not private.can_view_budget(p_budget) then
     raise exception 'not_allowed' using errcode = '42501';
   end if;
-  if v_budget.kind = 'household' or v_budget.archived_at is not null or v_budget.deleted_at is not null
-     or not private.may_reset_budget(v_budget) then
+  if v_budget.archived_at is not null or v_budget.deleted_at is not null or not private.may_reset_budget(v_budget) then
     return jsonb_build_object('budget_id', p_budget, 'can_reset', false, 'can_undo', false);
   end if;
   v_reset := private.latest_budget_reset(p_budget);
@@ -190,9 +196,9 @@ begin
   return private.budget_reset_counts(p_budget) || jsonb_build_object(
     'budget_id', p_budget,
     'can_reset', true,
-    'own', v_budget.owner_person_id = v_me,
-    'owner_name', private.person_name(v_budget.owner_person_id),
-    'notifies_owner', v_budget.owner_person_id <> v_me,
+    'own', coalesce(v_budget.owner_person_id = v_me, false),
+    'owner_name', coalesce(private.person_name(v_budget.owner_person_id), ''),
+    'notifies_owner', exists (select 1 from private.budget_reset_recipients(v_budget, v_me)),
     'can_undo', v_blocker is null,
     'last_reset', case when v_reset.id is null then null else jsonb_build_object(
       'reset_at', v_reset.reset_at, 'reset_by_name', private.person_name(v_reset.reset_by),
@@ -246,12 +252,11 @@ begin
 
   perform private.write_audit_event(v_budget.household_id, p_budget, v_me, 'budget_reset', 'budgets', p_budget,
                                     null, v_counts);
-  if v_budget.owner_person_id <> v_me then
-    insert into steward.notices (household_id, recipient_person_id, kind, payload)
-    values (v_budget.household_id, v_budget.owner_person_id, 'budget_reset',
-            jsonb_build_object('budget_id', p_budget, 'by', v_me, 'by_name', private.person_name(v_me),
-                               'entries', v_counts -> 'entries', 'records', v_counts -> 'records'));
-  end if;
+  insert into steward.notices (household_id, recipient_person_id, kind, payload)
+  select v_budget.household_id, r, 'budget_reset',
+         jsonb_build_object('budget_id', p_budget, 'by', v_me, 'by_name', private.person_name(v_me),
+                            'entries', v_counts -> 'entries', 'records', v_counts -> 'records')
+  from private.budget_reset_recipients(v_budget, v_me) r;
   return v_counts || jsonb_build_object('reset_id', v_reset);
 end $$;
 comment on function steward.reset_budget(uuid, text) is
@@ -288,12 +293,10 @@ begin
 
   perform private.write_audit_event(v_budget.household_id, p_budget, v_me, 'budget_reset_undone', 'budgets', p_budget,
                                     v_reset.counts, jsonb_build_object('entries', v_entries));
-  if v_budget.owner_person_id <> v_me then
-    insert into steward.notices (household_id, recipient_person_id, kind, payload)
-    values (v_budget.household_id, v_budget.owner_person_id, 'budget_reset_undone',
-            jsonb_build_object('budget_id', p_budget, 'by', v_me, 'by_name', private.person_name(v_me),
-                               'entries', v_entries));
-  end if;
+  insert into steward.notices (household_id, recipient_person_id, kind, payload)
+  select v_budget.household_id, r, 'budget_reset_undone',
+         jsonb_build_object('budget_id', p_budget, 'by', v_me, 'by_name', private.person_name(v_me), 'entries', v_entries)
+  from private.budget_reset_recipients(v_budget, v_me) r;
   return jsonb_build_object('entries', v_entries);
 end $$;
 comment on function steward.undo_budget_reset(uuid) is
