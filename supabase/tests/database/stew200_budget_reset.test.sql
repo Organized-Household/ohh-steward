@@ -248,8 +248,8 @@ select is(pg_temp.try_as('Pat', pg_temp.reset_sql('LeeB', 'x')), '42501',
   'D-1: a parent can''t reset a member who is 18 or older');
 select is(pg_temp.try_as('Pat', pg_temp.reset_sql('SamB', 'x')), '42501',
   'D-1: a parent can''t reset another adult''s budget');
-select is(pg_temp.error_as('Pat', pg_temp.reset_sql('HomeB', 'x')), 'P0001 household_budget',
-  'D-1: the household budget isn''t reset here');
+select is(pg_temp.error_as('Pat', pg_temp.reset_sql('HomeB', 'x')), 'P0001 household_not_ready',
+  'D-1, STEW-201 D-3: the household budget waits until every member''s budget is clear');
 
 -- D-2: the reset --------------------------------------------------------------------------
 create temporary table t_edits as select count(*) as n from steward.audit_events where kind = 'child_budget_edit';

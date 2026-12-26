@@ -775,6 +775,9 @@ isOneToOne: false
               "owner_display_name": string,"reason": string
             }[]
                            },
+"household_do_over_status":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "household_invites":
 { Args: Record<PropertyKey, never>; Returns: {
               "display_name": string,"email": string,"expires_at": string,"id": string,"role": Database["steward"]['Enums']["person_role"]
