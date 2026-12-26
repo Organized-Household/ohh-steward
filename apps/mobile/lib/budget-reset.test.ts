@@ -123,3 +123,19 @@ describe('the calls', () => {
     expect(await undoReset(ended.c, raw.budget_id)).toEqual({ ok: false, message: BUDGET_RESET_MESSAGES.undoEnded });
   });
 });
+
+describe('the Household budget warning (STEW-201 D-5)', () => {
+  const home = { ...child, own: false, ownerName: '', household: true, moves: 0, entries: 3, records: 1, balance: 50 };
+  it('names the Household budget and the other parents', () => {
+    expect(warningTitle(home)).toBe('Reset the Household budget?');
+    expect(warningLines(home, 'CAD', 'en-CA')).toEqual([
+      'This archives all 3 entries in the Household budget and sets 1 account or goal to $0.00. Their balances now add up to $50.00.',
+      BUDGET_RESET_TEXT.staysLine,
+      'Every other parent will get a notice that you reset the Household budget.',
+      BUDGET_RESET_TEXT.undoLine,
+    ]);
+    expect(confirmLabel(home)).toBe('Reset the Household budget');
+    expect(doneLine(home)).toBe('The Household budget is reset.');
+    expect(resetMessage({ message: 'household_not_ready' })).toBe(BUDGET_RESET_MESSAGES.householdNotReady);
+  });
+});

@@ -419,6 +419,8 @@ export default function Transactions() {
         currency={ok.budget.currency}
         reloadKey={ok}
         onChanged={() => void load()}
+        household={ok.budget.kind === 'household'}
+        allowReset={ok.budget.kind !== 'household'}
       />
       {canEdit ? <View style={{ height: ADD_BUTTON_SPACE }} /> : null}
     </ShellPage>

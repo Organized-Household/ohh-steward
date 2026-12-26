@@ -1,6 +1,6 @@
-import { Banner, Card, HeaderBlock, Text } from '@ohh/shared/ui';
+import { Banner, Button, Card, HeaderBlock, Text } from '@ohh/shared/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { Redirect } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Chip } from '../../components/Chip';
@@ -19,6 +19,7 @@ import {
   type HouseholdScreen,
   type HouseholdTotalsClient,
 } from '../../lib/household-totals';
+import { DO_OVER_PATH, DO_OVER_TEXT } from '../../lib/do-over';
 import { hiddenForPlan } from '../../lib/menu';
 import { formatMoney } from '../../lib/money';
 import { periodLabel } from '../../lib/periods';
@@ -39,6 +40,7 @@ function asClient(client: SupabaseClient): HouseholdTotalsClient {
 export default function Household() {
   const { config, client: supabase, state } = useAuth();
   const { data: shell } = useShell();
+  const router = useRouter();
   const client = useMemo(() => (supabase ? asClient(supabase) : null), [supabase]);
   const [filterId, setFilterId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -168,6 +170,12 @@ export default function Household() {
         <Text variant="small" tone="mid">
           {note}
         </Text>
+      ) : null}
+      {/* STEW-201 B-2 (a): the household do-over starts here, for the account owner only. */}
+      {shell.me?.isOwner ? (
+        <View style={{ flexDirection: 'row' }}>
+          <Button label={DO_OVER_TEXT.open} variant="secondary" onPress={() => router.push(DO_OVER_PATH)} />
+        </View>
       ) : null}
     </ShellPage>
   );

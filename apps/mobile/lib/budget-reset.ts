@@ -17,6 +17,8 @@ export interface BudgetResetPreview {
   records: number;
   balance: number;
   fingerprint: string;
+  /** STEW-201: the shared Household budget, set by the do-over screen (the database answers no name for it). */
+  household?: boolean;
 }
 
 export const BUDGET_RESET_TEXT = {
@@ -27,6 +29,11 @@ export const BUDGET_RESET_TEXT = {
   title: (name: string) => `Reset ${name}’s budget?`,
   yourBudget: 'your budget',
   theirBudget: (name: string) => `${name}’s budget`,
+  titleHousehold: 'Reset the Household budget?',
+  householdBudget: 'the Household budget',
+  householdNoticeLine: 'Every other parent will get a notice that you reset the Household budget.',
+  confirmHousehold: 'Reset the Household budget',
+  doneHousehold: 'The Household budget is reset.',
   entries: (n: number) => (n === 1 ? '1 entry' : `${n} entries`),
   moves: (n: number) => (n === 1 ? '1 move' : `${n} moves`),
   records: (n: number) => (n === 1 ? '1 account or goal' : `${n} accounts and goals`),
@@ -34,7 +41,7 @@ export const BUDGET_RESET_TEXT = {
     `This archives ${entries === '1 entry' ? 'the 1 entry' : `all ${entries}`} in ${whose}${moves ? `, including ${moves},` : ''} and sets ${records} to ${zero}. Their balances now add up to ${total}.`,
   staysLine: 'What stays: the budget, its accounts and goals, categories, planned amounts and allowance setup.',
   noticeLine: (name: string) => `${name} will get a notice that you reset their budget.`,
-  undoLine: 'You can undo this until someone adds a new entry or changes an account or goal in this budget. Automatic entries, like an expected allowance, don’t count.',
+  undoLine: 'You can undo this until someone adds or approves a new entry, or changes an account or goal, in this budget. Automatic entries, like an expected allowance, don’t count.',
   confirmOwn: 'Reset my budget',
   confirm: (name: string) => `Reset ${name}’s budget`,
   cancel: 'Cancel',
@@ -52,6 +59,7 @@ export const BUDGET_RESET_MESSAGES = {
   undoEnded: 'This reset can’t be undone any more: something was added or changed in this budget since.',
   nothingToUndo: 'There’s no reset to undo.',
   notAllowed: 'You can’t reset this budget.',
+  householdNotReady: 'Every member’s budget needs to be reset first.',
   unavailable: 'This budget is no longer available.',
   failed: 'Couldn’t reset the budget. Check your connection and try again.',
   undoFailed: 'Couldn’t undo the reset. Check your connection and try again.',
@@ -97,27 +105,30 @@ export function isEmpty(p: BudgetResetPreview): boolean {
 const nameOf = (p: BudgetResetPreview) => p.ownerName || 'this member';
 
 export function warningTitle(p: BudgetResetPreview): string {
+  if (p.household) return BUDGET_RESET_TEXT.titleHousehold;
   return p.own ? BUDGET_RESET_TEXT.titleOwn : BUDGET_RESET_TEXT.title(nameOf(p));
 }
 
 /** The warning's lines, in order (D-6). */
 export function warningLines(p: BudgetResetPreview, currency: string, locale?: string): string[] {
   const t = BUDGET_RESET_TEXT;
-  const whose = p.own ? t.yourBudget : t.theirBudget(nameOf(p));
+  const whose = p.household ? t.householdBudget : p.own ? t.yourBudget : t.theirBudget(nameOf(p));
   const lines = [
     t.archiveLine(t.entries(p.entries), whose, p.moves > 0 ? t.moves(p.moves) : null, t.records(p.records), formatMoney(0, currency, locale), formatMoney(p.balance, currency, locale)),
     t.staysLine,
   ];
-  if (p.notifiesOwner) lines.push(t.noticeLine(nameOf(p)));
+  if (p.notifiesOwner) lines.push(p.household ? t.householdNoticeLine : t.noticeLine(nameOf(p)));
   lines.push(t.undoLine);
   return lines;
 }
 
 export function confirmLabel(p: BudgetResetPreview): string {
+  if (p.household) return BUDGET_RESET_TEXT.confirmHousehold;
   return p.own ? BUDGET_RESET_TEXT.confirmOwn : BUDGET_RESET_TEXT.confirm(nameOf(p));
 }
 
 export function doneLine(p: BudgetResetPreview): string {
+  if (p.household) return BUDGET_RESET_TEXT.doneHousehold;
   return p.own ? BUDGET_RESET_TEXT.doneOwn : BUDGET_RESET_TEXT.done(nameOf(p));
 }
 
@@ -132,6 +143,7 @@ export function resetMessage(error: { message?: string; code?: string } | null |
   if (text.includes('budget_empty')) return m.empty;
   if (text.includes('undo_ended')) return m.undoEnded;
   if (text.includes('nothing_to_undo')) return m.nothingToUndo;
+  if (text.includes('household_not_ready')) return m.householdNotReady;
   if (text.includes('budget_unavailable') || text.includes('household_budget')) return m.unavailable;
   if (error?.code === '42501' || text.includes('not_allowed')) return m.notAllowed;
   return undo ? m.undoFailed : m.failed;

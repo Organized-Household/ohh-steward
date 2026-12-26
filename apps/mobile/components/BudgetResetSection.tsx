@@ -27,6 +27,10 @@ export function BudgetResetSection({
   currency,
   reloadKey,
   onChanged,
+  household = false,
+  allowReset = true,
+  allowUndo = true,
+  heading,
 }: {
   client: BudgetResetClient;
   budgetId: string;
@@ -34,6 +38,13 @@ export function BudgetResetSection({
   /** Changes whenever the list reads again, so the counts and Undo stay current. */
   reloadKey: unknown;
   onChanged: () => void;
+  /** STEW-201: the Household budget (its own warning words). */
+  household?: boolean;
+  /** STEW-201 B-3 (a): the Transactions list offers no Reset for the Household budget, only Undo. */
+  allowReset?: boolean;
+  allowUndo?: boolean;
+  /** STEW-201 D-5: "Step N of M: ..." over the warning on the do-over screen. */
+  heading?: string;
 }) {
   const [preview, setPreview] = useState<BudgetResetPreview | null>(null);
   const [warning, setWarning] = useState(false);
@@ -46,12 +57,12 @@ export function BudgetResetSection({
     let live = true;
     void loadResetPreview(client, budgetId).then((result) => {
       if (!live) return;
-      setPreview(result.ok ? result.preview : null);
+      setPreview(result.ok ? { ...result.preview, household } : null);
     });
     return () => {
       live = false;
     };
-  }, [client, budgetId, reloadKey, reload]);
+  }, [client, budgetId, reloadKey, reload, household]);
 
   useEffect(() => {
     setWarning(false);
@@ -102,6 +113,7 @@ export function BudgetResetSection({
       {warning ? (
         <Card>
           <View style={{ gap: 12 }}>
+            {heading ? <Text variant="label">{heading}</Text> : null}
             <Text variant="section" level={2}>
               {warningTitle(preview)}
             </Text>
@@ -120,8 +132,10 @@ export function BudgetResetSection({
           </View>
         </Card>
       ) : (
-        <View style={ROW}>
-          {preview.canUndo ? (
+        <View style={{ gap: 8 }}>
+          {heading ? <Text variant="label">{heading}</Text> : null}
+          <View style={ROW}>
+          {allowUndo && preview.canUndo ? (
             <Button
               label={busy === 'undo' ? BUDGET_RESET_TEXT.undoing : BUDGET_RESET_TEXT.undo}
               variant="secondary"
@@ -129,7 +143,7 @@ export function BudgetResetSection({
               onPress={() => void undo()}
             />
           ) : null}
-          {!isEmpty(preview) ? (
+          {allowReset && !isEmpty(preview) ? (
             <Button
               label={BUDGET_RESET_TEXT.button}
               variant="secondary"
@@ -141,6 +155,7 @@ export function BudgetResetSection({
               }}
             />
           ) : null}
+          </View>
         </View>
       )}
     </View>
