@@ -2,8 +2,8 @@ name: CI
 
 on:
   pull_request:
-    # stories/family-testing, -2, -3, stories/batch-4, -5, -6 stories/stripe and stories/keeper-share: holding branches (owner, Dec 13, 14, 20, 21 and 23)
-    branches: [dev, main, stories/family-testing, stories/family-testing-2, stories/family-testing-3, stories/batch-4, stories/batch-5, stories/batch-6, stories/stripe, stories/keeper-share]
+    # stories/family-testing, -2, -3, stories/batch-4, -5, -6, -7, stories/stripe and stories/keeper-share: holding branches (owner, Dec 13, 14, 20, 21, 23 and 26)
+    branches: [dev, main, stories/family-testing, stories/family-testing-2, stories/family-testing-3, stories/batch-4, stories/batch-5, stories/batch-6, stories/stripe, stories/keeper-share, stories/batch-7]
 
 permissions:
   contents: read
