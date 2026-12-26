@@ -107,10 +107,10 @@ select pg_temp.make_household('b', 'Pat');
 
 -- Who may run it --------------------------------------------------------------------------
 select ok(not has_function_privilege('authenticated',
-  'steward.apply_stripe_subscription(text, text, uuid, text, text, text, timestamptz)', 'execute'),
+  'steward.apply_stripe_subscription(text, text, uuid, text, text, text, timestamptz, text, text)', 'execute'),
   'signed-in callers can''t run it');
 select ok(not has_function_privilege('anon',
-  'steward.apply_stripe_subscription(text, text, uuid, text, text, text, timestamptz)', 'execute'),
+  'steward.apply_stripe_subscription(text, text, uuid, text, text, text, timestamptz, text, text)', 'execute'),
   'signed-out callers can''t run it');
 select is(pg_temp.apply_as_parent('Avery'), '42501', 'a parent calling it is refused');
 select is(pg_temp.run_as('Avery', $$ update steward.households set subscription_status = 'active' $$),

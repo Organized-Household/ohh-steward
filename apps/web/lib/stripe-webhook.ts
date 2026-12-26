@@ -35,6 +35,8 @@ export interface SubscriptionNow {
   customerId: string | null;
   householdId: string | null;
   periodEnd: Date | null;
+  /** STEW-202 D-1: the plan and period of the subscription's price now; null for a price we don't sell. */
+  price: { plan: 'family' | 'individual'; period: 'monthly' | 'yearly' } | null;
 }
 
 export interface ApplyInput {
@@ -45,6 +47,8 @@ export interface ApplyInput {
   customerId: string | null;
   stripeStatus: string;
   periodEnd: Date | null;
+  plan: 'family' | 'individual' | null;
+  billingPeriod: 'monthly' | 'yearly' | null;
 }
 
 export interface WebhookDeps {
@@ -144,6 +148,8 @@ export async function handleStripeWebhook(request: Request, deps: WebhookDeps | 
       customerId: now.customerId && CUSTOMER_ID.test(now.customerId) ? now.customerId : null,
       stripeStatus: now.status,
       periodEnd: now.periodEnd,
+      plan: now.price?.plan ?? null,
+      billingPeriod: now.price?.period ?? null,
     });
   } catch {
     // Stripe retries a 5xx; the event is only recorded when the update commits.
