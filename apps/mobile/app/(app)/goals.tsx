@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Text } from '@ohh/shared/ui';
+import { Badge, Banner, Button, Card, Text } from '@ohh/shared/ui';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -29,7 +29,9 @@ export default function Goals() {
   const { config, client: supabase, state } = useAuth();
   const client = useMemo(() => (supabase ? asGoalsClient(supabase) : null), [supabase]);
   const router = useRouter();
-  const params = useLocalSearchParams<{ budget?: string | string[] }>();
+  const params = useLocalSearchParams<{ budget?: string | string[]; deleted?: string | string[] }>();
+  // STEW-199: the line the Goal screen sends after a delete ("Bike fund deleted. $15.00 moved back.").
+  const deleted = typeof params.deleted === 'string' && params.deleted.length <= 200 ? params.deleted : null;
   const [budgetId, setBudgetId] = useState<string | null>(readBudgetParam(params.budget));
   const [picking, setPicking] = useState(false);
 
@@ -67,7 +69,7 @@ export default function Goals() {
 
   return (
     <ShellPage title={GOAL_TEXT.title} back="/home" onRefresh={load}>
-
+      {deleted ? <Banner tone="notice" title={deleted} /> : null}
       <View style={{ gap: 8, alignItems: 'flex-start' }}>
         {ok.budgets.length > 1 ? (
           <Chip

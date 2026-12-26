@@ -1,9 +1,11 @@
 import { Banner, Button, Card, Input, Text } from '@ohh/shared/ui';
-import { Redirect, useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Chip } from '../../components/Chip';
 import { GoalRing } from '../../components/GoalBar';
+import { GoalDeletePanel } from '../../components/GoalDeletePanel';
+import { GOAL_DELETE_TEXT, doneLine, type GoalDeleteClient } from '../../lib/goal-delete';
 import { CalendarPicker, DateField } from '../../components/CalendarPicker';
 import { ShellPage } from '../../components/ShellPage';
 import { ACCOUNT_NAME_MAX, formatDate } from '../../lib/accounts';
@@ -42,13 +44,14 @@ import { LoadProblem } from '../../components/LoadProblem';
 // update rule is the real gate. The date uses New goal's calendar, which never goes before today.
 // The same people can tap a Put in or Take out under History to change its amount, date or note, or
 // delete it, with Undo after (STEW-167 D-8); leftover moves stay fixed and aren't tappable.
-type Panel = MoveDirection | 'edit' | 'entry';
+type Panel = MoveDirection | 'edit' | 'entry' | 'delete';
 type Message = { ok: boolean; text: string } | null;
 
 const ROW = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
 
 export default function GoalScreen() {
   const { config, client: supabase, state } = useAuth();
+  const router = useRouter();
   const client = useMemo(() => (supabase ? asGoalsClient(supabase) : null), [supabase]);
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const id = typeof params.id === 'string' ? params.id : '';
@@ -90,7 +93,7 @@ export default function GoalScreen() {
     );
   }
 
-  const { goal, accounts, history, canEdit, today, firstDay } = detail;
+  const { goal, budget, accounts, history, canEdit, today, firstDay } = detail;
   const money = (value: number) => formatMoney(value, goal.currency);
   const p = progress(goal.balance, goal.target);
   // The account chosen, else the main spending account, else the first (B-2).
@@ -134,7 +137,7 @@ export default function GoalScreen() {
   }
 
   async function save() {
-    if (!client || busy || !panel) return;
+    if (!client || busy || !panel || panel === 'delete') return;
     setBusy(true);
     setMessage(null);
     const result =
@@ -198,7 +201,21 @@ export default function GoalScreen() {
             </>
           ) : null}
           <Button label={GOAL_TEXT.edit} variant="secondary" onPress={() => open('edit')} />
+          <Button label={GOAL_DELETE_TEXT.button} variant="secondary" onPress={() => setPanel('delete')} />
         </View>
+      ) : null}
+      {canEdit && panel === 'delete' ? (
+        <GoalDeletePanel
+          client={client as unknown as GoalDeleteClient}
+          goalId={goal.id}
+          budget={budget}
+          currency={goal.currency}
+          accounts={accounts}
+          onCancel={() => setPanel(null)}
+          onDeleted={(preview) =>
+            router.replace(`${goalsHref(goal.budgetId)}&deleted=${encodeURIComponent(doneLine(preview, goal.currency))}`)
+          }
+        />
       ) : null}
       {canEdit && panel === 'edit' ? (
         <Card>

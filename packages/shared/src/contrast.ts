@@ -44,6 +44,8 @@ export const TEXT_PAIRS: readonly (readonly [ColorToken, ColorToken])[] = [
   ['good', 'card'],
   ['warn', 'card'],
   ['warn', 'bg'],
+  // STEW-199: the danger button's label.
+  ['card', 'warn'],
   ['caution', 'card'],
   ['muted', 'hair'],
 ];

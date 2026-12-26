@@ -20,6 +20,17 @@ export type NoticeView =
       occurredOn: string;
     }
   | { id: string; kind: 'two_step_removed'; createdAt: string; removedBy: string | null; removedByName: string | null }
+  | {
+      id: string;
+      kind: 'goal_deleted';
+      createdAt: string;
+      goalName: string;
+      budgetId: string | null;
+      deletedBy: string | null;
+      deletedByName: string | null;
+      balance: number;
+      moves: { name: string; amount: number }[];
+    }
   | { id: string; kind: 'other'; createdAt: string };
 
 export const NOTICE_TEXT = {
@@ -47,6 +58,10 @@ export const NOTICE_TEXT = {
   twoStepRemovedTitle: 'Two-step sign-in turned off',
   twoStepRemovedBody: (who: string, date: string) =>
     `${who} turned off two-step sign-in for you on ${date}. Your password alone signs you in now. You can turn it on again in Preferences.`,
+  // STEW-199 (reviewer's condition 2): a parent deleted the child's goal; who, which goal, where the money went.
+  goalDeletedTitle: (goal: string) => `${goal} was deleted`,
+  goalDeletedBody: (who: string, goal: string, date: string, moves: string) =>
+    moves ? `${who} deleted your goal ${goal} on ${date}. Its money moved to ${moves}.` : `${who} deleted your goal ${goal} on ${date}. It had no money in it.`,
   failed: 'Couldn’t save. Check your connection and try again.',
 } as const;
 
@@ -92,6 +107,27 @@ function toNotice(value: unknown): NoticeView | null {
   if (row.kind === 'two_step_removed') {
     const name = typeof payload.removed_by_name === 'string' && payload.removed_by_name.trim() !== '' ? payload.removed_by_name.trim() : null;
     return { id: row.id, kind: 'two_step_removed', createdAt: row.created_at, removedBy: isId(payload.removed_by) ? payload.removed_by : null, removedByName: name };
+  }
+  if (row.kind === 'goal_deleted' && typeof payload.goal_name === 'string' && payload.goal_name.trim() !== '') {
+    const moves: { name: string; amount: number }[] = [];
+    for (const m of Array.isArray(payload.moves) ? (payload.moves as unknown[]) : []) {
+      const move = typeof m === 'object' && m !== null ? (m as Record<string, unknown>) : {};
+      const amount = typeof move.amount === 'number' ? move.amount : Number(move.amount);
+      if (typeof move.name === 'string' && Number.isFinite(amount)) moves.push({ name: move.name, amount });
+    }
+    const byName = typeof payload.deleted_by_name === 'string' && payload.deleted_by_name.trim() !== '' ? payload.deleted_by_name.trim() : null;
+    const balance = typeof payload.balance === 'number' ? payload.balance : Number(payload.balance);
+    return {
+      id: row.id,
+      kind: 'goal_deleted',
+      createdAt: row.created_at,
+      goalName: payload.goal_name.trim(),
+      budgetId: isId(payload.budget_id) ? payload.budget_id : null,
+      deletedBy: isId(payload.deleted_by) ? payload.deleted_by : null,
+      deletedByName: byName,
+      balance: Number.isFinite(balance) ? balance : 0,
+      moves,
+    };
   }
   return { id: row.id, kind: 'other', createdAt: row.created_at };
 }
@@ -152,6 +188,16 @@ export function noticeWords(
   if (notice.kind === 'two_step_removed') {
     const who = (notice.removedBy ? names.get(notice.removedBy)?.trim() : undefined) || notice.removedByName || NOTICE_TEXT.someone;
     return { title: NOTICE_TEXT.twoStepRemovedTitle, body: NOTICE_TEXT.twoStepRemovedBody(who, noticeDate(notice.createdAt, timeZone)) };
+  }
+  if (notice.kind === 'goal_deleted') {
+    const who = (notice.deletedBy ? names.get(notice.deletedBy)?.trim() : undefined) || notice.deletedByName || NOTICE_TEXT.someone;
+    const currency = (notice.budgetId ? currencies.get(notice.budgetId) : undefined) ?? familyCurrency(currencies.values());
+    const parts = notice.moves.map((m) => `${m.name} (${formatMoney(m.amount, currency, 'en-CA')})`);
+    const moves = parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+    return {
+      title: NOTICE_TEXT.goalDeletedTitle(notice.goalName),
+      body: NOTICE_TEXT.goalDeletedBody(who, notice.goalName, noticeDate(notice.createdAt, timeZone), moves),
+    };
   }
   if (notice.kind === 'child_deleted_account') {
     return {
