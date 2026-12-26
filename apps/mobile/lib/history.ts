@@ -252,6 +252,12 @@ export function whatHappened(e: HistoryEvent, names: HistoryNames): string {
     case 'birth_month_changed':
       // STEW-174 D-6: History keeps no month, only that it changed.
       return `Changed ${subject}'s birth month`;
+    case 'budget_reset':
+    case 'budget_reset_undone': {
+      // STEW-200 D-2, D-3: one event for the whole reset, naming whose budget.
+      const budget = (e.budgetId && names.budgets.get(e.budgetId)) || HISTORY_TEXT.aChildBudget;
+      return e.kind === 'budget_reset' ? `Reset ${budget}` : `Undid the reset of ${budget}`;
+    }
     case 'two_step_removed':
       return `Turned off two-step sign-in for ${subject}`;
     default:

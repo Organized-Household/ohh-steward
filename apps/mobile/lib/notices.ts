@@ -31,6 +31,8 @@ export type NoticeView =
       balance: number;
       moves: { name: string; amount: number }[];
     }
+  | { id: string; kind: 'budget_reset'; createdAt: string; by: string | null; byName: string | null; entries: number }
+  | { id: string; kind: 'budget_reset_undone'; createdAt: string; by: string | null; byName: string | null; entries: number }
   | { id: string; kind: 'other'; createdAt: string };
 
 export const NOTICE_TEXT = {
@@ -59,6 +61,12 @@ export const NOTICE_TEXT = {
   twoStepRemovedBody: (who: string, date: string) =>
     `${who} turned off two-step sign-in for you on ${date}. Your password alone signs you in now. You can turn it on again in Preferences.`,
   // STEW-199 (reviewer's condition 2): a parent deleted the child's goal; who, which goal, where the money went.
+  // STEW-200 D-2, D-3: a parent reset, or undid the reset of, a child's budget.
+  budgetResetTitle: 'Your budget was reset',
+  budgetResetBody: (who: string, date: string, entries: number) =>
+    `${who} reset your budget on ${date}. ${entries === 1 ? 'Your 1 entry was' : `Your ${entries} entries were`} archived and every balance is now 0. Your accounts, goals and allowance are still there.`,
+  budgetResetUndoneTitle: 'Your budget reset was undone',
+  budgetResetUndoneBody: (who: string, date: string) => `${who} undid the reset of your budget on ${date}. Your entries and balances are back.`,
   goalDeletedTitle: (goal: string) => `${goal} was deleted`,
   goalDeletedBody: (who: string, goal: string, date: string, moves: string) =>
     moves ? `${who} deleted your goal ${goal} on ${date}. Its money moved to ${moves}.` : `${who} deleted your goal ${goal} on ${date}. It had no money in it.`,
@@ -129,6 +137,18 @@ function toNotice(value: unknown): NoticeView | null {
       moves,
     };
   }
+  if (row.kind === 'budget_reset' || row.kind === 'budget_reset_undone') {
+    const byName = typeof payload.by_name === 'string' && payload.by_name.trim() !== '' ? payload.by_name.trim() : null;
+    const entries = typeof payload.entries === 'number' ? payload.entries : Number(payload.entries);
+    const base = {
+      id: row.id,
+      createdAt: row.created_at,
+      by: isId(payload.by) ? payload.by : null,
+      byName,
+      entries: Number.isInteger(entries) && entries >= 0 ? entries : 0,
+    };
+    return row.kind === 'budget_reset' ? { ...base, kind: 'budget_reset' } : { ...base, kind: 'budget_reset_undone' };
+  }
   return { id: row.id, kind: 'other', createdAt: row.created_at };
 }
 
@@ -198,6 +218,13 @@ export function noticeWords(
       title: NOTICE_TEXT.goalDeletedTitle(notice.goalName),
       body: NOTICE_TEXT.goalDeletedBody(who, notice.goalName, noticeDate(notice.createdAt, timeZone), moves),
     };
+  }
+  if (notice.kind === 'budget_reset' || notice.kind === 'budget_reset_undone') {
+    const who = (notice.by ? names.get(notice.by)?.trim() : undefined) || notice.byName || NOTICE_TEXT.someone;
+    const date = noticeDate(notice.createdAt, timeZone);
+    return notice.kind === 'budget_reset'
+      ? { title: NOTICE_TEXT.budgetResetTitle, body: NOTICE_TEXT.budgetResetBody(who, date, notice.entries) }
+      : { title: NOTICE_TEXT.budgetResetUndoneTitle, body: NOTICE_TEXT.budgetResetUndoneBody(who, date) };
   }
   if (notice.kind === 'child_deleted_account') {
     return {
