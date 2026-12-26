@@ -47,6 +47,7 @@ begin
 end $$;
 comment on function private.refuse_reset_entry_change() is
   'STEW-200 D-4: raises reset_entry when a client changes or restores an entry a budget reset archived; Undo reset brings it back.';
+revoke all on function private.refuse_reset_entry_change() from public, anon, authenticated;
 create trigger transactions_reset_lock
   before update on steward.transactions
   for each row execute function private.refuse_reset_entry_change();
@@ -139,13 +140,15 @@ $$;
 revoke all on function private.budget_reset_counts(uuid) from public, anon, authenticated;
 
 -- Why the latest reset can't be undone, or null when it can (D-3, B-2 (a), reviewer's condition 2).
+-- Every entry the reset archived is no longer live, so any live manual or request entry created at or after
+-- the reset's time was added after it.
 create function private.budget_undo_blocker(p_reset private.budget_resets) returns text
 language sql stable security definer set search_path = '' as $$
   select case
     when p_reset.id is null or p_reset.undone_at is not null then 'nothing_to_undo'
     when exists (select 1 from steward.transactions t
                  where t.budget_id = p_reset.budget_id and t.deleted_at is null
-                   and t.source in ('manual', 'request') and t.created_at > p_reset.reset_at) then 'undo_ended'
+                   and t.source in ('manual', 'request') and t.created_at >= p_reset.reset_at) then 'undo_ended'
     when private.budget_records_fingerprint(p_reset.budget_id) <> p_reset.records_fingerprint then 'undo_ended'
     else null
   end

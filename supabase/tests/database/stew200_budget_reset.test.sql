@@ -220,7 +220,7 @@ select pg_temp.entry_as('e1', 'Kit', 'KitCash', 5);
 select pg_temp.entry_as('e2', 'Pat', 'KitCash', 7, 'income');
 select pg_temp.money_as('m1', 'Kit', 'KitCash', 'KitGoal', 10);
 select pg_temp.entry_as('eDel', 'Kit', 'KitCash', 3);
-select pg_temp.try_as('Kit', format('update steward.transactions set deleted_at = now() where id = %L', pg_temp.id('eDel')));
+select pg_temp.try_as('Kit', format('update steward.transactions set deleted_at = now() where id = %L', pg_temp.id('eDel'))) = 'ok:1' as done;
 select pg_temp.entry_as('l1', 'Lee', 'LeeCash', 6);
 
 -- A pair that spans two budgets (none are made today; reviewer's condition 1), made by hand.
@@ -292,14 +292,14 @@ select is(pg_temp.notices('Kit', 'budget_reset_undone'), 1::bigint, 'D-3: the ch
 select is(pg_temp.error_as('Pat', pg_temp.undo_sql('KitB')), 'P0001 nothing_to_undo', 'D-3: a reset is undone once');
 
 -- When undo ends -----------------------------------------------------------------------------
-select pg_temp.try_as('Pat', pg_temp.reset_sql('KitB', pg_temp.preview_as('Pat', 'KitB') ->> 'fingerprint'));
+select pg_temp.try_as('Pat', pg_temp.reset_sql('KitB', pg_temp.preview_as('Pat', 'KitB') ->> 'fingerprint')) = 'ok:1' as done;
 select pg_temp.entry_as('e3', 'Kit', 'KitCash', 1);
 select is(pg_temp.error_as('Pat', pg_temp.undo_sql('KitB')), 'P0001 undo_ended',
   'B-2 (a): undo ends once someone adds an entry to the budget');
 select is(pg_temp.try_as('Lee', pg_temp.reset_sql('LeeB', pg_temp.preview_as('Lee', 'LeeB') ->> 'fingerprint')), 'ok:1',
   'D-1: an adult resets their own budget');
 select is(pg_temp.notices('Lee', 'budget_reset'), 0::bigint, 'D-2: nobody gets a notice for their own reset');
-select pg_temp.try_as('Lee', format('update steward.balance_records set opening_balance = 5 where id = %L', pg_temp.id('LeeCash')));
+select pg_temp.try_as('Lee', format('update steward.balance_records set opening_balance = 5 where id = %L', pg_temp.id('LeeCash'))) = 'ok:1' as done;
 select is(pg_temp.error_as('Lee', pg_temp.undo_sql('LeeB')), 'P0001 undo_ended',
   'condition 2: undo ends once an opening balance changes after the reset');
 select is(pg_temp.error_as('Sam', pg_temp.reset_sql('SamB', pg_temp.preview_as('Sam', 'SamB') ->> 'fingerprint')),
