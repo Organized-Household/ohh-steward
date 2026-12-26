@@ -53,7 +53,8 @@ export const headerSpec: BoxSpec = {
   gap: space.m,
 };
 
-export type ButtonVariant = 'primary' | 'accent' | 'secondary';
+/** danger (STEW-199): the confirm of a delete or reset, in the warning colour (Joseph, Dec 26). */
+export type ButtonVariant = 'primary' | 'accent' | 'secondary' | 'danger';
 
 const buttonBox: BoxSpec = {
   minHeight: sizes.button,
@@ -70,6 +71,7 @@ export const buttonSpecs: Readonly<Record<ButtonVariant | 'disabled', PressableS
     box: { ...buttonBox, background: 'card', border: 'inputBorder', borderWidth: 1 },
     text: textSpec('button', 'ink'),
   },
+  danger: { box: { ...buttonBox, background: 'warn' }, text: textSpec('button', 'card') },
   disabled: { box: { ...buttonBox, background: 'hair' }, text: textSpec('button', 'muted') },
 };
 

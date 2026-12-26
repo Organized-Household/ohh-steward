@@ -148,6 +148,7 @@ export function GoalDeletePanel({
             <View style={ROW}>
               <Button
                 label={busy ? GOAL_DELETE_TEXT.deleting : GOAL_DELETE_TEXT.confirm(preview.name)}
+                variant="danger"
                 disabled={busy}
                 onPress={() => void confirm()}
               />
