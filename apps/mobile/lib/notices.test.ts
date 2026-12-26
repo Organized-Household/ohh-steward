@@ -383,3 +383,23 @@ describe('a parent turned off my two-step sign-in (S3.6; DIP-S3.6 B-2 (a), build
     expect(noticeWords(notice!, new Map(), 'America/Toronto').body).toMatch(/^A parent turned off two-step sign-in for you on Dec 14\./);
   });
 });
+
+describe('a parent deleted my goal (STEW-199, reviewer condition 2)', () => {
+  const goalRow = (payload: unknown) => row(N3, '2026-12-26T15:00:00Z', payload, 'goal_deleted');
+
+  it('names who, the goal and where the money went', () => {
+    const [notice] = noticesFrom([
+      goalRow({ goal_name: 'Bike fund', deleted_by: OWNER, deleted_by_name: 'Ana', balance: 15, moves: [{ name: 'Chequing', amount: 10 }, { name: 'Allowance', amount: 5 }] }),
+    ]);
+    expect(noticeWords(notice!, new Map(), 'America/Toronto', new Map([['x', 'CAD']]))).toEqual({
+      title: 'Bike fund was deleted',
+      body: 'Ana deleted your goal Bike fund on Dec 26. Its money moved to Chequing ($10.00) and Allowance ($5.00).',
+    });
+  });
+
+  it('says so when the goal was empty, and reads only a named goal', () => {
+    const [empty] = noticesFrom([goalRow({ goal_name: 'Trip', deleted_by: OWNER, balance: 0, moves: [] })]);
+    expect(noticeWords(empty!, new Map([[OWNER, 'Ana R']]), 'America/Toronto').body).toBe('Ana R deleted your goal Trip on Dec 26. It had no money in it.');
+    expect(noticesFrom([goalRow({ goal_name: '' })])[0]?.kind).toBe('other');
+  });
+});
