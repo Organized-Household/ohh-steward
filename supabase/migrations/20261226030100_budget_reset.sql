@@ -78,8 +78,9 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function private.may_reset_budget(steward.budgets) from public, anon, authenticated;
 
--- The budget, checked for the caller: not_allowed, budget_unavailable or household_budget.
-create function private.budget_for_reset(p_budget uuid, p_lock boolean) returns steward.budgets
+-- The budget, checked for the caller: not_allowed, budget_unavailable or household_budget. p_undo is for
+-- undo_budget_reset (STEW-201 lets the owner undo a Household budget reset whatever the members' budgets hold).
+create function private.budget_for_reset(p_budget uuid, p_lock boolean, p_undo boolean default false) returns steward.budgets
 language plpgsql security definer set search_path = '' as $$
 declare
   v_budget steward.budgets;
@@ -102,7 +103,7 @@ begin
   end if;
   return v_budget;
 end $$;
-revoke all on function private.budget_for_reset(uuid, boolean) from public, anon, authenticated;
+revoke all on function private.budget_for_reset(uuid, boolean, boolean) from public, anon, authenticated;
 
 -- The budget's accounts, holding accounts and goals as one value: any add or change after a reset ends undo.
 create function private.budget_records_fingerprint(p_budget uuid) returns text
@@ -254,7 +255,7 @@ begin
                                     null, v_counts);
   insert into steward.notices (household_id, recipient_person_id, kind, payload)
   select v_budget.household_id, r, 'budget_reset',
-         jsonb_build_object('budget_id', p_budget, 'by', v_me, 'by_name', private.person_name(v_me),
+         jsonb_build_object('budget_id', p_budget, 'budget_kind', v_budget.kind, 'by', v_me, 'by_name', private.person_name(v_me),
                             'entries', v_counts -> 'entries', 'records', v_counts -> 'records')
   from private.budget_reset_recipients(v_budget, v_me) r;
   return v_counts || jsonb_build_object('reset_id', v_reset);
@@ -274,7 +275,7 @@ declare
   v_blocker text;
   v_entries int;
 begin
-  v_budget := private.budget_for_reset(p_budget, true);
+  v_budget := private.budget_for_reset(p_budget, true, true);
   v_reset := private.latest_budget_reset(p_budget);
   v_blocker := private.budget_undo_blocker(v_reset);
   if v_blocker is not null then
@@ -295,7 +296,8 @@ begin
                                     v_reset.counts, jsonb_build_object('entries', v_entries));
   insert into steward.notices (household_id, recipient_person_id, kind, payload)
   select v_budget.household_id, r, 'budget_reset_undone',
-         jsonb_build_object('budget_id', p_budget, 'by', v_me, 'by_name', private.person_name(v_me), 'entries', v_entries)
+         jsonb_build_object('budget_id', p_budget, 'budget_kind', v_budget.kind, 'by', v_me, 'by_name', private.person_name(v_me),
+                            'entries', v_entries)
   from private.budget_reset_recipients(v_budget, v_me) r;
   return jsonb_build_object('entries', v_entries);
 end $$;
