@@ -19,8 +19,8 @@ const raw = {
   name: 'Bike fund',
   balance: 15,
   sources: [
-    { account_id: '22222222-2222-4222-8222-222222222222', name: 'Chequing', amount: 10 },
-    { account_id: '33333333-3333-4333-8333-333333333333', name: 'Allowance', amount: 5 },
+    { account_id: 'acc2aaaa-2222-4222-8222-aaaaaaaaaaa2', name: 'Chequing', amount: 10 },
+    { account_id: 'acc3bbbb-3333-4333-8333-bbbbbbbbbbb3', name: 'Allowance', amount: 5 },
   ],
   rest: 0,
   has_account: true,
