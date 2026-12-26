@@ -35,7 +35,8 @@ import { EXISTING_TEXT, sendExisting, signInExisting, verifyExistingCode, type E
 import styles from './register.module.css';
 
 // S4.2 sign-up page (DIP-S4.2 D-1, D-2, B-5, R-1), from the WebRegister mockup with the owner's plans
-// (OC-2, OC-3). Nothing is charged here: payments are paused, and the household starts unpaid.
+// (OC-2, OC-3). Nothing is charged on this page: with the free test the household starts unpaid, and
+// with payments on Submit opens Stripe Checkout (STEW-87), which the line under the price says (STEW-195).
 // S4.6: the owner ticks the 18+ statement before the button turns on (DIP-S4.6 D-1).
 
 export const REGISTER_TEXT = {
@@ -48,6 +49,8 @@ export const REGISTER_TEXT = {
   taxValue: 'Added when you pay',
   beforeTax: 'Before tax',
   noChargeNow: "You won't be charged now. We'll ask you to pay later, before anything is charged.",
+  // STEW-195 (DIP-STEW-195 D-2): the line instead of noChargeNow once the free test is off.
+  payNext: "You'll pay on the next page, on Stripe's secure checkout. You can cancel anytime on your account page.",
   doneTitle: 'Check your email',
   doneLead: 'Open the link we sent to confirm your address. Then get the app on your phone and sign in with that email.',
   doneExisting: 'Already have an account? Sign in on the app with this email.',
@@ -173,6 +176,7 @@ export function RegisterContent({
   paymentCancelled = false,
   existing,
   stripeTest = false,
+  freeTest = true,
 }: {
   startPlan: PlanId;
   storeLinks: StoreLinks;
@@ -182,6 +186,8 @@ export function RegisterContent({
   existing?: { supabaseUrl: string; publishableKey: string };
   /** Stripe runs in test mode (worked out on the server): show the test-card banner. */
   stripeTest?: boolean;
+  /** STEW-195: the free test is on (FREE_TEST, read on the server page); off means Stripe Checkout comes next. */
+  freeTest?: boolean;
 }) {
   const [plan, setPlan] = useState<PlanId>(startPlan);
   const [period, setPeriod] = useState<BillingPeriod>('yearly');
@@ -421,7 +427,7 @@ export function RegisterContent({
                 <span className={`${styles.display} ${styles.totalPrice}`}>{price}</span>
               </div>
               <p className={styles.small}>{PERIOD_TEXT[period].renews}</p>
-              <p className={styles.noCharge}>{REGISTER_TEXT.noChargeNow}</p>
+              <p className={styles.noCharge}>{freeTest ? REGISTER_TEXT.noChargeNow : REGISTER_TEXT.payNext}</p>
               {message ? (
                 <p role="alert" className={styles.error}>
                   {message}
