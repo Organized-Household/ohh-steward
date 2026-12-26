@@ -38,6 +38,8 @@ describe('sending the short form', () => {
     expect(await sendExisting(FIELDS, 't', answer(200, { status: 'created' }))).toEqual({ kind: 'created' });
     expect(await sendExisting(FIELDS, 't', answer(409, { error: 'already_registered' }))).toEqual({ kind: 'message', message: EXISTING_TEXT.alreadyHas });
     expect(await sendExisting(FIELDS, 't', answer(403, { error: 'email_not_confirmed' }))).toEqual({ kind: 'message', message: EXISTING_TEXT.notConfirmed });
+    // STEW-194 D-3: a token that ran out sends the page back to the sign-in step.
+    expect(await sendExisting(FIELDS, 't', answer(401, { error: 'not_signed_in' }))).toEqual({ kind: 'signed_out', message: EXISTING_TEXT.signInAgain });
     expect(await sendExisting(FIELDS, 't', answer(400, { fields: { firstName: REGISTER_MESSAGES.firstName, plan: 'injected text' } }))).toEqual({ kind: 'fields', errors: { firstName: REGISTER_MESSAGES.firstName } });
   });
 

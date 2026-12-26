@@ -170,6 +170,13 @@ export function CheckoutCancelled() {
   );
 }
 
+/** STEW-193: a browser client that keeps no session anywhere (memory only). */
+function existingClient(existing: { supabaseUrl: string; publishableKey: string }): SupabaseClient {
+  return createClient(existing.supabaseUrl, existing.publishableKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
 export function RegisterContent({
   startPlan,
   storeLinks,
@@ -202,11 +209,16 @@ export function RegisterContent({
   const authRef = useRef<SupabaseClient | null>(null);
   const [needCode, setNeedCode] = useState(false);
   const [code, setCode] = useState('');
+  // STEW-194: the signed-in login's token, in memory only; dropped on "Not you?" and when the page goes.
+  const tokenRef = useRef<string | null>(null);
+  const [signedInAs, setSignedInAs] = useState<string | null>(null);
   useEffect(() => {
     if (!existing) return;
-    authRef.current = createClient(existing.supabaseUrl, existing.publishableKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    });
+    authRef.current = existingClient(existing);
+    return () => {
+      tokenRef.current = null;
+      authRef.current = null;
+    };
   }, [existing]);
 
   const fontVariables = {
@@ -216,24 +228,54 @@ export function RegisterContent({
 
   const field = (name: keyof Fields) => (text: string) => setFields((current) => ({ ...current, [name]: text }));
 
-  async function onSubmitExisting() {
+  // STEW-194 D-1: step 1 signs in only. The token stays in memory (tokenRef), never stored.
+  async function onSignIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     const client = authRef.current;
+    if (busy || !client) return;
+    setMessage(null);
+    setBusy(true);
+    const auth = client.auth as unknown as ExistingAuth;
+    const step = needCode ? await verifyExistingCode(code, auth) : await signInExisting(fields.email, fields.password, auth);
+    setBusy(false);
+    if (step.kind === 'code') {
+      setNeedCode(true);
+    } else if (step.kind === 'message') {
+      setMessage(step.message);
+    } else {
+      tokenRef.current = step.token;
+      setSignedInAs(fields.email.trim());
+      setFields((current) => ({ ...current, password: '' }));
+      setCode('');
+      setNeedCode(false);
+    }
+  }
+
+  // STEW-194 D-2, D-3: "Not you?" and a sign-in that ran out both drop the token and go back to step 1.
+  function signInAgain(note: string | null = null) {
+    tokenRef.current = null;
+    if (existing) authRef.current = existingClient(existing);
+    setSignedInAs(null);
+    setNeedCode(false);
+    setCode('');
+    setFields((current) => ({ ...current, password: '' }));
+    setMessage(note);
+  }
+
+  async function onSubmitExisting() {
+    const token = tokenRef.current;
     const check = checkExistingRegisterForm({ ...fields, plan, period, timeZone: browserTimeZone(), currency: browserCurrency(), ageConfirmed });
-    if (!check.ok || !client) {
-      if (!check.ok) setErrors(check.errors);
+    if (!check.ok) {
+      setErrors(check.errors);
+      return;
+    }
+    if (!token) {
+      signInAgain(EXISTING_TEXT.signInAgain);
       return;
     }
     setErrors({});
     setBusy(true);
-    const auth = client.auth as unknown as ExistingAuth;
-    const step = needCode ? await verifyExistingCode(code, auth) : await signInExisting(fields.email, fields.password, auth);
-    if (step.kind !== 'token') {
-      setBusy(false);
-      if (step.kind === 'code') setNeedCode(true);
-      else setMessage(step.message);
-      return;
-    }
-    const outcome = await sendExisting(check.value, step.token, (url, init) => fetch(url, init));
+    const outcome = await sendExisting(check.value, token, (url, init) => fetch(url, init));
     setBusy(false);
     if (outcome.kind === 'pay') {
       window.sessionStorage.setItem(CHECKOUT_TAB_KEY, outcome.sessionId);
@@ -241,11 +283,14 @@ export function RegisterContent({
       return;
     }
     if (outcome.kind === 'created') {
+      tokenRef.current = null;
       setFields({ firstName: '', lastName: '', email: '', password: '' });
       setPaymentNotStarted(outcome.paymentNotStarted === true);
       setDone(true);
     } else if (outcome.kind === 'fields') {
       setErrors(outcome.errors);
+    } else if (outcome.kind === 'signed_out') {
+      signInAgain(outcome.message);
     } else {
       setMessage(outcome.message);
     }
@@ -307,11 +352,53 @@ export function RegisterContent({
           <CheckoutCancelled />
         ) : done ? (
           <RegisterDone storeLinks={storeLinks} paymentNotStarted={paymentNotStarted} existing={Boolean(existing)} />
+        ) : existing && signedInAs === null ? (
+          <form className={styles.signIn} onSubmit={onSignIn} noValidate aria-labelledby="sign-in-title">
+            <h1 id="sign-in-title" className={`${styles.display} ${styles.title}`}>
+              {EXISTING_TEXT.signInTitle}
+            </h1>
+            <p className={styles.lead}>{EXISTING_TEXT.signInLead}</p>
+            <section className={styles.card}>
+              <div className={styles.fields}>
+                <Input id="email" label="Email" type="email" autoComplete="username" value={fields.email} onChangeText={field('email')} />
+                <Input
+                  id="password"
+                  label="Password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={fields.password}
+                  onChangeText={field('password')}
+                />
+                {needCode ? (
+                  <Input
+                    id="two-step-code"
+                    label={EXISTING_TEXT.code}
+                    hint={EXISTING_TEXT.codeHint}
+                    keyboard="number-pad"
+                    maxLength={6}
+                    value={code}
+                    onChangeText={setCode}
+                  />
+                ) : null}
+              </div>
+              {message ? (
+                <p role="alert" className={styles.error}>
+                  {message}
+                </p>
+              ) : null}
+              <button type="submit" className={styles.submit} disabled={busy} aria-busy={busy}>
+                {busy ? EXISTING_TEXT.signingIn : EXISTING_TEXT.signIn}
+              </button>
+              <p className={styles.note}>
+                {EXISTING_TEXT.newToOhh} <Link href="/register">{EXISTING_TEXT.signUpInstead}</Link>
+              </p>
+            </section>
+          </form>
         ) : (
           <form className={styles.layout} onSubmit={onSubmit} noValidate>
             <div>
               <h1 className={`${styles.display} ${styles.title}`}>{existing ? EXISTING_TEXT.title : planText.title}</h1>
-              <p className={styles.lead}>{existing ? EXISTING_TEXT.lead : planText.lead}</p>
+              <p className={styles.lead}>{existing ? EXISTING_TEXT.planLead : planText.lead}</p>
 
               <section className={styles.card} aria-labelledby="plan-step">
                 <h2 id="plan-step" className={`${styles.display} ${styles.cardTitle}`}>
@@ -364,35 +451,36 @@ export function RegisterContent({
 
               <section className={styles.card} aria-labelledby="about-step">
                 <h2 id="about-step" className={`${styles.display} ${styles.cardTitle}`}>
-                  {existing ? EXISTING_TEXT.aboutStep : REGISTER_TEXT.aboutStep}
+                  {REGISTER_TEXT.aboutStep}
                 </h2>
                 <div className={styles.fields}>
                   <Input id="first-name" label="First name" value={fields.firstName} onChangeText={field('firstName')} maxLength={60} error={errors.firstName} />
                   <Input id="last-name" label="Last name" value={fields.lastName} onChangeText={field('lastName')} maxLength={60} error={errors.lastName} />
-                  <Input id="email" label="Email" type="email" value={fields.email} onChangeText={field('email')} error={errors.email} />
-                  <Input
-                    id="password"
-                    label="Password"
-                    type="password"
-                    autoComplete={existing ? 'current-password' : 'new-password'}
-                    hint={existing ? undefined : AUTH_MESSAGES.passwordRule}
-                    value={fields.password}
-                    onChangeText={field('password')}
-                    error={errors.password}
-                  />
-                  {existing && needCode ? (
-                    <Input
-                      id="two-step-code"
-                      label={EXISTING_TEXT.code}
-                      hint={EXISTING_TEXT.codeHint}
-                      keyboard="number-pad"
-                      maxLength={6}
-                      value={code}
-                      onChangeText={setCode}
-                    />
-                  ) : null}
+                  {existing ? null : (
+                    <>
+                      <Input id="email" label="Email" type="email" value={fields.email} onChangeText={field('email')} error={errors.email} />
+                      <Input
+                        id="password"
+                        label="Password"
+                        type="password"
+                        autoComplete="new-password"
+                        hint={AUTH_MESSAGES.passwordRule}
+                        value={fields.password}
+                        onChangeText={field('password')}
+                        error={errors.password}
+                      />
+                    </>
+                  )}
                 </div>
                 <p className={styles.note}>{planText.nameNote}</p>
+                {existing && signedInAs ? (
+                  <p className={styles.note}>
+                    {EXISTING_TEXT.signedInAs(signedInAs)}{' '}
+                    <button type="button" className={styles.linkButton} onClick={() => signInAgain()}>
+                      {EXISTING_TEXT.notYou}
+                    </button>
+                  </p>
+                ) : null}
                 {existing ? null : (
                   <p className={styles.note}>
                     {EXISTING_TEXT.link} <Link href="/register/existing">{EXISTING_TEXT.linkAction}</Link>
