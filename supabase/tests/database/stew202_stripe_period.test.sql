@@ -38,12 +38,13 @@ create function pg_temp.apply(p_event text, p_household text, p_subscription tex
 returns text
 language plpgsql as $$
 declare
+  v_household uuid := pg_temp.id(p_household);
   v_result text;
 begin
   begin
     set local role service_role;
     v_result := steward.apply_stripe_subscription(
-      p_event, 'customer.subscription.updated', pg_temp.id(p_household), p_subscription,
+      p_event, 'customer.subscription.updated', v_household, p_subscription,
       'cus_TestCustomer1', p_status, now() + interval '1 month', p_plan, p_period);
     reset role;
   exception when others then
@@ -67,14 +68,21 @@ select ok(not has_function_privilege('authenticated', 'steward.apply_stripe_subs
   'only service_role may run it');
 
 -- The old 7-argument named call still works, and changes no period -------------------------------
-set local role service_role;
-select is(
-  steward.apply_stripe_subscription(
-    p_event_id => 'evt_P0000001', p_event_type => 'customer.subscription.created', p_household_id => pg_temp.id('Holt'),
-    p_subscription_id => 'sub_P0000001', p_customer_id => 'cus_TestCustomer1', p_stripe_status => 'active',
-    p_period_end => now() + interval '1 month'),
-  'updated', 'a 7-argument named call still works');
-reset role;
+create function pg_temp.apply7(p_event text, p_household text, p_subscription text) returns text
+language plpgsql as $$
+declare
+  v_household uuid := pg_temp.id(p_household);
+  v_result text;
+begin
+  set local role service_role;
+  v_result := steward.apply_stripe_subscription(
+    p_event_id => p_event, p_event_type => 'customer.subscription.created', p_household_id => v_household,
+    p_subscription_id => p_subscription, p_customer_id => 'cus_TestCustomer1', p_stripe_status => 'active',
+    p_period_end => now() + interval '1 month');
+  reset role;
+  return v_result;
+end $$;
+select is(pg_temp.apply7('evt_P0000001', 'Holt', 'sub_P0000001'), 'updated', 'a 7-argument named call still works');
 select is(pg_temp.period('Holt'), 'monthly', 'no price given: the period stays');
 
 -- The household's own plan, the other period: it follows -------------------------------------------
